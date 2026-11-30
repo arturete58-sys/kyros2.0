@@ -3,8 +3,8 @@
   "id": "li",
   "country": "LI",
   "name": "Liechtenstein: self-employed",
-  "version": "2026.4",
-  "reviewed": "2026-10-21",
+  "version": "2026.5",
+  "reviewed": "2026-11-30",
   "currency": "CHF",
   "vatName": "MWST",
   "vatRates": [
@@ -24,16 +24,6 @@
         "accommodation": 380
       },
       "note": "Raised in step with Switzerland (Art. 25 MWSTG)"
-    },
-    {
-      "from": "2028-01-01",
-      "proposed": true,
-      "rates": {
-        "standard": 850,
-        "reduced": 260,
-        "accommodation": 400
-      },
-      "note": "Liechtenstein adopts Swiss VAT rates under the 1994 VAT treaty; follows the Swiss vote expected on 29 November 2026"
     }
   ],
   "enforcement": {

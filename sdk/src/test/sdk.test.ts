@@ -16,6 +16,13 @@ import { invoiceReference } from '../client.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(readFileSync(join(here, '..', '..', '..', 'test-vectors', 'vectors.json'), 'utf8'));
 
+
+/** The Swiss pack with a proposed 8.5% from 2028 added, to test how proposed rates are handled. */
+function withProposedRate(pack: ReturnType<typeof loadRulePack>): ReturnType<typeof loadRulePack> {
+  const proposed = { from: '2028-01-01', proposed: true, rates: { standard: 850, reduced: 260, accommodation: 400 } };
+  return { ...pack, vatRates: [...(pack.vatRates ?? []), proposed] } as ReturnType<typeof loadRulePack>;
+}
+
 test('the worked example: 1,210 USDC -> 800 net, 210 VAT, 200 income tax', () => {
   const s = split({ vatBps: 2100, buckets: [{ name: 'irpf', bps: 2000 }] }, parseAmount('1210'));
   assert.equal(formatAmount(s.net), '800');
@@ -206,8 +213,9 @@ test('VAT tables follow their dates; a vault learns when its rate changes', () =
   assert.deepEqual(now.next, { from: '2027-01-01', bps: undefined, proposed: false });
   assert.equal(checkRuleVat(vn, 'company-vat-8', 800, '2027-01-02').upToDate, false);
 
-  // Switzerland: 8.5% from 2028 is only proposed, so it is reported but never applied.
-  const ch = loadRulePack('ch');
+  // A proposed rate (here a Swiss 8.5% from 2028, as Parliament proposed before the 2026 vote
+  // rejected it) is reported but never applied.
+  const ch = withProposedRate(loadRulePack('ch'));
   assert.deepEqual(checkRuleVat(ch, 'standard', 810, '2026-10-16').next, { from: '2028-01-01', bps: 850, proposed: true });
   assert.equal(presetVatBps(ch, 'standard', '2028-06-01'), 810);
   assert.equal(vatChanges(ch, '2026-10-16').length, 1);
@@ -355,8 +363,8 @@ test('the registry plan publishes enacted changes ahead and never proposals', as
   const vn = registryEntries(loadRulePack('vn'));
   assert.deepEqual(vn.temporary_reduced.at(-1), { from: day('2027-01-01'), bps: 1000 });
 
-  // Switzerland: 8.5% is only proposed, so it is never published; a stale future entry is withdrawn.
-  const ch = loadRulePack('ch');
+  // A proposed rate is never published; a stale future entry is withdrawn.
+  const ch = withProposedRate(loadRulePack('ch'));
   assert.ok(!registrySyncPlan(ch, {}, now, week).some((a) => a.kind === 'publish'));
   const withdraw = registrySyncPlan(ch, { standard: [{ from: day('2024-01-01'), bps: 810 }, { from: day('2028-01-01'), bps: 850 }] }, now, week);
   assert.deepEqual(withdraw.filter((a) => a.rate === 'standard').map((a) => a.kind), ['withdraw']);
