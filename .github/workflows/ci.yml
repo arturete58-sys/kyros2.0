@@ -142,7 +142,7 @@ jobs:
       - name: Accepted advisories stay out of the deployed wasm
         working-directory: contracts
         run: |
-          for crate in crypto-bigint; do
+          for crate in crypto-bigint curve25519-dalek; do
             out=$(cargo tree --workspace --target wasm32v1-none -e normal -i "$crate" 2>/dev/null || true)
             if [ -n "$out" ]; then echo "::error::$crate reaches the contract wasm:"; echo "$out"; exit 1; fi
           done
