@@ -3,8 +3,8 @@
   "id": "mx",
   "country": "MX",
   "name": "México: personas físicas (RESICO and actividad empresarial)",
-  "version": "2026.2",
-  "reviewed": "2026-10-17",
+  "version": "2026.3",
+  "reviewed": "2026-12-01",
   "currency": "MXN",
   "vatName": "IVA",
   "vatRates": [
@@ -303,7 +303,8 @@
     ]
   },
   "notes": [
-    "RESICO applies to individuals with income up to MXN 3.5 million a year. Companies that pay an individual withhold part of the IVA and ISR; amounts withheld at source are then not owed again.",
+    "RESICO applies to individuals with income up to MXN 3.5 million a year; from 2027 the limit rises to MXN 5 million. Companies that pay an individual withhold part of the IVA and ISR; amounts withheld at source are then not owed again.",
+    "From 2027, RESICO taxpayers may opt to pay IVA monthly at 7% of the amounts actually collected, with no credit for IVA paid on purchases (Ley de Ingresos 2027, DOF 13 November 2026). It is optional and is not a cut in the 16% rate charged to clients: users who opt in should set their IVA reserve to 7% of what they collect.",
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
   "sources": [
@@ -320,6 +321,11 @@
       "title": "IDC: ISR tariffs 2026, Anexo 8 of the RMF 2026 (DOF, 28 December 2025), factor 1.13213",
       "url": "https://idconline.mx/fiscal-contable/2025/12/30/tablas-y-tarifas-isr-2026-nueva-actualizacion",
       "checked": "2026-10-16"
+    },
+    {
+      "title": "El Contribuyente: 2027 tax reform published in the DOF (13 November 2026)",
+      "url": "https://www.elcontribuyente.mx/2026/11/reforma-fiscal-2027-es-oficial-que-cambia-en-isr-resico-y-lif/",
+      "checked": "2026-12-01"
     }
   ]
 }

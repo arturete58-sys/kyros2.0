@@ -3,8 +3,8 @@
   "id": "br",
   "country": "BR",
   "name": "Brazil: Simples Nacional and self-employed individuals",
-  "version": "2026.2",
-  "reviewed": "2026-11-17",
+  "version": "2026.3",
+  "reviewed": "2026-12-01",
   "currency": "BRL",
   "vatName": "ISS / CBS / IBS",
   "enforcement": {
@@ -236,7 +236,7 @@
     ]
   },
   "notes": [
-    "The consumption-tax reform (CBS and IBS) starts collecting in 2027; in 2026 the new taxes appear on invoices for testing. This pack will add their rates when they apply.",
+    "The consumption-tax reform (CBS and IBS) starts collecting on 1 January 2027, replacing PIS and Cofins. The TCU calculated a CBS reference rate of 11.3% for 2027; the Senate must fix it by 15 December 2026, or the TCU figure applies. In 2027 and 2028 the CBS charged is the reference rate minus 0.1 point, and IBS is 0.1% (0.05% state, 0.05% municipal). This pack will add the rates once the Senate's resolution is published.",
     "MEI micro-entrepreneurs pay a fixed monthly DAS: enter it as a fixed contribution.",
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
@@ -254,6 +254,11 @@
       "title": "Receita Federal guidance on the 2026 income-tax reduction (via COAD)",
       "url": "https://coad.com.br/home/noticias-detalhe/135095/receita-federal-orienta-fontes-pagadoras-e-contribuintes-a-calcular-a-reducao-do-imposto-de-renda-a-partir-de-1-de-janeiro-de-2026",
       "checked": "2026-10-16"
+    },
+    {
+      "title": "Brasil 61: Senate must set the 2027 CBS rate by 15 December",
+      "url": "https://brasil61.com/n/reforma-tributaria-aliquota-da-cbs-deve-ser-definida-pelo-senado-ate-15-de-dezembro-bras2617397",
+      "checked": "2026-12-01"
     }
   ]
 }
