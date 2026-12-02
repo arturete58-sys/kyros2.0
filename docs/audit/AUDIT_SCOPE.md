@@ -16,7 +16,7 @@ is here or linked from here.
 | Soroban SDK | `soroban-sdk` 28.0.0 |
 | Stellar CLI | 28.1.0 |
 | Target | `wasm32v1-none`, release profile: `opt-level = "z"`, `lto`, `overflow-checks = true`, `panic = "abort"` |
-| Network | Stellar testnet today; mainnet after the audit |
+| Network | Stellar testnet today; a limited mainnet beta after the [internal audit](internal-audit-2026-12.md) (500 per vault); this external audit before the limit is lifted |
 
 To reproduce the audited wasm from the frozen commit:
 

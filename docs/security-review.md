@@ -1,5 +1,7 @@
 # Security review, November 2026
 
+> The [internal audit of December 2026](audit/internal-audit-2026-12.md) summarizes these passes, the evidence and the mainnet checks before the beta.
+
 A review of the contracts, the SDK and keeper, the app and the checkout plugins. Each problem found was first reproduced with a test that failed, then fixed; the tests stay in the suites so it cannot come back. Earlier incidents are covered the same way.
 
 ## Found and fixed
