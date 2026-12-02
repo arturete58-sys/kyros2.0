@@ -164,9 +164,15 @@ pub(crate) fn held(e: &Env, token: &Address) -> i128 {
 /// always the sum of every period's buckets in that token, so never negative.
 pub(crate) fn add_held(e: &Env, token: &Address, delta: i128) -> Result<(), VaultError> {
     let k = Key::Held(token.clone());
-    e.storage()
-        .persistent()
-        .set(&k, &add(held(e, token), delta)?);
+    let next = add(held(e, token), delta)?;
+    // The beta's cap applies only to what comes in, and only on mainnet.
+    if delta > 0
+        && next > MAINNET_BETA_MAX_HELD
+        && e.ledger().network_id().to_array() == MAINNET_NETWORK_ID
+    {
+        return Err(VaultError::OverBetaCap);
+    }
+    e.storage().persistent().set(&k, &next);
     e.storage()
         .persistent()
         .extend_ttl(&k, TTL_THRESHOLD, PERIOD_TTL);

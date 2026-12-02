@@ -92,4 +92,8 @@ pub enum VaultError {
     /// A notice period longer than `MAX_NOTICE_SECS`, or shorter than
     /// `MIN_MAINNET_NOTICE_SECS` on Stellar's public network.
     InvalidNotice = 42,
+    /// On Stellar's public network, the reserve of one token would pass
+    /// `MAINNET_BETA_MAX_HELD`, the beta's limit per vault. The payment or
+    /// deposit is refused whole and nothing changes.
+    OverBetaCap = 43,
 }

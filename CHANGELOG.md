@@ -9,6 +9,18 @@ attestations are on its [GitHub Release](https://github.com/arturete58-sys/kyros
 
 ## [Unreleased]
 
+### Contracts
+
+- **Reserve Vault: mainnet beta cap.** On Stellar's public network a vault
+  holds at most 500 of each reserve token (`MAINNET_BETA_MAX_HELD`, 500 USDC
+  or 500 EURC). A payment or deposit that would pass it is refused whole with
+  the new error `OverBetaCap` (#43); money already held can always be paid or
+  released. Testnet vaults have no cap.
+
+### App
+
+- A plain-language message for `OverBetaCap` in all six languages.
+
 ## [0.1.0] - 2026-11-15
 
 First versioned release of the contracts, on Stellar testnet. Not audited

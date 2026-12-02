@@ -42,6 +42,12 @@ pub const MAX_NOTICE_SECS: u64 = 366 * 86_400;
 /// key, so a mainnet vault cannot be deployed without one. Test networks
 /// accept any notice, so demos can run in minutes.
 pub const MIN_MAINNET_NOTICE_SECS: u64 = 86_400;
+/// The most reserve of one token a vault may hold on Stellar's public network
+/// during the beta: 500 units of a 7-decimal token (500 USDC or 500 EURC). A
+/// payment or deposit that would take the reserve past it is refused whole
+/// (`OverBetaCap`); money already held can always be paid or released. Test
+/// networks have no cap.
+pub const MAINNET_BETA_MAX_HELD: i128 = 5_000_000_000;
 /// Stellar's public network: SHA-256 of "Public Global Stellar Network ; September 2015".
 pub const MAINNET_NETWORK_ID: [u8; 32] = [
     0x7a, 0xc3, 0x39, 0x97, 0x54, 0x4e, 0x31, 0x75, 0xd2, 0x66, 0xbd, 0x02, 0x24, 0x39, 0xb2, 0x2c,

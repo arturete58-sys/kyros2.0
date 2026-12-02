@@ -2021,3 +2021,48 @@ fn a_currency_the_payout_address_cannot_hold_is_refused() {
     StellarAssetClient::new(&w.e, &other).trust(&owner_g);
     w.v.propose_token(&other);
 }
+
+fn on_mainnet(w: &W) {
+    w.e.ledger()
+        .with_mut(|l| l.network_id = MAINNET_NETWORK_ID);
+}
+
+#[test]
+fn on_mainnet_the_beta_caps_each_tokens_reserve_at_500() {
+    let w = world();
+    on_mainnet(&w);
+    // 1,210 gross leaves 410 of reserve: under the cap.
+    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    let before = (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer));
+    // Another 410 would take it to 820: refused whole, nothing moves.
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w)),
+        Err(Ok(VaultError::OverBetaCap))
+    );
+    assert_eq!(
+        (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer)),
+        before
+    );
+    // A deposit up to the cap is accepted; one unit more is not.
+    let q = w.v.current_period();
+    let vat = symbol_short!("vat");
+    w.v.deposit(&w.payer, &w.token, &q, &vat, &(90 * UNIT));
+    assert_eq!(bal(&w, &w.v.address), 500 * UNIT);
+    assert_eq!(
+        w.v.try_deposit(&w.payer, &w.token, &q, &vat, &1),
+        Err(Ok(VaultError::OverBetaCap))
+    );
+    // Money held can always leave, and that makes room again.
+    w.v.pay_tax(&q, &w.token, &vat, &(210 * UNIT));
+    w.v.deposit(&w.payer, &w.token, &q, &vat, &1);
+    assert_eq!(bal(&w, &w.v.address), 290 * UNIT + 1);
+}
+
+#[test]
+fn test_networks_have_no_beta_cap() {
+    let w = world();
+    for _ in 0..3 {
+        w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    }
+    assert_eq!(bal(&w, &w.v.address), 1_230 * UNIT);
+}
