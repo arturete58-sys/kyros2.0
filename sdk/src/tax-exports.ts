@@ -117,3 +117,67 @@ export function taxToolCsv(tool: TaxTool, rows: VaultEventRow[], symbol: (token:
   const body = ls.map((l) => [type[l.kind], opt(l.inAmount), l.inCurrency ?? '', opt(l.outAmount), l.outCurrency ?? '', '', '', 'Kyros', '', l.description, l.date, l.tx].map(cell).join(','));
   return [head.join(','), ...body].join('\n') + '\n';
 }
+
+/** One fiscal period of a vault, as an accountant (gestor) needs it to file the return. */
+export interface PeriodSummary {
+  /** `2026-Q3`, `2026-05`, `2026-H1`, `2026`... */
+  period: string;
+  currency: string;
+  payments: number;
+  /** Taxable base: what clients paid, VAT excluded. */
+  base: bigint;
+  /** VAT collected with those payments (held in the vault until paid). */
+  vat: bigint;
+  /** Set aside for income tax and other buckets. */
+  reserve: bigint;
+  /** VAT paid to the tax office from the vault in this period. */
+  vatPaid: bigint;
+  /** Other tax paid from the vault in this period. */
+  otherPaid: bigint;
+}
+
+/** The period a date falls in, for a pack's calendar period (`Month`, `Quarter`, `Year`, `Months2`...), labelled like `periodLabel`. */
+export function periodOfDate(iso: string, period: string): string {
+  const y = iso.slice(0, 4);
+  const m = Number(iso.slice(5, 7));
+  if (period === 'Month') return `${y}-${iso.slice(5, 7)}`;
+  if (period === 'Quarter') return `${y}-Q${Math.ceil(m / 3)}`;
+  if (period === 'Year') return y;
+  const n = Number(/^Months(\d+)$/.exec(period)?.[1] ?? 3);
+  return `${y}-${n === 6 ? 'H' : n === 4 ? 'T' : 'B'}${Math.ceil(m / n)}`;
+}
+
+/**
+ * The vault's payments and tax payments added up by fiscal period and currency,
+ * newest first: what the accountant needs for each return. Kyros does not file
+ * or pay the tax; the user or the accountant does, from these figures.
+ */
+export function accountantSummary(rows: VaultEventRow[], period: string, symbol: (token: string) => string): PeriodSummary[] {
+  const by = new Map<string, PeriodSummary>();
+  for (const r of rows) {
+    if (r.kind !== 'received' && r.kind !== 'tax_paid') continue;
+    const currency = r.token ? symbol(r.token) : '';
+    const p = periodOfDate(r.closedAt, period);
+    const k = `${p}|${currency}`;
+    const s = by.get(k) ?? { period: p, currency, payments: 0, base: 0n, vat: 0n, reserve: 0n, vatPaid: 0n, otherPaid: 0n };
+    if (r.kind === 'received' && r.gross !== undefined) {
+      const vat = r.vat ?? 0n;
+      s.payments += 1;
+      s.base += r.gross - vat;
+      s.vat += vat;
+      s.reserve += (r.reserve ?? 0n) - vat;
+    } else if (r.kind === 'tax_paid' && r.amount !== undefined) {
+      if (r.bucket === 'vat') s.vatPaid += r.amount;
+      else s.otherPaid += r.amount;
+    }
+    by.set(k, s);
+  }
+  return [...by.values()].sort((a, b) => (a.period === b.period ? a.currency.localeCompare(b.currency) : b.period.localeCompare(a.period)));
+}
+
+/** The summary as a CSV for the accountant. */
+export function accountantCsv(sums: PeriodSummary[], vatName = 'VAT'): string {
+  const head = ['Period', 'Currency', 'Payments', 'Taxable base', `${vatName} collected`, 'Income-tax reserve', `${vatName} paid from the vault`, 'Other tax paid from the vault'];
+  const body = sums.map((s) => [s.period, s.currency, String(s.payments), amt(s.base), amt(s.vat), amt(s.reserve), amt(s.vatPaid), amt(s.otherPaid)].map(cell).join(','));
+  return [head.map(cell).join(','), ...body].join('\n') + '\n';
+}

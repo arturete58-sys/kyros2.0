@@ -76,3 +76,24 @@ test('the 2026 corrections: Portugal, Ireland and the four new countries', () =>
     assert.ok(pack.residence && pack.enforcement && pack.calendar.workdays, id);
   }
 });
+
+test('the summary for the accountant adds up each quarter: base, VAT, reserve and what the vault paid', async () => {
+  const { accountantSummary, accountantCsv, periodOfDate } = await import('../tax-exports.js');
+  const U = 10_000_000n;
+  const row = (closedAt: string, extra: object) => ({ ledger: 1, closedAt, txHash: 'h', token: 'C1', ...extra }) as never;
+  const rows = [
+    row('2026-07-02T10:00:00Z', { kind: 'received', gross: 1_210n * U, vat: 210n * U, reserve: 410n * U }),
+    row('2026-08-15T10:00:00Z', { kind: 'received', gross: 605n * U, vat: 105n * U, reserve: 205n * U }),
+    row('2026-10-20T10:00:00Z', { kind: 'tax_paid', amount: 315n * U, bucket: 'vat' }),
+    row('2026-10-20T10:00:00Z', { kind: 'tax_paid', amount: 100n * U, bucket: 'irpf' }),
+    row('2026-10-21T10:00:00Z', { kind: 'released', amount: 1n * U }),
+  ];
+  const s = accountantSummary(rows, 'Quarter', () => 'EURC');
+  assert.deepEqual(s.map((x) => x.period), ['2026-Q4', '2026-Q3']);
+  const q3 = s[1];
+  assert.deepEqual([q3.payments, q3.base, q3.vat, q3.reserve], [2, 1_500n * U, 315n * U, 300n * U]);
+  assert.deepEqual([s[0].vatPaid, s[0].otherPaid], [315n * U, 100n * U]);
+  assert.match(accountantCsv(s, 'IVA'), /^Period,Currency,Payments,Taxable base,IVA collected/);
+  assert.equal(periodOfDate('2026-05-03', 'Months6'), '2026-H1');
+  assert.equal(periodOfDate('2026-05-03', 'Month'), '2026-05');
+});

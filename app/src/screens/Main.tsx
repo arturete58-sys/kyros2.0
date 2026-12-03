@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
-import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, type PaymentRequest, type TaxTool, assistantText, guardStopOp, payLinkHash, type AssistantTextKey } from 'kyros-sdk';
+import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, assistantText, guardStopOp, payLinkHash, type AssistantTextKey } from 'kyros-sdk';
 import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
@@ -891,6 +891,65 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/** A small card for the accountant (gestor): each period's base, VAT and reserve, to download or share. Kyros does not file or pay. */
+function AccountantCard() {
+  const { snap, chain } = useApp();
+  const [copied, setCopied] = useState(false);
+  if (!snap) return null;
+  const cfg = chain.cfg;
+  const symbol = (token: string) =>
+    token === cfg.tokens.usd.contract ? cfg.tokens.usd.code : token === cfg.tokens.eur.contract ? cfg.tokens.eur.code : token === cfg.cctp?.usdc.contract ? 'USDC' : token.slice(0, 6);
+  const period = String(snap.pack?.calendar.period ?? 'Quarter');
+  const vatName = snap.pack?.vatName ?? t('vat');
+  const sums = accountantSummary(snap.events, period, symbol);
+  if (!sums.length) return null;
+  const shown = sums.slice(0, 4);
+  const text = [
+    t('gestorShareIntro'),
+    ...shown.map((x) => `${x.period} (${x.currency}): ${t('gestorBase')} ${formatAmount(x.base)} · ${vatName} ${formatAmount(x.vat)} · ${t('gestorReserve')} ${formatAmount(x.reserve)} · ${t('gestorPaid')} ${formatAmount(x.vatPaid + x.otherPaid)}`),
+  ].join('\n');
+  const share = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: t('gestorTitle'), text });
+        return;
+      }
+    } catch {
+      /* the user closed the share sheet */
+    }
+    await navigator.clipboard?.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className="card" data-testid="accountant">
+      <p style={{ fontWeight: 600 }}>{t('gestorTitle')}</p>
+      <p className="small muted">{t('gestorSub')}</p>
+      <div className="list">
+        {shown.map((x) => (
+          <div className="item" key={x.period + x.currency}>
+            <div className="grow">
+              <div style={{ fontWeight: 500 }}>{x.period}</div>
+              <div className="small muted">
+                {t('gestorBase')} {money(x.base)} · {vatName} {money(x.vat)} · {t('gestorReserve')} {money(x.reserve)}
+              </div>
+            </div>
+            <span className="small">{t('gestorPaid')} {money(x.vatPaid + x.otherPaid)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ flexWrap: 'wrap' }}>
+        <Button small kind="secondary" onClick={() => download(`kyros-gestor-${new Date().toISOString().slice(0, 10)}.csv`, accountantCsv(sums, vatName))}>
+          {t('gestorDownload')}
+        </Button>
+        <Button small kind="secondary" onClick={share}>
+          {copied ? t('gestorCopied') : t('gestorShare')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function Activity() {
   const { snap, chain } = useApp();
   const ev = snap?.events ?? [];
@@ -906,6 +965,7 @@ export function Activity() {
         <h1>{t('movements')}</h1>
         {!snap && <Skeleton rows={4} />}
         {snap && ev.length === 0 && <p className="muted">{t('noMovements')}</p>}
+        {ev.length > 0 && <AccountantCard />}
         {ev.length > 0 && (
           <div className="card" data-testid="exports">
             <p style={{ fontWeight: 600 }}>{t('exportTitle')}</p>
