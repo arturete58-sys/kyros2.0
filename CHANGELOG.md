@@ -9,6 +9,19 @@ attestations are on its [GitHub Release](https://github.com/arturete58-sys/kyros
 
 ## [Unreleased]
 
+### Added
+- Rule packs for Poland, Belgium, Austria and Sweden (20 European tax systems).
+- European tests: the 2026 scales against the tax offices' own worked examples, and a sane estimate and deadlines for every preset.
+- Law watch: `check-estimates.mjs` flags estimates for a past tax year and failing European tests.
+- App: a summary for the accountant in Activity (each period's base, VAT, reserve and tax paid; CSV or send).
+- SDK: AI layer prototype (`agents/ai.ts`): a model that calls the agents as tools, opt-in, with every figure checked against the tools' results.
+
+### Fixed
+- Portugal: the 2026 IRS rates cut by Decreto-Lei 212/2026.
+- Switzerland: the direct federal tax 2026 from Art. 36 DBG.
+- Ireland: USC 11% on self-employed income over EUR 100,000; PRSI 4.2375% for 2026.
+- Assistant: countries with a rule pack that it did not recognise (Austria, Belgium, Poland, Sweden and others).
+
 ### Contracts
 
 - **Reserve Vault: mainnet beta cap.** On Stellar's public network a vault
