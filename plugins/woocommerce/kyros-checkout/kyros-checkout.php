@@ -28,6 +28,8 @@ add_action('before_woocommerce_init', function () {
 	}
 });
 
+// Priority 20: WooCommerce 11 sets up its classes on plugins_loaded too, and this plugin's
+// name sorts before it, so at the default priority WC_Payment_Gateway did not exist yet.
 add_action('plugins_loaded', function () {
 	if (!class_exists('WC_Payment_Gateway')) {
 		return;
@@ -164,7 +166,7 @@ add_action('plugins_loaded', function () {
 		$gateways[] = 'WC_Gateway_Kyros';
 		return $gateways;
 	});
-});
+}, 20);
 
 add_action('woocommerce_blocks_payment_method_type_registration', function ($registry) {
 	if (class_exists(\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType::class)) {
