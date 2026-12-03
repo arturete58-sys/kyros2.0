@@ -2023,8 +2023,7 @@ fn a_currency_the_payout_address_cannot_hold_is_refused() {
 }
 
 fn on_mainnet(w: &W) {
-    w.e.ledger()
-        .with_mut(|l| l.network_id = MAINNET_NETWORK_ID);
+    w.e.ledger().with_mut(|l| l.network_id = MAINNET_NETWORK_ID);
 }
 
 #[test]
