@@ -45,6 +45,7 @@ foreach ($all as $g) if (!$gateway && isset($g->id) && $g->id === 'kyros') $gate
 if (!$gateway) {
 	fwrite(STDERR, 'WooCommerce ' . (defined('WC_VERSION') ? WC_VERSION : '?') . ' gateways: ' . implode(', ', array_map(fn($k, $g) => $k . '=' . get_class($g), array_keys($all), $all)) . "\n");
 	fwrite(STDERR, 'WC_Gateway_Kyros class: ' . (class_exists('WC_Gateway_Kyros') ? 'yes' : 'no') . ', filter added: ' . (has_filter('woocommerce_payment_gateways') ? 'yes' : 'no') . "\n");
+	fwrite(STDERR, 'active plugins: ' . implode(', ', (array) get_option('active_plugins')) . '; KYROS_CHECKOUT_VERSION ' . (defined('KYROS_CHECKOUT_VERSION') ? 'defined' : 'undefined') . '; WC_Payment_Gateway ' . (class_exists('WC_Payment_Gateway') ? 'yes' : 'no') . "\n");
 	exit(1);
 }
 kyros_check('the gateway is available in USD', $gateway->is_available(), true);
