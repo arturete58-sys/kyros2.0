@@ -14,7 +14,6 @@ attestations are on its [GitHub Release](https://github.com/arturete58-sys/kyros
 - European tests: the 2026 scales against the tax offices' own worked examples, and a sane estimate and deadlines for every preset.
 - Law watch: `check-estimates.mjs` flags estimates for a past tax year and failing European tests.
 - App: a summary for the accountant in Activity (each period's base, VAT, reserve and tax paid; CSV or send).
-- SDK: AI layer prototype (`agents/ai.ts`): a model that calls the agents as tools, opt-in, with every figure checked against the tools' results.
 
 ### Fixed
 - Portugal: the 2026 IRS rates cut by Decreto-Lei 212/2026.
