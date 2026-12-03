@@ -39,7 +39,14 @@ update_option('woocommerce_kyros_settings', ['enabled' => 'yes', 'title' => 'USD
 update_option('woocommerce_currency', 'USD');
 update_option('woocommerce_calc_taxes', 'yes');
 WC()->payment_gateways()->init();
-$gateway = WC()->payment_gateways()->payment_gateways()['kyros'];
+$all = WC()->payment_gateways()->payment_gateways();
+$gateway = $all['kyros'] ?? null;
+foreach ($all as $g) if (!$gateway && isset($g->id) && $g->id === 'kyros') $gateway = $g;
+if (!$gateway) {
+	fwrite(STDERR, 'WooCommerce ' . (defined('WC_VERSION') ? WC_VERSION : '?') . ' gateways: ' . implode(', ', array_map(fn($k, $g) => $k . '=' . get_class($g), array_keys($all), $all)) . "\n");
+	fwrite(STDERR, 'Kyros_Gateway class: ' . (class_exists('WC_Gateway_Kyros') ? 'yes' : 'no') . ', filter added: ' . (has_filter('woocommerce_payment_gateways') ? 'yes' : 'no') . "\n");
+	exit(1);
+}
 kyros_check('the gateway is available in USD', $gateway->is_available(), true);
 require_once WP_PLUGIN_DIR . '/kyros-checkout/includes/class-kyros-blocks.php';
 $blocks = new Kyros_Blocks();
