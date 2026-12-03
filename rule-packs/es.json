@@ -3,8 +3,8 @@
   "id": "es",
   "country": "ES",
   "name": "Spain: self-employed (autónomos) and small companies",
-  "version": "2026.4",
-  "reviewed": "2026-10-21",
+  "version": "2026.5",
+  "reviewed": "2026-12-03",
   "currency": "EUR",
   "vatName": "IVA",
   "vatRates": [
@@ -381,12 +381,12 @@
       }
     ],
     "notes": [
-      "Estimación directa simplificada: 5% of net profit is deducted as hard-to-justify expenses, up to EUR 2,000 (art. 30 RIRPF). In estimación directa normal there is no such deduction; the estimate is then slightly low. Estimación objetiva (módulos) does not apply to professional services.",
+      "Estimación directa simplificada: hard-to-justify expenses are 5% of net profit, raised to 10% for 2026 with a cap of EUR 3,000 (art. 30 RIRPF; DA 67.ª LIRPF, Real Decreto-ley 43/2026). In estimación directa normal there is no such deduction; the estimate is then slightly low. Estimación objetiva (módulos) does not apply to professional services.",
       "IRPF is the state scale plus the scale of the community where you lived most of the year; Navarra and the Basque Country apply their own foral IRPF. The reduction for low business income (art. 32.2 LIRPF) and family minimums are not included.",
       "RETA 2026 (Orden PJC/297/2026, BOE 31 March 2026): 15 bands of monthly net income, each with a minimum base; the estimate uses the minimum base of your band at 31.5% (28.3% common contingencies, 1.3% professional, 0.9% MEI, 0.9% cessation, 0.1% training). A higher chosen base raises the fee. RETA is paid monthly by direct debit and regularised later with the declared income; the estimate deducts it from profit before IRPF."
     ],
-    "profitReliefBps": 500,
-    "profitReliefMax": 2000
+    "profitReliefBps": 1000,
+    "profitReliefMax": 3000
   },
   "prepayment": {
     "method": "share-of-profit",
@@ -396,10 +396,17 @@
   "notes": [
     "Rates named regional_* are not VAT: IGIC applies in the Canary Islands (7% general, 3% reduced) instead of IVA; Ceuta and Melilla apply IPSI.",
     "The income-tax prepayment of modelo 130 is 20% of the quarter's net profit (income minus deductible expenses). Kyros reserves 20% of the taxable base of each payment, which is never less than what is due; the surplus is released after the due date.",
-    "Verifactu (invoicing software that records each invoice and can send it to the AEAT): mandatory from 1 January 2027 for corporate-tax payers and from 1 July 2027 for everyone else, including autónomos (Real Decreto-ley 15/2025). It changes how invoices are issued, not the tax due.",
+    "Verifactu (invoicing software that records each invoice and can send it to the AEAT): Real Decreto-ley 43/2026 ties its deadline to the last stage of mandatory B2B e-invoicing (Real Decreto 238/2026), which starts counting only when the ministerial order on the public e-invoicing solution enters into force; until then it is not mandatory. It changes how invoices are issued, not the tax due.",
+    "From 2027 (Real Decreto-ley 43/2026): modelo 130 falls to 19% when last year's turnover was under EUR 250,000; no 130 is due when turnover was under EUR 85,000 and last year's return ended in a refund at least as large as the 130 payments; an optional system sets each payment at 25% of the net profit times the average state and regional rate. A new optional VAT regime for individuals with up to EUR 85,000 of turnover: one annual return, with three advances by direct debit on 20 April, July and October (a quarter of last year's VAT each); invoices still carry VAT. The options are chosen in December (for 2027, in March 2027).",
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
   "sources": [
+    {
+      "title": "Real Decreto-ley 43/2026, de 24 de noviembre (BOE 25 November 2026): IRPF and VAT measures for the self-employed",
+      "url": "https://www.boe.es/boe/dias/2026/11/25/pdfs/BOE-A-2026-24701.pdf",
+      "official": true,
+      "checked": "2026-12-03"
+    },
     {
       "title": "Ley 37/1992 del IVA (tipos impositivos, arts. 90 y 91)",
       "url": "https://www.boe.es/buscar/act.php?id=BOE-A-1992-28740",

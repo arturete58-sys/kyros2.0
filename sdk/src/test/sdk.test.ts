@@ -245,18 +245,18 @@ test('VAT tables follow their dates; a vault learns when its rate changes', () =
 });
 
 test('reserve check: short, ok, generous, and exact regimes', () => {
-  // Spain, EUR 80,000 a year with EUR 8,000 of expenses: 5% hard-to-justify expenses (capped at EUR 2,000)
-  // leave EUR 70,000. RETA 2026: 70,000 less the 7% general deduction is EUR 5,425 a month, band 11
-  // (4,050 to 6,000), minimum base EUR 1,732.03 at 31.5%: EUR 6,547.07 a year. IRPF on EUR 63,452.93 is the
-  // state scale (EUR 9,200) plus the default regional scale (EUR 9,200): EUR 18,401, about 23% of revenue.
+  // Spain, EUR 80,000 a year with EUR 8,000 of expenses: hard-to-justify expenses, 10% for 2026 capped at
+  // EUR 3,000 (RDL 43/2026), leave EUR 69,000. RETA 2026: the same band 11 (4,050 to 6,000 a month), minimum
+  // base EUR 1,732.03 at 31.5%: EUR 6,547.07 a year. IRPF on EUR 62,452.93, state plus default regional scale:
+  // EUR 17,951, about 22% of revenue.
   const es = loadRulePack('es');
   const a = checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000 });
   assert.equal(a.lines!.find((l) => l.name === 'reta')!.amount, 6547.07);
-  assert.equal(Math.round(a.incomeTax!), 18_401);
+  assert.equal(Math.round(a.incomeTax!), 17_951);
   assert.equal(a.status, 'short');
-  assert.equal(a.requiredBps, 2301);
+  assert.equal(a.requiredBps, 2244);
   // Madrid's own scale is lower; the Basque foral system replaces both scales.
-  assert.equal(Math.round(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'MD' }).incomeTax!), 17_637);
+  assert.equal(Math.round(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'MD' }).incomeTax!), 17_207);
   assert.equal(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'BI' }).lines!.filter((l) => l.kind === 'incomeTax').length, 1);
   assert.equal(es.regions!.length, 21);
   assert.equal(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, reserveBps: 3000 }).status, 'ok');
@@ -399,9 +399,9 @@ test('objective prepayments: last year\'s tax or a share of profit', () => {
   assert.deepEqual([Math.round(us.prepayment!.amount), us.prepayment!.requiredBps, us.prepayment!.covered], [22_000, 2200, true]);
   // UK: two payments on account = last year's bill.
   assert.equal(checkReserve(loadRulePack('gb'), 'standard', { revenue: 50_000, lastYearTax: 9_000, reserveBps: 1500 }).prepayment!.covered, false);
-  // Spain: modelo 130 = 20% of profit, objective whatever the final IRPF.
+  // Spain: modelo 130 = 20% of profit (72,000 less 3,000 hard-to-justify expenses in 2026), objective whatever the final IRPF.
   const es = checkReserve(loadRulePack('es'), 'general', { revenue: 80_000, expenses: 8_000 });
-  assert.equal(es.prepayment!.amount, 14_000);
+  assert.equal(es.prepayment!.amount, 13_800);
   // No rule: no prepayment figure.
   assert.equal(checkReserve(loadRulePack('nl'), 'standard', { revenue: 50_000, lastYearTax: 5_000 }).prepayment, undefined);
 });
