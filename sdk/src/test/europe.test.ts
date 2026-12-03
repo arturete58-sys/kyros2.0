@@ -97,3 +97,10 @@ test('the summary for the accountant adds up each quarter: base, VAT, reserve an
   assert.equal(periodOfDate('2026-05-03', 'Months6'), '2026-H1');
   assert.equal(periodOfDate('2026-05-03', 'Month'), '2026-05');
 });
+
+test('the assistant knows every country with a rule pack, the four new ones included', async () => {
+  const { PACK_COUNTRIES, countriesIn } = await import('../agents/assistant.js');
+  const { listRulePacks } = await import('../rulepacks.js');
+  assert.deepEqual([...PACK_COUNTRIES].sort(), listRulePacks().map((x) => x.toUpperCase()).sort());
+  assert.deepEqual(countriesIn('me mudo de España a Polonia, luego Suecia, Bélgica y Austria').map((x) => x.country), ['ES', 'PL', 'SE', 'BE', 'AT']);
+});

@@ -237,7 +237,7 @@ function percentIn(q: string): number | undefined {
 // ---- countries named in a question ----
 
 /** The countries Kyros has rule packs for. */
-export const PACK_COUNTRIES = ['AD', 'AE', 'AR', 'AU', 'BH', 'BR', 'BS', 'CA', 'CH', 'CO', 'CY', 'DE', 'EE', 'ES', 'FR', 'GB', 'GE', 'HK', 'ID', 'IE', 'IN', 'IT', 'JP', 'KE', 'KR', 'KY', 'LI', 'LU', 'MC', 'MT', 'MX', 'NG', 'NL', 'PA', 'PH', 'PK', 'PR', 'PT', 'SG', 'SV', 'TH', 'TR', 'UA', 'US', 'VN', 'ZA'];
+export const PACK_COUNTRIES = ['AD', 'AE', 'AR', 'AT', 'AU', 'BE', 'BH', 'BM', 'BR', 'BS', 'CA', 'CH', 'CO', 'CY', 'DE', 'EE', 'ES', 'FR', 'GB', 'GE', 'HK', 'ID', 'IE', 'IN', 'IT', 'JP', 'KE', 'KR', 'KY', 'LI', 'LU', 'MC', 'MH', 'MT', 'MX', 'NG', 'NL', 'PA', 'PH', 'PK', 'PL', 'PR', 'PT', 'SE', 'SG', 'SV', 'TH', 'TR', 'UA', 'US', 'VN', 'ZA'];
 
 const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 let countryNames: [string, string][] | undefined;
