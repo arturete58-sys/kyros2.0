@@ -3,8 +3,8 @@
   "id": "ie",
   "country": "IE",
   "name": "Ireland: sole traders",
-  "version": "2026.2",
-  "reviewed": "2026-10-17",
+  "version": "2026.3",
+  "reviewed": "2026-12-03",
   "currency": "EUR",
   "vatName": "VAT",
   "vatRates": [
@@ -189,11 +189,16 @@
             300
           ],
           [
-            null,
+            100000,
             800
+          ],
+          [
+            null,
+            1100
           ]
         ],
-        "label": "Universal Social Charge"
+        "label": "Universal Social Charge 2026 (8% becomes 11% on self-employed income over EUR 100,000; nothing below EUR 13,000)",
+        "zeroUpTo": 13000
       },
       {
         "name": "prsi",
@@ -201,10 +206,11 @@
         "brackets": [
           [
             null,
-            435
+            424
           ]
         ],
-        "label": "PRSI Class S"
+        "label": "PRSI Class S: 4.2375% blended rate for 2026 income (4.2% to September, 4.35% from 1 October), minimum EUR 650",
+        "min": 650
       }
     ]
   },
@@ -219,6 +225,12 @@
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
   "sources": [
+    {
+      "title": "gov.ie: PRSI Class S rates (blended 4.2375% for 2026 income)",
+      "url": "https://www.gov.ie/en/publication/6e5b2e-prsi-class-s-rates",
+      "official": true,
+      "checked": "2026-12-03"
+    },
     {
       "title": "Revenue",
       "url": "https://www.revenue.ie",

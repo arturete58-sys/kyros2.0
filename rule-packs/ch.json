@@ -3,8 +3,8 @@
   "id": "ch",
   "country": "CH",
   "name": "Switzerland: self-employed",
-  "version": "2026.3",
-  "reviewed": "2026-11-30",
+  "version": "2026.4",
+  "reviewed": "2026-12-03",
   "currency": "CHF",
   "vatName": "MWST / TVA / IVA",
   "vatRates": [
@@ -149,6 +149,12 @@
   ],
   "sources": [
     {
+      "title": "Art. 36 Abs. 1 DBG, tariff from tax period 2026 (Steuerbuch Kanton Solothurn § 44 Nr. 1)",
+      "url": "https://steuerbuch.so.ch/fileadmin/steuerbuch/044-01_Steuersaetze_V04_2025-08-14_in_UEberarbeitung.pdf",
+      "official": true,
+      "checked": "2026-12-03"
+    },
+    {
       "title": "Federal Tax Administration (ESTV)",
       "url": "https://www.estv.admin.ch",
       "official": true
@@ -192,55 +198,51 @@
         "scope": "central",
         "brackets": [
           [
-            15000,
+            15200,
             0
           ],
           [
-            25000,
-            75
+            33200,
+            77
           ],
           [
-            35000,
-            79
+            43500,
+            88
           ],
           [
-            50000,
-            165
+            58000,
+            264
           ],
           [
-            65000,
-            279
+            76200,
+            297
           ],
           [
-            80000,
-            372
+            82100,
+            594
           ],
           [
-            100000,
-            653
+            108900,
+            660
           ],
           [
-            125000,
-            802
+            141500,
+            880
           ],
           [
-            150000,
-            955
+            185100,
+            1100
           ],
           [
-            200000,
-            1165
-          ],
-          [
-            750000,
+            793900,
             1320
           ],
           [
             null,
-            1180
+            1150
           ]
         ],
-        "label": "Direct federal tax 2026, single (ESTV calculator)"
+        "label": "Direct federal tax 2026, single (Art. 36 para. 1 DBG; from CHF 794,000 a flat 11.5%)"
       },
       {
         "name": "canton",

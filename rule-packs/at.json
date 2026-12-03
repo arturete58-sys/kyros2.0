@@ -1,0 +1,275 @@
+{
+  "$schema": "./schema.json",
+  "id": "at",
+  "country": "AT",
+  "name": "Austria: sole traders and new self-employed (Einzelunternehmer, Neue Selbständige)",
+  "version": "2026.1",
+  "reviewed": "2026-12-03",
+  "currency": "EUR",
+  "vatName": "USt",
+  "vatRates": [
+    {
+      "from": "2016-01-01",
+      "rates": {
+        "standard": 2000,
+        "intermediate": 1300,
+        "reduced": 1000
+      }
+    }
+  ],
+  "enforcement": {
+    "level": "standard",
+    "facts": [
+      "Säumniszuschlag: 2% of tax not paid on time (§ 217 BAO), a further 1% each after three and six more months",
+      "Interest on income-tax arrears (Anspruchszinsen) runs from 1 October of the following year"
+    ],
+    "source": {
+      "title": "§ 217 BAO (RIS)",
+      "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10003940&Paragraf=217",
+      "official": true,
+      "checked": "2026-12-03"
+    }
+  },
+  "residence": {
+    "basis": "worldwide",
+    "tests": [
+      "Domicile (a home kept for use) in Austria",
+      "Habitual abode: more than 6 months in Austria"
+    ],
+    "days": 183,
+    "window": "continuous",
+    "inclusive": false,
+    "source": {
+      "title": "USP: Einkommensteuer, unbeschränkte Steuerpflicht",
+      "url": "https://www.usp.gv.at/themen/steuern-finanzen/einkommensteuer-ueberblick.html",
+      "official": true,
+      "checked": "2026-12-03"
+    }
+  },
+  "calendar": {
+    "period": "Quarter",
+    "vat": {
+      "monthsAfter": 1,
+      "day": 15
+    },
+    "income": {
+      "date": "09-30",
+      "yearsAfter": 1
+    },
+    "prepayments": [
+      {
+        "date": "02-15",
+        "what": "Einkommensteuer-Vorauszahlung",
+        "amount": {
+          "kind": "notice"
+        }
+      },
+      {
+        "date": "05-15",
+        "what": "Einkommensteuer-Vorauszahlung",
+        "amount": {
+          "kind": "notice"
+        }
+      },
+      {
+        "date": "08-15",
+        "what": "Einkommensteuer-Vorauszahlung",
+        "amount": {
+          "kind": "notice"
+        }
+      },
+      {
+        "date": "11-15",
+        "what": "Einkommensteuer-Vorauszahlung",
+        "amount": {
+          "kind": "notice"
+        }
+      }
+    ],
+    "note": "The VAT advance return (UVA) and payment are due on the 15th of the second month after each quarter (monthly when last year's turnover exceeded EUR 100,000). Income-tax prepayments set by the tax office fall on 15 February, May, August and November; interest on any balance runs from 1 October of the following year, so the vault keeps the reserve until 30 September.",
+    "sources": [
+      {
+        "title": "USP: Umsatzsteuervoranmeldung",
+        "url": "https://www.usp.gv.at/themen/steuern-finanzen/umsatzsteuer-ueberblick/weitere-informationen-zur-umsatzsteuer/umsatzsteuervoranmeldung.html",
+        "official": true,
+        "checked": "2026-12-03"
+      },
+      {
+        "title": "§ 45 EStG (RIS)",
+        "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=45",
+        "official": true,
+        "checked": "2026-12-03"
+      }
+    ],
+    "workdays": {
+      "rule": "none",
+      "closed": [
+        "sat",
+        "sun"
+      ],
+      "verified": false,
+      "note": "Not verified whether deadlines here move off weekends and holidays. Kyros shows the last working day on or before the legal date, so paying on it is always in time."
+    }
+  },
+  "presets": [
+    {
+      "id": "standard",
+      "label": "VAT 20% + income tax and SVS reserve 35%",
+      "vatBps": 2000,
+      "vatRate": "standard",
+      "buckets": [
+        {
+          "name": "income_tax",
+          "bps": 3500,
+          "label": "Income tax and SVS contributions (suggested reserve)"
+        }
+      ],
+      "covers": [
+        "incomeTax",
+        "social"
+      ]
+    },
+    {
+      "id": "reduced-vat",
+      "label": "VAT 10% + reserve 35%",
+      "vatBps": 1000,
+      "vatRate": "reduced",
+      "buckets": [
+        {
+          "name": "income_tax",
+          "bps": 3500,
+          "label": "Income tax and SVS contributions (suggested reserve)"
+        }
+      ],
+      "covers": [
+        "incomeTax",
+        "social"
+      ]
+    },
+    {
+      "id": "intermediate-vat",
+      "label": "VAT 13% + reserve 35%",
+      "vatBps": 1300,
+      "vatRate": "intermediate",
+      "buckets": [
+        {
+          "name": "income_tax",
+          "bps": 3500,
+          "label": "Income tax and SVS contributions (suggested reserve)"
+        }
+      ],
+      "covers": [
+        "incomeTax",
+        "social"
+      ]
+    },
+    {
+      "id": "kleinunternehmer",
+      "label": "Small-business exemption (Kleinunternehmer, up to EUR 55,000): no VAT + reserve 35%",
+      "vatBps": 0,
+      "buckets": [
+        {
+          "name": "income_tax",
+          "bps": 3500,
+          "label": "Income tax and SVS contributions (suggested reserve)"
+        }
+      ],
+      "covers": [
+        "incomeTax",
+        "social"
+      ]
+    }
+  ],
+  "estimate": {
+    "year": 2026,
+    "socialDeductible": true,
+    "profitReliefBps": 1500,
+    "profitReliefMax": 4950,
+    "items": [
+      {
+        "name": "svs",
+        "kind": "social",
+        "brackets": [
+          [
+            null,
+            2683
+          ]
+        ],
+        "min": 1929.6,
+        "max": 26185.87,
+        "label": "SVS 2026: pension 18.5% + health 6.8% + Selbständigenvorsorge 1.53% of the contribution base (EUR 6,613.20 to 97,020), plus accident insurance EUR 155.40"
+      },
+      {
+        "name": "einkommensteuer",
+        "kind": "incomeTax",
+        "brackets": [
+          [
+            13539,
+            0
+          ],
+          [
+            21992,
+            2000
+          ],
+          [
+            36458,
+            3000
+          ],
+          [
+            70365,
+            4000
+          ],
+          [
+            104859,
+            4800
+          ],
+          [
+            1000000,
+            5000
+          ],
+          [
+            null,
+            5500
+          ]
+        ],
+        "scope": "central",
+        "label": "Income tax 2026 (§ 33 EStG), after the 15% basic profit allowance (Grundfreibetrag) on up to EUR 33,000"
+      }
+    ]
+  },
+  "prepayment": {
+    "method": "prior-year",
+    "bps": 10000,
+    "note": "The tax office sets quarterly prepayments (15 February, May, August, November) from the last assessment (§ 45 EStG); enter that tax to match the notice."
+  },
+  "notes": [
+    "2026: VAT 20% (13% and 10% reduced); small-business exemption up to EUR 55,000 of gross turnover.",
+    "Income tax 2026: 0% to EUR 13,539, 20%, 30%, 40%, 48% to EUR 104,859, 50% to EUR 1 million, 55% above. The 15% basic profit allowance (Grundfreibetrag, up to EUR 4,950) is applied; investment-related allowances are not.",
+    "SVS contributions are provisional (on the income of three years earlier) and adjusted once the tax assessment is known; they are deductible.",
+    "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
+  ],
+  "sources": [
+    {
+      "title": "BMF: Steuertarif 2026",
+      "url": "https://www.bmf.gv.at/themen/steuern/arbeitnehmerveranlagung/steuertarif-steuerabsetzbetraege/steuertarif-steuerabsetzbetraege.html",
+      "official": true,
+      "checked": "2026-12-03"
+    },
+    {
+      "title": "USP: Tarifstufen 2026",
+      "url": "https://www.usp.gv.at/themen/steuern-finanzen/einkommensteuer-ueberblick/weitere-informationen-est/tarifstufen.html",
+      "official": true,
+      "checked": "2026-12-03"
+    },
+    {
+      "title": "WKO: Sozialversicherungswerte 2026 (Gewerbetreibende)",
+      "url": "https://www.wko.at/vlbg/arbeitsrecht-sozialrecht/sozialversicherungswerte-2026--uebersicht"
+    },
+    {
+      "title": "European Commission: VAT rates in EU member states",
+      "url": "https://taxation-customs.ec.europa.eu/taxation/vat/vat-directive/vat-rates_en",
+      "official": true,
+      "checked": "2026-12-03"
+    }
+  ]
+}

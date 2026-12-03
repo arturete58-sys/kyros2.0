@@ -3,8 +3,8 @@
   "id": "pt",
   "country": "PT",
   "name": "Portugal: self-employed (trabalhadores independentes)",
-  "version": "2026.4",
-  "reviewed": "2026-11-17",
+  "version": "2026.5",
+  "reviewed": "2026-12-03",
   "currency": "EUR",
   "vatName": "IVA",
   "vatRates": [
@@ -202,27 +202,27 @@
         "brackets": [
           [
             8342,
-            1250
+            1220
           ],
           [
             12587,
-            1600
+            1520
           ],
           [
             17838,
-            2150
+            2070
           ],
           [
             23089,
-            2440
+            2360
           ],
           [
             29397,
-            3140
+            3060
           ],
           [
             43090,
-            3490
+            3460
           ],
           [
             46566,
@@ -264,6 +264,17 @@
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
   "sources": [
+    {
+      "title": "Decreto-Lei n.º 212/2026, de 4 de novembro: new IRS rates (art. 68.º CIRS) for 2026 income",
+      "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/legislacao/diplomas_legislativos/Documents/decreto-lei-212-2026.pdf",
+      "official": true,
+      "checked": "2026-12-03"
+    },
+    {
+      "title": "CIRS art. 68.º: general IRS rates (Portal das Finanças)",
+      "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/irs68.aspx",
+      "official": true
+    },
     {
       "title": "CIRS art. 31: regime simplificado (coefficients and the 15% of justified expenses)",
       "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/irs31.aspx",

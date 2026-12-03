@@ -30,9 +30,10 @@ gsap.registerPlugin(ScrollTrigger, SplitText);
 
   /* Countries and the split demo */
   const REGIONS = [
-    ['Latin America and the Caribbean', ['ar', 'br', 'co', 'mx', 'pa', 'sv', 'pr', 'bs', 'ky', 'bm']],
+    ['Europe, the UK and Switzerland', ['es', 'pt', 'fr', 'de', 'it', 'nl', 'be', 'at', 'pl', 'se', 'ie', 'lu', 'mt', 'cy', 'ee', 'gb', 'ch', 'li', 'mc', 'ad']],
+    ['Ukraine, Türkiye and Georgia', ['ua', 'tr', 'ge']],
     ['North America', ['us', 'ca']],
-    ['Europe', ['es', 'pt', 'fr', 'de', 'it', 'nl', 'gb', 'ie', 'ch', 'li', 'lu', 'mc', 'ad', 'mt', 'cy', 'ee', 'ua', 'tr', 'ge']],
+    ['Latin America and the Caribbean', ['ar', 'br', 'co', 'mx', 'pa', 'sv', 'pr', 'bs', 'ky', 'bm']],
     ['Middle East and Africa', ['ae', 'bh', 'ke', 'ng', 'za']],
     ['Asia and the Pacific', ['au', 'hk', 'id', 'in', 'jp', 'kr', 'mh', 'ph', 'pk', 'sg', 'th', 'vn']],
   ];

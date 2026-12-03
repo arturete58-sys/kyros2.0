@@ -41,10 +41,12 @@ try {
   }
   if (!res) throw new Error(`no query worked:\n- ${tried.join('\n- ')}\n\nLast response: ${(csv ?? '').slice(0, 300)}`);
 } catch (e) {
-  const msg = `# National income-tax scales against the OECD Tax Database, ${today}\n\nThe OECD data could not be read: ${String(e.message ?? e).slice(0, 600)}\n`;
+  // The OECD API has answered HTTP 500 for months, and its tables lag a year: a reference, not a gate.
+  // The current year's scales are checked by check-estimates.mjs and the official pages by watch-sources.mjs.
+  const msg = `# National income-tax scales against the OECD Tax Database, ${today}\n\nThe OECD data could not be read (reference only; the current scales are checked against the official examples above): ${String(e.message ?? e).slice(0, 300)}\n`;
   console.log(msg);
   if (out) writeFileSync(out, msg);
-  process.exit(1);
+  process.exit(0);
 }
 
 // Minimal CSV parser (quoted fields).

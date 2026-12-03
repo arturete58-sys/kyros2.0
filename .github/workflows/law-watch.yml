@@ -51,7 +51,11 @@ jobs:
         id: dataset
         continue-on-error: true
         run: node sdk/scripts/check-vat-rates.mjs --out dataset.md
-      - name: National scales against the OECD Tax Database
+      - name: Income-tax estimates (European known answers, stale years)
+        id: estimates
+        continue-on-error: true
+        run: node sdk/scripts/check-estimates.mjs --out estimates.md
+      - name: National scales against the OECD Tax Database (reference, lags a year)
         id: oecd
         continue-on-error: true
         run: node sdk/scripts/check-brackets-oecd.mjs --out oecd.md
@@ -76,7 +80,7 @@ jobs:
         if: always()
         run: |
           : > report.md
-          for f in tedb.md dataset.md oecd.md pages.md holidays.md; do if [ -f "$f" ]; then cat "$f" >> report.md; echo >> report.md; fi; done
+          for f in estimates.md tedb.md dataset.md oecd.md pages.md holidays.md; do if [ -f "$f" ]; then cat "$f" >> report.md; echo >> report.md; fi; done
           cat report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Save the official snapshots (pages, OECD figures)
         if: always()
@@ -126,7 +130,7 @@ jobs:
             }
             fs.appendFileSync('report.md', `\n## Law agent\n\nChanges prepared for review: ${link}\n`);
       - name: Open or update an issue
-        if: steps.tedb.outcome == 'failure' || steps.dataset.outcome == 'failure' || steps.oecd.outcome == 'failure' || steps.pages.outcome == 'failure' || steps.holidays.outcome == 'failure'
+        if: steps.tedb.outcome == 'failure' || steps.dataset.outcome == 'failure' || steps.estimates.outcome == 'failure' || steps.pages.outcome == 'failure' || steps.holidays.outcome == 'failure'
         uses: actions/github-script@v7
         with:
           script: |
