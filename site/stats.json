@@ -1,13 +1,13 @@
 {
   "network": "testnet",
-  "deployedAt": "2026-12-02T16:30:12.121Z",
-  "since": "2026-12-03T05:00:34.760Z",
-  "sinceLedger": 6050077,
-  "nextLedger": 6050078,
+  "deployedAt": "2026-12-03T18:09:27.695Z",
+  "since": "2026-12-04T05:57:07.631Z",
+  "sinceLedger": 6068035,
+  "nextLedger": 6068036,
   "vaults": 0,
   "payments": 0,
   "taxesPaid": 0,
   "counted": [],
   "excluded": [],
-  "updatedAt": "2026-12-03T05:00:34.776Z"
+  "updatedAt": "2026-12-04T05:57:07.732Z"
 }
