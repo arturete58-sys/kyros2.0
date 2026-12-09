@@ -19,8 +19,7 @@
  *
  * Addresses: developers.circle.com/cctp/references/contract-addresses,
  * .../cctp/references/stellar-contracts and
- * .../stablecoins/usdc-contract-addresses. Only testnets are listed; check
- * Circle's pages again before adding mainnets.
+ * .../stablecoins/usdc-contract-addresses (mainnets checked 2026-12-09).
  */
 import { Contract, StrKey, xdr } from '@stellar/stellar-sdk';
 import type { Network } from './assets.js';
@@ -74,6 +73,21 @@ export const EVM_TESTNETS: EvmChain[] = [
   { id: 'op-sepolia', name: 'OP Sepolia', chainId: 11155420, domain: 2, usdc: '0x5fd84259d66Cd46123540766Be93DFE6D43130D7', tokenMessenger: TOKEN_MESSENGER_V2_TESTNET, rpcUrl: 'https://sepolia.optimism.io', explorer: 'https://sepolia-optimism.etherscan.io', nativeCurrency: ETH },
   { id: 'avalanche-fuji', name: 'Avalanche Fuji', chainId: 43113, domain: 1, usdc: '0x5425890298aed601595a70AB815c96711a31Bc65', tokenMessenger: TOKEN_MESSENGER_V2_TESTNET, rpcUrl: 'https://api.avax-test.network/ext/bc/C/rpc', explorer: 'https://testnet.snowtrace.io', nativeCurrency: { name: 'Avalanche', symbol: 'AVAX', decimals: 18 } },
 ];
+
+/** CCTP V2's TokenMessengerV2 has the same address on every EVM mainnet. */
+const TOKEN_MESSENGER_V2_MAINNET = '0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d';
+
+/** EVM mainnets a client can pay from (Circle's native USDC on each). */
+export const EVM_MAINNETS: EvmChain[] = [
+  { id: 'base', name: 'Base', chainId: 8453, domain: 6, usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', tokenMessenger: TOKEN_MESSENGER_V2_MAINNET, rpcUrl: 'https://mainnet.base.org', explorer: 'https://basescan.org', nativeCurrency: ETH },
+  { id: 'ethereum', name: 'Ethereum', chainId: 1, domain: 0, usdc: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', tokenMessenger: TOKEN_MESSENGER_V2_MAINNET, rpcUrl: 'https://ethereum-rpc.publicnode.com', explorer: 'https://etherscan.io', nativeCurrency: ETH },
+  { id: 'arbitrum', name: 'Arbitrum', chainId: 42161, domain: 3, usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', tokenMessenger: TOKEN_MESSENGER_V2_MAINNET, rpcUrl: 'https://arb1.arbitrum.io/rpc', explorer: 'https://arbiscan.io', nativeCurrency: ETH },
+  { id: 'op', name: 'OP Mainnet', chainId: 10, domain: 2, usdc: '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', tokenMessenger: TOKEN_MESSENGER_V2_MAINNET, rpcUrl: 'https://mainnet.optimism.io', explorer: 'https://optimistic.etherscan.io', nativeCurrency: ETH },
+  { id: 'avalanche', name: 'Avalanche', chainId: 43114, domain: 1, usdc: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E', tokenMessenger: TOKEN_MESSENGER_V2_MAINNET, rpcUrl: 'https://api.avax.network/ext/bc/C/rpc', explorer: 'https://snowtrace.io', nativeCurrency: { name: 'Avalanche', symbol: 'AVAX', decimals: 18 } },
+];
+
+/** The EVM chains a client can pay from, by Stellar network. */
+export const EVM_CHAINS: Record<Network, EvmChain[]> = { mainnet: EVM_MAINNETS, testnet: EVM_TESTNETS };
 
 // ---- bytes ----
 

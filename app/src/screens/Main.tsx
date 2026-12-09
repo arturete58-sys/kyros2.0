@@ -253,7 +253,8 @@ export function Home() {
   const received = (s?.events ?? []).filter((e) => e.kind === 'received').slice(0, 4);
   const loading = s === null;
   const empty = !!s && s.spendable.usd + s.spendable.eur + reservedUsd + reservedEur === 0n && received.length === 0;
-  const simulate = (
+  // Testnet only: a simulated client pays with test money. On mainnet, real clients pay through the payment link.
+  const simulate = chain.cfg.network === 'mainnet' ? null : (
     <Button
       kind={empty ? 'primary' : 'secondary'}
       small={!empty}

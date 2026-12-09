@@ -41,10 +41,17 @@ jobs:
       - name: Build the app
         working-directory: app
         env:
-          KYROS_BASE: /app/
           # Optional: a Reown (WalletConnect) project id, set as a repository variable. Without it the app leaves WalletConnect out.
           VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
-        run: npm run build
+        # Once Kyros is deployed on mainnet (app/public/mainnet.json), kyrosfinance.com/app is the mainnet
+        # app and the testnet one moves to kyrosfinance.com/testnet. Before that, /app is the testnet app.
+        run: |
+          if [ -f public/mainnet.json ]; then
+            KYROS_BASE=/testnet/ npm run build && mv dist dist-testnet
+            KYROS_BASE=/app/ VITE_KYROS_NETWORK=mainnet npm run build
+          else
+            KYROS_BASE=/app/ npm run build
+          fi
       - name: Build the website
         working-directory: site
         run: npm run build
@@ -54,6 +61,7 @@ jobs:
           cp -r site/index.html site/favicon.ico site/countries.json site/assets site/legal _site/
           if [ -f site/stats.json ]; then cp site/stats.json _site/; fi
           cp -r app/dist _site/app
+          if [ -d app/dist-testnet ]; then cp -r app/dist-testnet _site/testnet; fi
           echo kyrosfinance.com > _site/CNAME
       - uses: actions/upload-pages-artifact@v3
         with:

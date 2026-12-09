@@ -1,0 +1,79 @@
+name: App on mainnet
+
+# Deploys what the web app uses on Stellar's public network (contract code,
+# Router, Rate Registry, swapper, CCTP receiver) and commits
+# app/public/mainnet.json. Manual only: it spends real XLM from the deployer
+# account in the MAINNET_DEPLOYER_SECRET secret. Run it with "dry_run" first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only check the deployer account and the build (sends nothing)
+        type: boolean
+        default: true
+      confirm:
+        description: Type "mainnet" to deploy for real
+        type: string
+        default: ''
+
+concurrency:
+  group: app-mainnet
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Check the confirmation
+        if: ${{ !inputs.dry_run && inputs.confirm != 'mainnet' }}
+        run: |
+          echo "::error::Type mainnet in the confirm field to deploy for real."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - name: Install the Stellar CLI
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/stellar/stellar-cli/releases/download/v28.1.0/stellar-cli-28.1.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts
+      - name: Test the contracts (mainnet limits included)
+        working-directory: contracts
+        run: cargo test --workspace --quiet
+      - name: Build the contracts
+        working-directory: contracts
+        run: stellar contract build --meta source_repo=github:${{ github.repository }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sdk/package-lock.json
+      - name: Build the SDK
+        working-directory: sdk
+        run: npm ci && npm run build
+      - name: Deploy on mainnet
+        working-directory: sdk
+        env:
+          MAINNET_DEPLOYER_SECRET: ${{ secrets.MAINNET_DEPLOYER_SECRET }}
+          STELLAR_RPC_URL: ${{ vars.MAINNET_RPC_URL || 'https://mainnet.sorobanrpc.com' }}
+        run: node dist/deploy/app-mainnet.js --wasm-dir ../contracts/target/wasm32v1-none/release --out ../app/public/mainnet.json ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Commit the deployment
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/public/mainnet.json
+          git commit -q -m "App mainnet deployment" || exit 0
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

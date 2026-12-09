@@ -55,7 +55,7 @@ export class Chain {
     return localKey('fee-payer');
   }
 
-  /** Funds a testnet account with friendbot if it does not exist yet. */
+  /** Funds a testnet account with friendbot if it does not exist yet. On mainnet nothing is funded for free: see fundFeePayer. */
   async ensureAccount(pub: string): Promise<void> {
     try {
       await this.server.getAccount(pub);
@@ -63,6 +63,7 @@ export class Chain {
     } catch {
       /* not created yet */
     }
+    if (this.cfg.network === 'mainnet') throw new Error(t('errNoAccountMainnet'));
     for (let i = 0; i < 5; i++) {
       const r = await fetch(`https://friendbot.stellar.org/?addr=${encodeURIComponent(pub)}`).catch(() => null);
       if (r && (r.ok || r.status === 400)) break;
@@ -124,19 +125,47 @@ export class Chain {
     return new Asset(t.code, t.issuer);
   }
 
-  /** Every dollar token a vault takes: the test KUSD and, if deployed, Circle's testnet USDC from other chains. */
+  /** Every dollar token a vault takes: KUSD and Circle's USDC from other chains on testnet; Circle's USDC on mainnet (one token). */
   get dollarTokens(): string[] {
-    return [this.cfg.tokens.usd.contract, ...(this.cfg.cctp ? [this.cfg.cctp.usdc.contract] : [])];
+    return [...new Set([this.cfg.tokens.usd.contract, ...(this.cfg.cctp ? [this.cfg.cctp.usdc.contract] : [])])];
+  }
+
+  /** XLM the fee key keeps on mainnet: it pays network fees for the vault's automatic steps, never touches the money. */
+  static readonly FEE_KEY_XLM = 3;
+
+  /**
+   * Mainnet: the user's wallet funds this device's fee key once (a few XLM), so the
+   * vault's automatic steps (scheduled payments, sweeps, conversions) can run.
+   * Kyros sends nothing and holds nothing: the key only pays fees.
+   */
+  async fundFeePayer(wallet: { address: string; signAndSend(op: xdr.Operation): Promise<string> }, onStep?: (s: string) => void): Promise<void> {
+    if (this.cfg.network !== 'mainnet') return this.ensureAccount(this.feePayer.publicKey());
+    const fp = this.feePayer.publicKey();
+    let xlm = -1;
+    try {
+      const acct = await this.server.getAccount(fp);
+      void acct;
+      const h = await fetch(`https://horizon.stellar.org/accounts/${fp}`).then((r) => (r.ok ? r.json() : null));
+      const native = (h?.balances as { asset_type: string; balance: string }[] | undefined)?.find((b) => b.asset_type === 'native');
+      xlm = native ? Number(native.balance) : 0;
+    } catch {
+      xlm = -1;
+    }
+    if (xlm >= 1.5) return;
+    onStep?.(t('stepFundFees', { xlm: String(Chain.FEE_KEY_XLM) }));
+    const amount = String(Chain.FEE_KEY_XLM);
+    await wallet.signAndSend(xlm < 0 ? Operation.createAccount({ destination: fp, startingBalance: amount }) : Operation.payment({ destination: fp, asset: Asset.native(), amount }));
   }
 
   /** Test money from the faucet (the test tokens' issuer) to a classic account that trusts them. */
   async faucet(to: Keypair, amount: string): Promise<void> {
+    if (!this.cfg.faucetSecret) throw new Error(t('testnetOnly'));
     await this.classicAs(to, [Operation.changeTrust({ asset: this.asset('usd') })]);
-    const issuer = Keypair.fromSecret(this.cfg.faucetSecret);
+    const issuer = Keypair.fromSecret(this.cfg.faucetSecret!);
     await this.classicAs(issuer, [Operation.payment({ destination: to.publicKey(), asset: this.asset('usd'), amount })]);
   }
 
   explorerTx(hash: string): string {
-    return `https://stellar.expert/explorer/testnet/tx/${hash}`;
+    return `https://stellar.expert/explorer/${this.cfg.network === 'mainnet' ? 'public' : 'testnet'}/tx/${hash}`;
   }
 }

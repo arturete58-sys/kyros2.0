@@ -7,6 +7,14 @@ removed or changed public function, event or error code is a major version;
 error codes are only ever appended. Each release's wasm hashes and build
 attestations are on its [GitHub Release](https://github.com/arturete58-sys/kyros2.0/releases).
 
+
+## Unreleased: mainnet beta
+
+- Mainnet deployment: `sdk/src/deploy/app-mainnet.ts` and the manual workflow "App on mainnet" (dry run first; the deployer key is the `MAINNET_DEPLOYER_SECRET` secret). It writes `app/public/mainnet.json`: Circle's USDC and EURC, the Router, the Rate Registry, the swapper over Soroswap and the CCTP receiver over Circle's mainnet CCTP.
+- The app runs on either network. On mainnet there are no test tokens or simulated payments; the user's wallet funds this device's fee account once (3 XLM, network fees only); each vault releases its tax to the owner's own wallet on the due date; Face ID wallets are not offered yet.
+- Clients can pay from Ethereum, Base, Arbitrum, OP and Avalanche mainnets (Circle's native USDC, CCTP V2).
+- Once mainnet.json exists, kyrosfinance.com/app is the mainnet app and the testnet app moves to kyrosfinance.com/testnet.
+
 ## [Unreleased]
 
 ### Added

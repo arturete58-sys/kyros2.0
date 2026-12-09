@@ -1,6 +1,7 @@
 /** What the app does with the Kyros contracts, on behalf of the connected wallet. */
 import { Asset, Keypair, Operation, scValToNative } from '@stellar/stellar-sdk';
 import { fmtNumber, t } from './i18n';
+import { taxDestinationFor } from './config';
 import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros-sdk';
 import {
   abroadTerms,
@@ -286,14 +287,14 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
   const cfg = chain.cfg;
   const fp = chain.feePayer;
   onStep(t('stepFeePayer'));
-  await chain.ensureAccount(fp.publicKey());
+  await chain.fundFeePayer(wallet, onStep);
   // The vault moves due dates past weekends and the holidays the registry publishes for the country.
   const terms = termsFromPack(plan.pack, plan.setup.presetId, new Date(), { holidayRegistry: cfg.registry || undefined });
   onStep(t('stepVault'));
   const vault = await chain.client.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
     owner: wallet.address,
     rule: plan.rule,
-    taxDestination: cfg.taxAccount,
+    taxDestination: taxDestinationFor(cfg, wallet.address),
     // End-to-end test builds add one second of notice, so the public counter on the website leaves their vaults out.
     noticeSecs: BigInt(cfg.noticeSecs) + (import.meta.env.VITE_KYROS_E2E ? 1n : 0n),
     period: terms.period,
@@ -320,6 +321,7 @@ const UNIT = 10_000_000n;
 
 /** A client (a test account in this browser, with test money) pays `gross` through the Router. */
 export async function simulateClientPayment(chain: Chain, vault: string, gross: bigint, reference?: Uint8Array): Promise<string> {
+  if (chain.cfg.network === 'mainnet') throw new Error(t('testnetOnly'));
   const client = localKey('test-client');
   const usd = chain.cfg.tokens.usd.contract;
   await chain.ensureAccount(client.publicKey());
@@ -516,7 +518,7 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
   const fixedFilled: Snapshot['fixedFilled'] = {};
   for (const st of states) if (st && st.id === period && Object.keys(st.p.fixed ?? {}).length) fixedFilled[st.tk] = st.p.fixed;
   // The guardian: anything pending that the owner did not propose from here, or that goes somewhere unknown.
-  const known = new Set([chain.cfg.taxAccount, ...(chain.cfg.conversion ? [chain.cfg.conversion.swapper] : [])]);
+  const known = new Set([...(chain.cfg.taxAccount ? [chain.cfg.taxAccount] : []), ...(v.owner ? [v.owner] : []), ...(chain.cfg.conversion ? [chain.cfg.conversion.swapper] : [])]);
   const guard = guardAlerts(guardRows, moves, {
     now: BigInt(Math.floor(Date.now() / 1000)),
     mine: new Set(v.mine ?? []),
@@ -593,7 +595,7 @@ export async function applyNotice(chain: Chain, wallet: Wallet, v: VaultInfo, ki
 
 /** Owner: schedules a payment to the tax destination that runs by itself on `at`. */
 export function schedulePayment(chain: Chain, wallet: Wallet, v: VaultInfo, at: bigint, items: ScheduledItem[]): Promise<string> {
-  return wallet.signAndSend(chain.client.scheduleOp(v.vault, { at, payments: items, to: chain.cfg.taxAccount }));
+  return wallet.signAndSend(chain.client.scheduleOp(v.vault, { at, payments: items, to: taxDestinationFor(chain.cfg, wallet.address) }));
 }
 
 export function cancelScheduled(chain: Chain, wallet: Wallet, v: VaultInfo, id: number): Promise<string> {
@@ -708,7 +710,7 @@ export async function payFromOtherChain(
   if (!cctp) throw new Error(t('noCrossChain'));
   onStep(t('xcSwitching', { chain: from.name }));
   await evm.useChain(from);
-  const feeBps = await fastFeeBps('testnet', from.domain);
+  const feeBps = await fastFeeBps(chain.cfg.network, from.domain);
   const calls = burnCalls(from, { receiver: cctp.receiver, vault: p.vault, reference: p.reference, amount: p.amount, feeBps, fast: true });
   const balance = await evm.read(from.usdc, balanceOfData(evm.address));
   if (balance < calls.amount) throw new Error(t('xcNoUsdc', { need: formatUnits6(calls.amount), have: formatUnits6(balance), chain: from.name }));
@@ -729,7 +731,7 @@ export async function finishCrossChain(chain: Chain, p: PendingCrossChain, onSte
   const cctp = chain.cfg.cctp;
   if (!cctp) throw new Error(t('noCrossChain'));
   onStep(t('xcAttest'));
-  const a = await fetchAttestation('testnet', p.sourceDomain, p.burnTx, { timeoutMs: 20 * 60_000, onWait: () => onStep(t('xcAttest')) });
+  const a = await fetchAttestation(chain.cfg.network, p.sourceDomain, p.burnTx, { timeoutMs: 20 * 60_000, onWait: () => onStep(t('xcAttest')) });
   onStep(t('xcMint'));
   await chain.ensureAccount(chain.feePayer.publicKey());
   const hash = await chain.sendAs(chain.feePayer, mintAndPayOp(cctp.receiver, a));
@@ -945,13 +947,13 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
     const cfg = chain.cfg;
     const fp = chain.feePayer;
     onStep(t('stepFeePayer'));
-    await chain.ensureAccount(fp.publicKey());
+    await chain.fundFeePayer(wallet, onStep);
     onStep(t('moveStepVault'));
     const terms = termsFromPack(pack, m.presetId, new Date(`${m.date}T00:00:00Z`), { holidayRegistry: cfg.registry || undefined });
     const nv = await c.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
       owner: wallet.address,
       rule: m.rule,
-      taxDestination: cfg.taxAccount,
+      taxDestination: taxDestinationFor(cfg, wallet.address),
       noticeSecs: BigInt(cfg.noticeSecs),
       period: terms.period,
       dues: terms.dues,
@@ -1083,7 +1085,8 @@ export async function addShopInboxes(chain: Chain, wallet: Wallet, v: VaultInfo,
 export function shopConfig(chain: Chain, v: VaultInfo): ShopConfig {
   const usd = chain.cfg.tokens.usd;
   return {
-    network: chain.cfg.network,
+    // The plugins and x402 call Stellar's public network "pubnet".
+    network: chain.cfg.network === 'mainnet' ? 'pubnet' : 'testnet',
     asset: { code: usd.code, issuer: usd.issuer, contract: usd.contract },
     inboxes: v.shopInboxes ?? {},
     vault: v.vault,

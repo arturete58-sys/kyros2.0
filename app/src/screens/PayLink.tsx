@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
-import { EVM_TESTNETS, formatAmount } from 'kyros-sdk';
+import { EVM_CHAINS, formatAmount } from 'kyros-sdk';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
 import { evmWallets, EvmWallet, type EvmWalletInfo } from '../wallet/evm';
 import { Button, LangPicker, TxLink, useApp } from '../ui';
@@ -16,14 +16,15 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
   const { chain, run } = useApp();
   const [hash, setHash] = useState<string | null>(null);
   const [source, setSource] = useState<{ chain: string; url: string } | null>(null);
-  const [evmChain, setEvmChain] = useState(EVM_TESTNETS[0].id);
+  const chains = EVM_CHAINS[chain.cfg.network];
+  const [evmChain, setEvmChain] = useState(chains[0].id);
   const [wallets, setWallets] = useState<EvmWalletInfo[] | null>(null);
   const [pending, setPending] = useState<PendingCrossChain | null>(() => {
     const x = pendingCrossChain();
     return x && x.vault === p.vault ? x : null;
   });
   const reference = Buffer.from(p.refHex, 'hex');
-  const from = EVM_TESTNETS.find((c) => c.id === evmChain)!;
+  const from = chains.find((c) => c.id === evmChain)!;
 
   const payFrom = (w: EvmWalletInfo) =>
     run(t('xcPaying', { chain: from.name }), async (step) => {
@@ -84,7 +85,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
             <div className="field">
               <label htmlFor="evm-chain">{t('xcNetwork')}</label>
               <select id="evm-chain" className="input" value={evmChain} onChange={(e) => setEvmChain(e.target.value)}>
-                {EVM_TESTNETS.map((c) => (
+                {chains.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -109,7 +110,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
                 </button>
               ))
             )}
-            <p className="tiny muted">{t('xcTestnetNote')}</p>
+            {chain.cfg.network === 'testnet' && <p className="tiny muted">{t('xcTestnetNote')}</p>}
           </div>
         )}
       </div>
@@ -119,9 +120,12 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
             onClick={() =>
               run(t('payingWithWallet'), async (step) => {
                 const w = await (await import('../wallet/classic')).connectClassicWallet(chain);
-                step(t('stepTestUsdc'));
-                const issuer = Keypair.fromSecret(chain.cfg.faucetSecret);
-                await chain.classicAs(issuer, [Operation.payment({ destination: w.address, asset: chain.asset('usd'), amount: formatAmount(p.amount + 10_000_000n) })]);
+                if (chain.cfg.faucetSecret) {
+                  // Testnet: the payer gets test money first.
+                  step(t('stepTestUsdc'));
+                  const issuer = Keypair.fromSecret(chain.cfg.faucetSecret);
+                  await chain.classicAs(issuer, [Operation.payment({ destination: w.address, asset: chain.asset('usd'), amount: formatAmount(p.amount + 10_000_000n) })]);
+                }
                 step(t('confirmPayment'));
                 setHash(await w.signAndSend(chain.client.payOp(chain.cfg.router, { from: w.address, vault: p.vault, token: chain.cfg.tokens.usd.contract, amount: p.amount, reference })));
               })

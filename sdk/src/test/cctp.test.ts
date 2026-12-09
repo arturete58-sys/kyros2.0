@@ -103,3 +103,16 @@ test('a payout run is one pay_many call with each vault, amount and reference', 
   const payouts = scValToNative(call.args()[2]) as { vault: string; gross: bigint; reference: Buffer }[];
   assert.deepEqual(payouts.map((p) => [p.vault, p.gross, p.reference[0]]), [[v1, 5n, 0], [v2, 7n, 9]]);
 });
+
+test('mainnet chains: Circle\'s native USDC and CCTP V2 on each, one domain per chain', async () => {
+  const { EVM_MAINNETS, EVM_CHAINS } = await import('../cctp.js');
+  assert.equal(EVM_CHAINS.testnet, EVM_TESTNETS);
+  assert.deepEqual(EVM_MAINNETS.map((c) => c.domain).sort(), [0, 1, 2, 3, 6]);
+  assert.equal(new Set(EVM_MAINNETS.map((c) => c.chainId)).size, EVM_MAINNETS.length);
+  for (const c of EVM_MAINNETS) {
+    assert.match(c.usdc, /^0x[0-9a-fA-F]{40}$/);
+    assert.equal(c.tokenMessenger, '0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d');
+    assert.ok(c.rpcUrl.startsWith('https://') && !/sepolia|fuji|test/.test(c.rpcUrl + c.explorer), c.id);
+  }
+  assert.equal(STELLAR_CCTP.mainnet.tokenMessengerMinter, 'CAE2G5Z77UP7GYPYGFOWFGW7C7J6I4YP2AFGSADRKQY62SYUFLPNFTXL');
+});

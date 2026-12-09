@@ -109,12 +109,14 @@ export function Welcome() {
           </svg>
           <span dangerouslySetInnerHTML={{ __html: t('yourMoney') }} />
         </p>
-        <div className="field">
-          <label htmlFor="name">{t('nameForPasskey')}</label>
-          <input id="name" className="input" value={name} placeholder="Lucía" onChange={(e) => setName(e.target.value)} />
-        </div>
+        {chain.cfg.passkeyWalletWasmHash && (
+          <div className="field">
+            <label htmlFor="name">{t('nameForPasskey')}</label>
+            <input id="name" className="input" value={name} placeholder="Lucía" onChange={(e) => setName(e.target.value)} />
+          </div>
+        )}
         <p className="tiny muted">{t('walletList')}</p>
-        <p className="tiny muted">{t('testnetNote')}</p>
+        <p className="tiny muted">{chain.cfg.network === 'mainnet' ? t('mainnetBetaNote') : t('testnetNote')}</p>
         <InstallCard />
         <LegalLinks />
       </div>
@@ -122,12 +124,16 @@ export function Welcome() {
         <Button testid="connect-wallet" onClick={() => start(async () => (await import('../wallet/classic')).connectClassicWallet(chain), t('connectingWallet'))}>
           {t('connectWallet')}
         </Button>
-        <Button kind="secondary" testid="create-passkey" onClick={() => start(async () => (await passkey()).createPasskeyWallet(chain, name.trim() || 'Kyros'), t('creatingWallet'))}>
-          {t('createFaceId')}
-        </Button>
-        <button className="link" data-testid="connect-passkey" style={{ textAlign: 'center', padding: '6px 8px 0' }} onClick={() => start(async () => (await passkey()).connectPasskeyWallet(chain), t('enteringFaceId'))}>
-          {t('haveAccount')}
-        </button>
+        {chain.cfg.passkeyWalletWasmHash && (
+          <>
+            <Button kind="secondary" testid="create-passkey" onClick={() => start(async () => (await passkey()).createPasskeyWallet(chain, name.trim() || 'Kyros'), t('creatingWallet'))}>
+              {t('createFaceId')}
+            </Button>
+            <button className="link" data-testid="connect-passkey" style={{ textAlign: 'center', padding: '6px 8px 0' }} onClick={() => start(async () => (await passkey()).connectPasskeyWallet(chain), t('enteringFaceId'))}>
+              {t('haveAccount')}
+            </button>
+          </>
+        )}
       </div>
     </>
   );
