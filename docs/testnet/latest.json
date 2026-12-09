@@ -1,87 +1,87 @@
 {
   "network": "testnet",
-  "startedAt": "2026-12-09T19:12:20.936Z",
-  "finishedAt": "2026-12-09T19:24:46.619Z",
-  "token": "CB5SEVOCIMLSMDIQZMUWOT3GB6T5BAIDQK2CPDAQNQC3ERQHLPIDE76K",
+  "startedAt": "2026-12-09T21:42:28.076Z",
+  "finishedAt": "2026-12-09T21:53:17.346Z",
+  "token": "CDDQCK4UPKBFOPELGF2VSBXEKU3R7VGGCLCAYHEIQCTCYFKXG7S5QHZS",
   "contracts": {
-    "router": "CBIUQMGKAJ5W5LAWG4BLXVSDSHWFW2I2V32NWIE7QQMZD4VOGBDIMIGZ",
-    "vault": "CCJN5C44IWLBVWXE6U2WEILNOEIED2TYG3CQ5R6CKNNI5Z6EZVOS3T4G",
-    "inbox": "CBPMHVHCFGTGW57FHX4SSUYC2PUAGGSJ66LXIKVI6SV6TKK2UBQ67BO4"
+    "router": "CBBUZYLX74AARV33CHRA7HEBFGAQB5HM3KQUW5L6VMIZFIX2RL3FUXFX",
+    "vault": "CAZKJW34TNG6TAC2MIHZPJNTL7U6OBKGRWGKCYJNXPYXOD7RUNPBNYAP",
+    "inbox": "CCIHTGLTQMGBJEMGJPPR5R253ZYYOHG5MZECJVMJN7CDEBDNNDKKOY5A"
   },
   "accounts": {
-    "issuer": "GBFT6XAYTKMIOMH24VNW2HVMYFZ5OUBJZJAZRVU2YCAQ36HDHOOWRV4J",
-    "freelancer": "GBN5P5KTYRZLQX776MT3PAMDBTXMCILDUM2DJX6HOSCAQWMFXKCP2UGK",
-    "client": "GBAQ5JT5RGSQDSJB2SPSO7SI6KWWDVHT4F5XOJLBXUZK347GFDLICLY2",
-    "taxAccount": "GDRK4NWHT4CKRJ3TZV3QWNGEONRIUEH7ULR4WI6O7Q6GXYIAU64J23LO",
-    "keeper": "GDP2F2SHP4EOAGLZQZ2UQ2R4TSTTNKMCGYSKCCFYYWO7CL7PTCIIVQBK",
-    "newDestination": "GB3AFGFWTQUY75YKB6C2WBVRWXLBFZK7K2OTZIEKWOJNS7QGBRRV2OOR",
-    "lp": "GBREFR4BPQAGK3QMCPZTY7D5E3HOPBAPTUJCCLEI4LSX3PLCMTMGP26F"
+    "issuer": "GA7Q5WB7GHWTPYWGSWSVMY4Y3N5HKD6ZT3ORD4I5XKDYIMCM2MS6PMHW",
+    "freelancer": "GBSHQQ26QYKGTA3CAO65ZISJTV5HMFT4XTFZIW2YKVIISWGDCBFMLATO",
+    "client": "GDBDMFTC3C6JMDBADSUZNTPKH6XELVHKRYJTDQKOUGZ2ZQELZALOHOPH",
+    "taxAccount": "GBSNS4WNAPKWGZFTGGXMG5XLUGMO7ZKEVZXFFPPGNMWN222YFZ7LMNPE",
+    "keeper": "GA4RU3AWLLA62PLUY42YYNHPLDM3L3M7NEZ6WABGPDGCJIOB6DCS5R2P",
+    "newDestination": "GDCELTAWV3TTXRGXXBX52CMVOUVGF2NANXITRY57ZSZJV6BOTAB6GVEI",
+    "lp": "GDAB7A3KHU7636PHZF2MWHD2O2PCLFJYQC4VYJTXJYT7BOMOV6FCF732"
   },
   "steps": [
     {
       "step": "Deploy Reserve Vault (Spain pack, general: VAT 21% + income tax 20%)",
       "ok": true,
-      "tx": "2d70a75f7f2e23f5a542a4a4b6d914feee5f5236a64dac306b5fa2d59434278f",
-      "detail": "CCJN5C44IWLBVWXE6U2WEILNOEIED2TYG3CQ5R6CKNNI5Z6EZVOS3T4G"
+      "tx": "7a9c430d6bff90d9333502a021443587103529e3f41bb31037be08c988093008",
+      "detail": "CAZKJW34TNG6TAC2MIHZPJNTL7U6OBKGRWGKCYJNXPYXOD7RUNPBNYAP"
     },
     {
       "step": "Deploy Inbox for the vault",
       "ok": true,
-      "tx": "0629ac4f1e107eb6e79d07ef48d73994dd4a67dc922a7a0296461d402ef327c6",
-      "detail": "CBPMHVHCFGTGW57FHX4SSUYC2PUAGGSJ66LXIKVI6SV6TKK2UBQ67BO4"
+      "tx": "01966f166eb5b9393f9e6e81f9581f5b6a386ae7a3beb7184cab43d49e0bd07e",
+      "detail": "CCIHTGLTQMGBJEMGJPPR5R253ZYYOHG5MZECJVMJN7CDEBDNNDKKOY5A"
     },
     {
       "step": "Deploy Router",
       "ok": true,
-      "tx": "5402144a94f2458db78bf66f2f3b5d49086eaee7c29bbc92bdf86044c9bab904",
-      "detail": "CBIUQMGKAJ5W5LAWG4BLXVSDSHWFW2I2V32NWIE7QQMZD4VOGBDIMIGZ"
+      "tx": "c2c58ce7648e6c0205febefed2033b54e8e07ec8502dfff6b80a43dfa1100f63",
+      "detail": "CBBUZYLX74AARV33CHRA7HEBFGAQB5HM3KQUW5L6VMIZFIX2RL3FUXFX"
     },
     {
       "step": "Client pays invoice INV-2027-001 (1,210 KUSD) through the Router",
       "ok": true,
-      "tx": "a99624cc9aff0b611a6beeaa6a79f2a249c5d19cc8f2b06af1fd7b39ab394a0e",
+      "tx": "4533ed0d2fd4e92038f00463209dcd0c7fff7dcc6035e57e4a04eb440f791cea",
       "detail": "freelancer +800, vault +410 (VAT 210, income tax 200)"
     },
     {
       "step": "Client sends 121 KUSD to the inbox with a plain SEP-41 transfer",
       "ok": true,
-      "tx": "692aaacf5461c95b3990f469ca89ffc7a63d9e24d58b4f88ce1a6a78c9805e28",
-      "detail": "CBPMHVHCFGTGW57FHX4SSUYC2PUAGGSJ66LXIKVI6SV6TKK2UBQ67BO4"
+      "tx": "4470b473bf2454c521fd06ab5fc98eed91de508da22de9446ca75355fde77159",
+      "detail": "CCIHTGLTQMGBJEMGJPPR5R253ZYYOHG5MZECJVMJN7CDEBDNNDKKOY5A"
     },
     {
       "step": "Keeper sweeps the inbox (permissionless)",
       "ok": true,
-      "tx": "ddbade24777546b10e2b8d0e1eb8cf1c1530ec050ac53b44a8306fb67f60fc07",
+      "tx": "bf221356ce3052c4636e77c92df7bd55da7b5215e984508326d279be71d67d8f",
       "detail": "freelancer +80, vault +41"
     },
     {
       "step": "Expected payment for invoice KYR-2027-003 (base 1,000, VAT 21%, IRPF 15% withheld by the client): the freelancer registers its terms in the vault",
       "ok": true,
-      "tx": "4b55f108bb818b26e15bb10b29fd5faa738ac30c1d7d42e1ff1244bec95f0132",
+      "tx": "e61f387dab98b5f35765bfc121bb056e969c5b24f05ac2bbf4336c36fcd5bd06",
       "detail": "the client pays 1060.00"
     },
     {
       "step": "The client pays 1,060 KUSD with the invoice reference: the vault applies the invoice terms, not the default rule",
       "ok": true,
-      "tx": "b755d19cdea86e8802bcf779f4b4dacbf0cd490267acbcffa33ccabe047b7821",
+      "tx": "8c4f492c69e54df913acde0e1874fbb0a32636bed309a3f2c4fdea83848306e7",
       "detail": "freelancer +800, vault +260 (VAT 210, income-tax reserve 50; the default rule would have reserved only 184 of VAT)"
     },
     {
       "step": "Freelancer pays the VAT bucket to the tax destination with an anchor-style memo (muxed address, id 4242), before the due date",
       "ok": true,
-      "tx": "70df817b54091a5c6bd655ec727132e6ab8f4bcb29eb3ca84fd9ba865574e1e3",
-      "detail": "441 KUSD to MDRK4NWHT4CK…"
+      "tx": "6271fc4db33d374beb4cc13e9ca0f07e58a3bdca453190864d2ca57698953997",
+      "detail": "441 KUSD to MBSNS4WNAPKW…"
     },
     {
       "step": "Freelancer schedules a 50 KUSD income-tax instalment to the tax destination; running it before its time is refused",
       "ok": true,
-      "tx": "933c1ee0efa3ef90bc67211329f16921d0a5df8aef8cccec3ff5b0e56c44a51d",
+      "tx": "021cc1e38d77467c94a96e2f7221d6714ec8c7a7f75204253ed71e3da8080e08",
       "detail": "refused by the contract: NotYet (contract error #32)"
     },
     {
       "step": "On its date the keeper runs it (no owner signature): the instalment goes only to the tax destination",
       "ok": true,
-      "tx": "e849489836ff26ba39766a66399cf6e2c9779aac092b022661f95e6105c8e90f",
+      "tx": "92b654c3c22979a801cb75e73a7ae96582cd329171d1a2a87d67f57ae95603ba",
       "detail": "50 KUSD to the tax destination"
     },
     {
@@ -92,8 +92,8 @@
     {
       "step": "Freelancer proposes a new tax destination (2-minute notice in this demo)",
       "ok": true,
-      "tx": "ceebd82c9f76ba43c29474f8685bae9a643b50aaf292112f041863a8effebc68",
-      "detail": "GB3AFGFWTQUY75YKB6C2WBVRWXLBFZK7K2OTZIEKWOJNS7QGBRRV2OOR"
+      "tx": "04cffee85aa261f7ae2f9ac6462bdca0010f02e8af13e85d3b35659b5ff40d28",
+      "detail": "GDCELTAWV3TTXRGXXBX52CMVOUVGF2NANXITRY57ZSZJV6BOTAB6GVEI"
     },
     {
       "step": "Applying it before the notice has passed is refused",
@@ -108,91 +108,91 @@
     {
       "step": "A second payment address for clients abroad: an inbox the vault books without VAT (expect_payer, owner-signed)",
       "ok": true,
-      "tx": "8d19abbfc9cca8af3785dcc0fb8e36039687421e43ef3d6a7dd2b1c0102a3dfd",
-      "detail": "CABX4L5FJT34F7IZ6GTH66SSAMJDEFBQ2HWKLYWCH4SUUMTBTKLQYT66"
+      "tx": "7b6f800528607def0fe6df55714b34d26d1c44ca895d9f8c9d15a1bf4117a9ea",
+      "detail": "CB7CTD2OAGOCQBVCXBECLITSVFS7UTQUAZKGVKFUOWXM2C453PC3AOTE"
     },
     {
       "step": "A client abroad pays 1,000 KUSD to that address: no VAT reserved, income tax as usual",
       "ok": true,
-      "tx": "b9185fce0a1f407ada925b07f2dd4bdfa38a944f12e18ab0c755df1db346c3e0",
+      "tx": "523beca9d025ac40a54db7115585008e6bd0c790231bcac60f8f83023a782e95",
       "detail": "freelancer +800, vault +200"
     },
     {
       "step": "The same client then pays 1,210 KUSD to the usual address: 210 of VAT is reserved, and the app recognises the wallet from its payment to the address for clients abroad",
       "ok": true,
-      "tx": "050219eebb4096f9fd6d27903aef8c8e19a403c31a0104631868f28cc7970c25",
-      "detail": "payer GBAQ5JT5… seen paying both addresses"
+      "tx": "e26b080d7a0c3c6befa6bd31648e2d44dfa0f2017e47244d71afdecc61e435d8",
+      "detail": "payer GDBDMFTC… seen paying both addresses"
     },
     {
       "step": "The owner proposes taking that VAT back (210 KUSD); applying it before the 2-minute notice is refused",
       "ok": true,
-      "tx": "2428f7265d24beaa784ad11a9a49d11bf08910981e1832efe9598098e0173e3d",
+      "tx": "4a766a76db2a25d81dae51445f46b884a0af0d93923f8d1a959e5a2efe81d779",
       "detail": "refused by the contract: NotYet (contract error #32)"
     },
     {
       "step": "The owner registers the client wallet's terms: its next payment through the Router reserves no VAT",
       "ok": true,
-      "tx": "60f25a41ad641607ec485cd329f77e00272a4fa71c4ad03a3778782d2eb25708",
-      "detail": "expect_payer 12e61636c2…; freelancer +800, vault +200"
+      "tx": "3385a9100fe0e614f4c37159c967b6783d8993e3571d356a053368967cbd273f",
+      "detail": "expect_payer 04671c8d81…; freelancer +800, vault +200"
     },
     {
       "step": "One payment address per client: the same wallet pays 1,210 KUSD to a client-at-home address and 1,000 KUSD to an EU business address, swept in one tick; VAT is reserved only for the first",
       "ok": true,
-      "tx": "c1a15cb2322a1b1bdf7f6fe88ab05ba86cd2fdc573644118bc1ecd46763822a6",
-      "detail": "VAT reserved: 210 (21% at home: 210; reverse charge: 0); addresses CCI3NCNIHRBHXT5PAMIXKHQUIFBFODOHSRGX2LTPVSI5LWSPAEAMNH3V, CAFZ2MQ5ONDLDI5FIZLFJZHLB6N7ATJNB6Q42OFALZBORHNXZKFN4DMN"
+      "tx": "ec7c197bedbf6eb3501692aaaf2d4e69d322ef06f584867dbdd55a90f0fda8c6",
+      "detail": "VAT reserved: 210 (21% at home: 210; reverse charge: 0); addresses CCTTUVOOEW5UZPNGEGLB3NNP4YGKLU3KT7D4IBOO25LJJGI2PI2UH7ST, CC4Q64M646H2GX5WNJYLVZR4NLZRNM6QDGUPUZUVKLRTA4F7B7SPPLRD"
     },
     {
       "step": "Public money: a vault proposes accepting KCB, a test digital dollar issued like a central bank's (authorization required, freeze and clawback enabled); before the 2-minute notice a payment in it is refused",
       "ok": true,
-      "tx": "2eeb702edffa90a1a80ff58b75df031d942c03a93cd4a04165eeed3220a28bb8",
-      "detail": "refused by the contract: TokenNotAccepted (contract error #3); vault CCVDOLP5IEU6K2VQB5EHHWRSKA6U4CMR6JIPPDVUZ5CODBSEPRRYVRGL, asset CBROCHBHWOSWGTEXVYKSGFCF5PP6PH54EKILFOUSZE3BVVBNDEI4CEDX"
+      "tx": "0eef388ddbdb921dd6dbbf20402ade33ddfa84772a8b44b31e71bc8088997843",
+      "detail": "refused by the contract: TokenNotAccepted (contract error #3); vault CDCWMIKNUAPWTO32GZYR432RBXCZIXLB4H5VPYDBCNMRW4RQZAQFKOYA, asset CBQDO3AP3DMNID6ZSTOPJOZHHNDVNBYPBMKUMIBRDLY2QWRXVDNXD4LR"
     },
     {
       "step": "Fixed fee and payout address: the owner proposes setting aside 100 KUSD per period before the net amount goes out, and paying the net amount to another wallet of theirs (2-minute notice)",
       "ok": true,
-      "tx": "991f00d5e1b1436a976673d3dbc76b6cdea254bf71cf8218c8456208c2b7b1c1",
-      "detail": "propose_fixed 0398cd48ad…; until the notice ends the net amount still goes to the signing wallet (vault CB6DXX5FILVYZPNQORZE42UKLXIX2CW3Y2SJJ5MB4OJDHQACDBYEVW52)"
+      "tx": "4b0eb766b5fa71da58d6479d60a133897836d427aab13ac9a1a956dbf4948287",
+      "detail": "propose_fixed f4236220f2…; until the notice ends the net amount still goes to the signing wallet (vault CDO4X2YTINFGONRSQIHHF6VTVR4KCW66FDYI5C2KEC2BZQYEHVJX63MC)"
     },
     {
       "step": "Reserve without income: the owner deposits the 21 KUSD of VAT on 121 received in another wallet; the vault holds it like any reserve, and the period's income stays 0",
       "ok": true,
-      "tx": "f5b87a70f4e5c91c371504e105e68aff2f8441720383ab0cc2648a58de51271b",
-      "detail": "period 499123: vat 21, deposited 21, income 0"
+      "tx": "28618cce5b51e668f2c167f0255475271f754ee1b304679c83ef715ed4d2f682",
+      "detail": "period 499125: vat 21, deposited 21, income 0"
     },
     {
       "step": "Euro reserve: a vault taking KUSD and KEUR proposes converting its reserve to KEUR through the Soroswap testnet router (2-minute notice)",
       "ok": true,
-      "tx": "2beb7c38478834a74bdf55eed826f6ee07e2c18c27880674988245de111bdb7e",
-      "detail": "Reflector testnet EUR = 1.0869418 USD (price 311s old); pool 1,160,000 KUSD / 1067214.3606834 KEUR; swapper CBAOA36IAGXEH5J4IHI5ZGCOO5A2ZDWRGI2JDA2DCPPW3QPNTGTHFO7V; vault CBQLETYSAOKLUE2F6RKR7DD4W6UJOHA3OXDWAYFHNFIGXW3FGHZGHNM4"
+      "tx": "1c08b4f55c919c74cfd42a4d33905378fb430d381630325e2c41da7192031c76",
+      "detail": "Reflector testnet EUR = 1.0879995 USD (price 227s old); pool 1,160,000 KUSD / 1066176.88 KEUR; swapper CC3KWCGOGBPNFOQGTNPOECQL3C3632JCJHUOHQT26J4DEFESGRSAQAKQ; vault CCPWPBPM3T7HHM4RB4LSWTFPFUKJRMJ3GCCJQ5GYNBKJT2HKK4Z7IFEC"
     },
     {
       "step": "Yield: a vault in XLM proposes lending up to half of its reserve to Blend v2's testnet pool (2-minute notice)",
       "ok": true,
-      "tx": "235bb9edbf76db6369104e4492ab1e79978e2d6f1c278980feae74e87447a11f",
-      "detail": "vault CCMM45NBZ2DZYIKQMRAXX57KJYF7N6SYT4DCXBMMRDRGSRPQADJISDQ5; Blend adapter CCS2E2HKRONB6RJU4IXCOBK7O73G5P3HAKQBH26ADF42KCT7X22SQZIY; pool CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
+      "tx": "fc1db1ef77cc5d67a15e140c4e66bbeba95e2af8a58309fdd4465502ae66e831",
+      "detail": "vault CAYS3MLOMILKS2522GJ7M3O7L7LNI2BTM3O63S6L2ZRF4VPAGZJZKO3P; Blend adapter CAKXLPKXMB6K6TV3SCUQTGWXZVTNJILM5ZH7LVGM4GFZ4TT5RLTCD64O; pool CCEBVDYM32YNYCVNRXQKDFFPISJJCV557CDZEIRBEE4NCV4KHPQ44HGF"
     },
     {
       "step": "Thailand vault: the owner signs the scheduled VAT change (7% to 10%) ahead of its date with propose_rule_at",
       "ok": true,
-      "tx": "b0488daabd992ee0825a32e8d4f15d2033aeb3c3c3043d3723196ae7a0bf7886",
-      "detail": "VAT changes from 7% to 10% on 2027-10-01: sign once and the vault switches that day. Demo date: 2026-12-09T19:23:26.000Z; before it, 1,070 still splits as VAT 70 (vault CDRPRUEFPG6SA3E7BQMNGZKRXDF4SGWNZ5EL23NUKV2S27UGEYB47MUK)"
+      "tx": "7749f0c6a7e1163a59162d4ce6fd6cceb2c43aa1f52234a03822ffae207f4e85",
+      "detail": "VAT changes from 7% to 10% on 2027-10-01: sign once and the vault switches that day. Demo date: 2026-12-09T21:52:01.000Z; before it, 1,070 still splits as VAT 70 (vault CAPBX72BCZQRRPECOHWDQBN7CX7ZKQUASVFBDHI6E3APWYRBC6GT3OSN)"
     },
     {
       "step": "Rate Registry deployed and seeded from the Spain rule pack (21%); the Spanish vault follows ES/standard, ceiling 25%",
       "ok": true,
-      "tx": "fd95e06dd318c5f61acda391fdc16b79d2f39a5ee10c93329fb3321d2c87124a",
-      "detail": "registry CDTENTDZBDCNPBPNDGSU5WJ6IUQGP4FRFDEJWX2XVZSV7QXQCDZ7A6NG"
+      "tx": "dbb572696c4b2521ff7811b84cb211d459438c563d48a59d6bb66115dba5b662",
+      "detail": "registry CCWKY6U5LJDLHDYCPQV5I2EOPZMI7YUBR5DGFROQQ4U2NFCKHS363OXM"
     },
     {
       "step": "The registry publishes a VAT change (demo: 21% to 22%), at least its 2-minute notice ahead",
       "ok": true,
-      "tx": "f8826245809e658af2b8c02ef7de24ae119d48f1d20886f0b6a4c0ae37834fac",
-      "detail": "applies from 2026-12-09T19:23:45.000Z; until then the vault still charges 21%"
+      "tx": "eb8103d6acaac4cd39498804207c6c3b46b7b5ae89058c1baf23c37e546ffffa",
+      "detail": "applies from 2026-12-09T21:52:21.000Z; until then the vault still charges 21%"
     },
     {
       "step": "Germany: the owner sets the income-tax due date from the tax office's notice (set_due); a later date applies at once, moved past the weekend",
       "ok": true,
-      "tx": "af234c68817948dfa9d02c6df942d699230ea873381aa5daaaf93c25002f08e3",
+      "tx": "4a0666ae548eac6d383922fe764ce9f582ea082134c746bb53fb4b44d044f488",
       "detail": "due 2028-01-13, lock opens 2028-01-14"
     },
     {
@@ -203,31 +203,31 @@
     {
       "step": "The owner moves to Germany: a vault from the German pack, and propose_vault on the same inbox (2-minute notice)",
       "ok": true,
-      "tx": "c2cd6e502726100826e61535533d764c216ee935a8638af4e501725d1183c8f0",
-      "detail": "new vault CD6ZYIQKCABUL5URUWJ3H2VORHBN7UB7MWNS55ZPSNNMH33VYDH2OQ3Z; 5 steps in the plan; until the notice ends the inbox still pays the Spanish vault"
+      "tx": "5c4dc10acaa02264699dbfd65c6fb2a24cea79dac6b5fc0fdb5e1eb4edeec194",
+      "detail": "new vault CCIKW4NQ4DMBWPJZQQXHH3FGH6GMRYZSRFEY5LYVTKIGXK3R74JAAKZO; 5 steps in the plan; until the notice ends the inbox still pays the Spanish vault"
     },
     {
       "step": "After the due date the rest of the period is released to the freelancer",
       "ok": true,
-      "tx": "a5d996fdd697640918d7064e56163d08cf631c77bca3d540e69d6e3279eb4c33",
+      "tx": "df5ef2a7d8ca745a384534e3df98d1b56bcec54daf216baebedfeeb2b5400bfe",
       "detail": "220 KUSD back to the freelancer"
     },
     {
       "step": "After the notice the keeper applies the correction (no owner signature): the VAT not owed goes back to the freelancer",
       "ok": true,
-      "tx": "83bec2ae9f8c2b324733229f538b9573e6b574c4c7347e15083e1420dd7bc527",
+      "tx": "31ec6ea9968905f435b63bf26aacb56e028b3b6d2a0abb4213d8f663844cc8b2",
       "detail": "210 KUSD back to the freelancer"
     },
     {
       "step": "After the notice a client pays 1,210 KUSD to the inbox: 100 go to the fixed fee first, the other 700 of the net amount to the payout address, nothing to the signing wallet",
       "ok": true,
-      "tx": "8da38cccc6b2901933ca780350a278a4f12cca2b3c0ba588592ec4000ee2edd0",
+      "tx": "2b061778506d95ea08d10ace9a9f7dc1c80a8786ded3e418b38649603e63ba2d",
       "detail": "payout address +700, vault +510 (VAT 210, income tax 200, fixed fee 100)"
     },
     {
       "step": "Once the period's fee is set aside, the next payment (121 KUSD) splits as usual: 80 to the payout address",
       "ok": true,
-      "tx": "93b62cebe73fe389ea98b6436215ce44ce1788d5a8c323bd4781a7e869731d28",
+      "tx": "1e286f2cf4c49c819f9670e337e672fd73425a31948d16c8eb8e31ff6c729874",
       "detail": "payout address +80, vault +41"
     },
     {
@@ -238,74 +238,74 @@
     {
       "step": "Once the issuer authorizes the vault, the sweep splits the 1,210 KCB: 800 to the freelancer, 410 kept in the vault in KCB",
       "ok": true,
-      "tx": "d93585a280f580ae96a8099c287d6f16a0863e7aa8d49d2e8f7f4ecdbf8edd9d",
+      "tx": "df3f9f007880f66be2e76f4505ab7b6b420ec211a45e6325a22bde7fb52c1e1f",
       "detail": "freelancer +800 KCB, vault 410 KCB"
     },
     {
       "step": "The VAT is paid in KCB straight to the tax office's Stellar account: no anchor, no conversion",
       "ok": true,
-      "tx": "9c2cbe9e8721392d5af18975962fca5915ed0e1ad708e2473fe7e4ebb9c8edae",
-      "detail": "210 KCB to GDRK4NWH…"
+      "tx": "fb2bc3cc4c567ff19bf694e6dafc87132e85463ae6a3b798bd426967a4d16a15",
+      "detail": "210 KCB to GBSNS4WN…"
     },
     {
       "step": "Germany: VAT 19% + income tax reserve 30%: 1190 KUSD paid through the same Router",
       "ok": true,
-      "tx": "da8659ebc6cf51ae9168d391a9561c0d7aea88cab187b72c663359b1a94c5713",
-      "detail": "net 700, VAT 190, other reserve 300 (vault CBJWQDJGAEYYME5Z2INHWKUDF5NZD6RBTIJE6HLMRIWLNR76LDJKKVK4)"
+      "tx": "251494292be5614a7da82f3cc1ed692d0392965d3a62533c8c90cfe17bb2653b",
+      "detail": "net 700, VAT 190, other reserve 300 (vault CAKBAA652QHZXAAWET2VVTPLVVA7GZRTDKBP3GH2ZTQAEZYZF4XGJUXZ)"
     },
     {
       "step": "United States: no VAT, federal and self-employment reserve 30%: 1000 KUSD paid through the same Router",
       "ok": true,
-      "tx": "ede3a8c06417f8827d8796183f3f4e228db6c90e142eed1354ef2822b6d98bcd",
-      "detail": "net 700, VAT 0, other reserve 300 (vault CA6AXZPU2CFNO5472USLXXBOZRKVISFWSOWKNLDOLE4GVDN4ABISTPFA)"
+      "tx": "0df9161797b8b01414a6640f6f12b6836fb6f61bb4eb013a7dfd2dd760ebcf14",
+      "detail": "net 700, VAT 0, other reserve 300 (vault CDLV3LZBCVLDI3JRDGQYP3BISXK4HKTHFBOVGBGFRAFUZV44HDV7EV7C)"
     },
     {
       "step": "United Arab Emirates: VAT 5%, no income tax: 1050 KUSD paid through the same Router",
       "ok": true,
-      "tx": "f4f130733240c5d708627f6a354557d668e8881c06356a09357236dfe7ef1fce",
-      "detail": "net 1000, VAT 50, other reserve 0 (vault CAYQIZ7EFFCXI6AE67APCCVBXNJK4ZOFASW65JWVOZQPDE552TTTXTGF)"
+      "tx": "7f994329bc30ff5b7744f31463928a35aa29189036f0d53c2f5615c4e2f45e05",
+      "detail": "net 1000, VAT 50, other reserve 0 (vault CCZ356LN5ULWAYVZN7CVX5GKVN2KACZP6Z5BWCVLPBTN4PJVJVTDH3L4)"
     },
     {
       "step": "After the change time the same vault charges 10% VAT on its own, with no new signature",
       "ok": true,
-      "tx": "a698f316a8bb06f73a1dc1003a5d4a29fcf6f5c06b65b1f9c7c37dcfb1702394",
+      "tx": "417aeea5edf34b33f25028dfab1bcc6db3a3d032e6369c50fb76cdfc274e1877",
       "detail": "1,100 KUSD: net 800, VAT 100, income tax reserve 200"
     },
     {
       "step": "A platform pays two freelancers in one call (pay_many); each payment is split by its own vault",
       "ok": true,
-      "tx": "2816e8afed2bfa86a5daf0f18dc199fec17c2cf20934c997e40632f75318a016",
+      "tx": "d0a82638fbbc488bc20d7315908feeaf202e67cf506f8a857f0a11992a9a7138",
       "detail": "121 KUSD to the Spanish vault (reserve 41.6557377), 110 KUSD to the Thai vault (reserve 30)"
     },
     {
       "step": "After the legal date the Spanish vault charges 22% on its own: the owner signed nothing",
       "ok": true,
-      "tx": "37363107270749a5de4d75f3cd6c8ed6959c86e8838f66739bf93cd27bc3f07e",
+      "tx": "fee507bd501468cf61bd6098cc5271a47e7557ba61564575d673615fd38c6707",
       "detail": "1,220 KUSD: net 800, VAT 220, income tax 200"
     },
     {
       "step": "After the notice the same inbox pays into the German vault (19% VAT + 30% reserve); the Spanish vault keeps what it holds",
       "ok": true,
-      "tx": "39a31c56aebb305e86c1ac6b1a2377e41aa0bfcf2f4e68d499a48dbd22553c3b",
+      "tx": "994b17683b50c6dbb791f0afc86e4da48e8b105075f16f98a68bff3fac688522",
       "detail": "1,190 KUSD to the inbox: German vault +490 (VAT 190, reserve 300)"
     },
     {
       "step": "A client pays 1,210 KUSD; the keeper converts the 410 reserve to KEUR through Soroswap, at no less than the oracle price minus 1%",
       "ok": true,
-      "tx": "a1b59217722d8fe46512a771bcc537e50411c622bfc90885ec97016e52b265e1",
-      "detail": "375.9409834 KEUR (oracle fair value 377.2050757): VAT 192.5551379, income tax 183.3858455"
+      "tx": "c2378657a96b173fa4a69f3b17ba64e3de450a619d2949e539cf606f50995f5b",
+      "detail": "375.5755165 KEUR (oracle fair value 376.83838): VAT 192.3679475, income tax 183.207569"
     },
     {
       "step": "A client pays 1,210 XLM; the keeper lends half of the 410 reserve to Blend's testnet pool (no owner signature)",
       "ok": true,
-      "tx": "8bf12bbf17102dd171de21778c9c7275663a435ac4372a094ab120ef56c06b87",
-      "detail": "invested 204.9999999 XLM, still in the vault 205; the adapter's position at Blend 204.9999999 XLM"
+      "tx": "9e2a41997bf97ee32b91fc025ebf937f86beabf0741924d02870721487f5c38a",
+      "detail": "invested 204.9999997 XLM, still in the vault 205; the adapter's position at Blend 204.9999997 XLM"
     },
     {
       "step": "The owner stops the strategy at once: the lent reserve comes back from Blend to the vault",
       "ok": true,
-      "tx": "c284d46f63b4e2c6aa4b8fcd21f20287e8b758835dcd7cc2a8717cee1674297c",
-      "detail": "vault holds 410.000077 XLM (reserve 410)"
+      "tx": "96c98653fdf33cbf84e3c457e3c8d0a97ba5416f8aaaef332b80f021ddc2bc4c",
+      "detail": "vault holds 410.0000768 XLM (reserve 410)"
     },
     {
       "step": "Vault history read back from contract events and exported as CSV",
