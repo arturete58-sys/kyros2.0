@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terms of use · Kyros</title>
-<meta name="description" content="Terms of use of the Kyros testnet beta: test money, not tax advice, non-custodial, not audited yet.">
+<meta name="description" content="Terms of use of the Kyros beta: a testnet with test money and a limited mainnet beta with real money; not tax advice, non-custodial, not externally audited yet.">
 <link rel="stylesheet" href="legal.css">
 <link rel="alternate" hreflang="es" href="es/terms.html">
 </head>
@@ -23,26 +23,26 @@
 </header>
 
 <h1>Terms of use</h1>
-<p class="updated">Last updated: 2 December 2026.</p>
+<p class="updated">Last updated: 10 December 2026.</p>
 
 <div class="summary">
-  <p><strong>In short.</strong> This is a free beta on Stellar's test network, with money that has no value. Kyros is a tool to set money aside; it is not tax, legal or financial advice. You hold your own keys, and nobody can recover them for you. The contracts are not audited yet. Use it to try Kyros, not to manage real taxes.</p>
+  <p><strong>In short.</strong> Kyros is a free beta. At kyrosfinance.com/testnet it runs on Stellar's test network, with money that has no value. At kyrosfinance.com/app it runs on Stellar's main network with real money, as a limited beta: at most 500 of each currency per vault. Kyros is a tool to set money aside; it does not pay your taxes and it is not tax, legal or financial advice. You hold your own keys, and nobody can recover them for you. The contracts have not had an external audit yet: only put in what you can afford to lose.</p>
 </div>
 
 <h2>1. The service</h2>
 <p>Kyros (the website at <a href="https://kyrosfinance.com">kyrosfinance.com</a>, the app at <a href="https://kyrosfinance.com/app/">kyrosfinance.com/app</a> and the smart contracts it uses) is offered free of charge by Arturo Ferrándiz Fernández (see the <a href="notice.html">legal notice</a>). By using it you accept these terms. If you do not accept them, do not use it.</p>
 
-<h2>2. Testnet only</h2>
-<p>The beta runs on the Stellar testnet. Test tokens have no value and cannot be exchanged for real money. The testnet is reset from time to time by the Stellar Development Foundation, and the contracts may be redeployed while Kyros is developed, so vaults, balances and history can disappear without notice. Do not send real funds to any address shown in the beta.</p>
+<h2>2. Two networks</h2>
+<p>The testnet app (<a href="https://kyrosfinance.com/testnet/">kyrosfinance.com/testnet</a>) uses test tokens with no value; the testnet is reset from time to time and its vaults and history can disappear without notice. Never send real funds to an address shown in the testnet app. The mainnet app (<a href="https://kyrosfinance.com/app/">kyrosfinance.com/app</a>) uses real stablecoins (Circle's USDC and EURC) and real XLM for network fees. Every transaction on mainnet is final: check amounts and addresses before you sign.</p>
 
 <h2>3. Not tax, legal or financial advice</h2>
 <p>Kyros applies percentages and due dates that you choose, starting from rule packs that summarise each country's rules. Those packs can be incomplete, wrong or out of date, and they cannot know your personal situation. Kyros does not file returns, does not act for you before any tax office and is not linked to any tax authority. You remain responsible for your tax obligations. For advice on your case, consult a qualified tax adviser.</p>
 
-<h2>4. You hold your keys</h2>
-<p>Kyros is non-custodial: your vault is a contract that only you control, and Kyros never holds your funds or your keys. That also means nobody, including Kyros, can recover a lost passkey or key, undo a transaction or move your funds for you. The testnet keys the app keeps in your browser are not secure storage: never reuse them for real money.</p>
+<h2>4. You hold your keys and your money</h2>
+<p>Kyros is non-custodial: your vault is a contract that only you control, and Kyros never holds your funds or your keys. That also means nobody, including Kyros, can recover a lost passkey or key, undo a transaction or move your funds for you. On mainnet, your wallet sends a few XLM once to a fee key kept in your browser; that key only pays the network fees of your vault's automatic steps and cannot move your money. On its due date, the tax your vault set aside is released to your own wallet: paying it to the tax office is up to you. The testnet keys the app keeps in your browser are not secure storage: never reuse them for real money.</p>
 
-<h2>5. Experimental software</h2>
-<p>The contracts have been reviewed internally and tested extensively. The <a href="https://github.com/arturete58-sys/kyros2.0/blob/main/docs/audit/internal-audit-2026-12.md">internal audit of December 2026</a> sets out the methods, the evidence anyone can check and what was found. They have not had an external audit yet, and they may contain bugs. When Kyros opens to real money, it will be a limited beta: each vault will hold at most 500 of each currency, every change that could redirect the reserve will wait at least a day, and only the core functions will be available. An external audit will follow.</p>
+<h2>5. Limited beta and experimental software</h2>
+<p>The contracts have been reviewed internally and tested extensively. The <a href="https://github.com/arturete58-sys/kyros2.0/blob/main/docs/audit/internal-audit-2026-12.md">internal audit of December 2026</a> sets out the methods, the evidence anyone can check and what was found. They have not had an external audit yet, and they may contain bugs that cause the loss of the funds in a vault. That is why the mainnet beta is limited: each vault holds at most 500 of each currency, every change that could redirect the reserve waits at least a day, and only the core functions are available. An external audit will follow.</p>
 
 <h2>6. Acceptable use</h2>
 <p>Do not use Kyros for anything unlawful, to harm others, or to attack the infrastructure of third parties (GitHub, the Stellar network services, wallets or Circle). Testing the Kyros contracts on testnet, including trying to break them, is welcome. If you find a vulnerability, report it privately as described in the <a href="https://github.com/arturete58-sys/kyros2.0/blob/main/SECURITY.md">security policy</a>, which also sets out its safe harbour.</p>
@@ -54,7 +54,7 @@
 <p>The Kyros source code is published under the <a href="https://github.com/arturete58-sys/kyros2.0/blob/main/LICENSE">Apache License 2.0</a>, which governs its use. The Kyros name and logo are not licensed: please do not use them in a way that suggests your project is Kyros or is endorsed by it.</p>
 
 <h2>9. No warranty and liability</h2>
-<p>The beta is provided free of charge, "as is" and "as available", with no warranty that it will work without interruption or error, or that it suits any purpose. To the extent the law allows, Kyros and the people behind it are not liable for any loss arising from its use, including loss of test tokens or data. Nothing in these terms limits liability that cannot be limited by law, such as liability for wilful misconduct or gross negligence, or the rights you have as a consumer under the law of your country of residence.</p>
+<p>The beta is provided free of charge, "as is" and "as available", with no warranty that it will work without interruption or error, or that it suits any purpose. To the extent the law allows, Kyros and the people behind it are not liable for any loss arising from its use, including loss of funds, test tokens or data. Nothing in these terms limits liability that cannot be limited by law, such as liability for wilful misconduct or gross negligence, or the rights you have as a consumer under the law of your country of residence.</p>
 
 <h2>10. Changes and ending</h2>
 <p>These terms may change as Kyros develops; the date at the top shows the current version. The beta may be changed, paused or ended at any time. You can stop using it whenever you want.</p>
