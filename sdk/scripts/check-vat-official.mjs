@@ -2,8 +2,10 @@
 // VAT rates (TEDB, "Taxes in Europe Database"), through its public VAT Retrieval
 // web service. Prints a Markdown report; exits with 1 when a rate differs.
 //
-//   node scripts/check-vat-official.mjs [--out report.md] [--json findings.json] [--debug]
+//   node scripts/check-vat-official.mjs [--out report.md] [--json findings.json] [--packs dir] [--debug]
 //
+// `--packs` checks the packs in another folder with the same format (drafts kept
+// outside this repository) instead of rule-packs/.
 // `--json` writes the differences as findings for the law agent (law-agent.mjs).
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,8 +14,8 @@ import { fileURLToPath } from 'node:url';
 const ENDPOINT = 'https://ec.europa.eu/taxation_customs/tedb/ws/';
 const EU = new Set(['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'GR', 'ES', 'FI', 'FR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK']);
 const here = dirname(fileURLToPath(import.meta.url));
-const packDir = join(here, '..', '..', 'rule-packs');
 const args = process.argv.slice(2);
+const packDir = args.includes('--packs') ? args[args.indexOf('--packs') + 1] : join(here, '..', '..', 'rule-packs');
 const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : undefined;
 const debug = args.includes('--debug');
 const jsonOut = args.includes('--json') ? args[args.indexOf('--json') + 1] : undefined;

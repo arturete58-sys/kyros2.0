@@ -11,7 +11,8 @@ name: Law watch
 #     `holidays` package (a new or moved holiday changes rule-packs/holidays).
 # Anything that needs a look opens (or updates) one issue. Where the fix is
 # unambiguous (an official standard VAT rate that differs, new holiday data),
-# the law agent (sdk/scripts/law-agent.mjs) prepares it as a pull request; a
+# the law agent (sdk/scripts/law-agent.mjs) prepares it as a pull request and opens a
+# law-change notice per pack with every field of docs/law-changes.md; a
 # maintainer reviews and merges it, then signs the registry transactions the
 # agent prepares, so vaults that follow the registry change on the legal date
 # with no action from users. Nothing is merged or signed automatically.
@@ -96,7 +97,7 @@ jobs:
         id: agent
         if: steps.tedb.outcome == 'failure' || steps.holidays.outcome == 'failure'
         run: |
-          node sdk/scripts/law-agent.mjs --findings tedb.json --apply --out agent.md
+          node sdk/scripts/law-agent.mjs --findings tedb.json --apply --out agent.md --notices notices.json
           if [ "${{ steps.holidays.outcome }}" = failure ]; then python rule-packs/holidays/generate.py; fi
           if [ -n "$(git status --porcelain -- rule-packs ':!rule-packs/watch')" ]; then
             branch="law-agent/$(date -u +%F)"
@@ -129,6 +130,21 @@ jobs:
               core.warning(`pull request not opened (${e.message}); compare: ${link}`);
             }
             fs.appendFileSync('report.md', `\n## Law agent\n\nChanges prepared for review: ${link}\n`);
+      - name: 'Law-change notices (docs/law-changes.md), one per pack'
+        if: always() && hashFiles('notices.json') != ''
+        uses: actions/github-script@v7
+        env:
+          BRANCH: ${{ steps.agent.outputs.branch }}
+        with:
+          script: |
+            const fs = require('fs');
+            const notices = JSON.parse(fs.readFileSync('notices.json', 'utf8'));
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'law-change', per_page: 100 });
+            const pr = process.env.BRANCH ? `\n\nPrepared for review on branch \`${process.env.BRANCH}\` (pull request from the law agent). Nothing is merged automatically.` : '';
+            for (const n of notices) {
+              if (open.some((i) => i.title === n.title)) continue;
+              await github.rest.issues.create({ ...context.repo, title: n.title, body: n.body + pr, labels: ['law-change'] });
+            }
       - name: Open or update an issue
         if: steps.tedb.outcome == 'failure' || steps.dataset.outcome == 'failure' || steps.estimates.outcome == 'failure' || steps.pages.outcome == 'failure' || steps.holidays.outcome == 'failure'
         uses: actions/github-script@v7

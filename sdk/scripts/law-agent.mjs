@@ -4,7 +4,10 @@
 // prepared transactions with their own key, offline.
 //
 //   Pack edits from the official VAT findings (check-vat-official.mjs --json):
-//     node scripts/law-agent.mjs --findings tedb.json [--apply] [--out pr.md]
+//     node scripts/law-agent.mjs --findings tedb.json [--apply] [--out pr.md] [--notices notices.json]
+//
+//   `--notices` also writes one law-change notice per pack (docs/law-changes.md:
+//   title and every field of the template) for the workflow to open as issues.
 //
 //   Registry transactions for the merged packs and holidays:
 //     STELLAR_RPC_URL=... node scripts/law-agent.mjs --registry C... --publisher G... \
@@ -45,6 +48,8 @@ if (findingsFile) {
   const body = lines.join('\n') + '\n';
   console.log(body);
   if (out) writeFileSync(out, body);
+  const noticesFile = opt('--notices');
+  if (noticesFile) writeFileSync(noticesFile, JSON.stringify(lawChangeNotices(findings, edits), null, 2) + '\n');
 } else if (registry) {
   const publisher = opt('--publisher');
   if (!publisher) throw new Error('--publisher G... (the registry admin account) is required');
@@ -65,4 +70,35 @@ if (findingsFile) {
 } else {
   console.error('usage: law-agent.mjs --findings tedb.json [--apply] [--out pr.md] | --registry C... --publisher G... [--out registry-txs.json]');
   process.exitCode = 2;
+}
+
+/**
+ * One law-change notice per pack with official findings, in the template of
+ * docs/law-changes.md. The norm is not in TEDB's answer, so the notice says so
+ * and the coder finds it (step 1 of the procedure) before changing anything.
+ */
+function lawChangeNotices(findings, edits) {
+  const byPack = new Map();
+  for (const f of findings) byPack.set(f.pack, [...(byPack.get(f.pack) ?? []), f]);
+  return [...byPack].map(([pack, fs]) => {
+    const country = fs[0].country;
+    const what = fs.map((f) => `${f.rate} ${f.packBps !== undefined ? f.packBps / 100 + ' %' : '(not in the pack)'} -> ${f.source}: ${f.officialBps.map((x) => x / 100 + ' %').join(' / ')}`).join('; ');
+    const edit = edits.find((e) => e.pack === pack);
+    const expected = fs.filter((f) => f.officialBps.length === 1).map((f) => `vatRates (table in force from the real start date): ${f.rate} ${f.officialBps[0]}`);
+    return {
+      pack,
+      title: `${country}: VAT rate differs from the official database (norm to identify)`,
+      body: [
+        `Country: ${country}`,
+        'Norm: to identify. TEDB gives the rate in force but not the law that set it; find it on the national official gazette before changing anything',
+        `Official source: https://ec.europa.eu/taxation_customs/tedb/ (VAT Retrieval service, situation on ${today})`,
+        'In force from: to confirm with the norm (TEDB only says the rate applies today)',
+        `What changes: ${what}`,
+        `Files: rule-packs/${pack}.json (vatRates: a new dated table, older tables kept; presets using the rate; sources; version; reviewed)`,
+        `Expected values: ${expected.length ? expected.join('; ') : 'to confirm: TEDB lists several rates for this category'}`,
+        'Tests to update: sdk/src/test/europe.test.ts and any test pinning this pack\'s VAT; run npm test in sdk/ and node sdk/scripts/check-estimates.mjs',
+        `Notes: found by the weekly law watch.${edit ? ' The law agent prepared a draft table from today in its pull request; correct the start date before merging.' : ' No automatic edit: a person decides the change.'} Nothing is merged automatically.`,
+      ].join('\n'),
+    };
+  });
 }
