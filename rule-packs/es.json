@@ -3,7 +3,7 @@
   "id": "es",
   "country": "ES",
   "name": "Spain: self-employed (autónomos) and small companies",
-  "version": "2026.7",
+  "version": "2026.8",
   "reviewed": "2026-12-11",
   "currency": "EUR",
   "vatName": "IVA",
@@ -462,6 +462,12 @@
   ],
   "sources": [
     {
+      "title": "Regional personal minimums (art. 56.2 LIRPF): Andalucía Ley 5/2021 art. 23 bis; Asturias DLeg 2/2014 art. 2 bis; Canarias DLeg 1/2009 art. 18 quater; Galicia DLeg 1/2011 art. 4 bis; Madrid DLeg 1/2010 art. 2 (BOE consolidated texts)",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2021-17915",
+      "official": true,
+      "checked": "2026-12-11"
+    },
+    {
       "title": "Ley 5/2026, de 31 de julio, de la Generalitat (BOE 17 September 2026): Comunitat Valenciana IRPF scale for 2026 (art. 18) and from 2027 (DT 3.ª)",
       "url": "https://www.boe.es/diario_boe/xml.php?id=BOE-A-2026-19331",
       "official": true,
@@ -656,8 +662,8 @@
               2250
             ]
           ],
-          "credit": 527.25,
-          "label": "IRPF, Andalucía scale 2025, minus the same scale on the personal minimum"
+          "credit": 550.05,
+          "label": "IRPF, Andalucía scale 2026, minus the same scale on the regional personal minimum (EUR 5,790)"
         }
       ],
       "replaces": [
@@ -710,7 +716,7 @@
             ]
           ],
           "credit": 527.25,
-          "label": "IRPF, Aragón scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Aragón scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -758,8 +764,8 @@
               2600
             ]
           ],
-          "credit": 499.5,
-          "label": "IRPF, Asturias scale 2025, minus the same scale on the personal minimum"
+          "credit": 549.45,
+          "label": "IRPF, Asturias scale 2026, minus the same scale on the regional personal minimum (EUR 6,105)"
         }
       ],
       "replaces": [
@@ -813,7 +819,7 @@
             ]
           ],
           "credit": 499.5,
-          "label": "IRPF, Illes Balears scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Illes Balears scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -857,8 +863,8 @@
               2600
             ]
           ],
-          "credit": 499.5,
-          "label": "IRPF, Canarias scale 2025, minus the same scale on the personal minimum"
+          "credit": 504.54,
+          "label": "IRPF, Canarias scale 2026, minus the same scale on the regional personal minimum (EUR 5,606)"
         }
       ],
       "replaces": [
@@ -900,7 +906,7 @@
             ]
           ],
           "credit": 471.75,
-          "label": "IRPF, Cantabria scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Cantabria scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -937,7 +943,7 @@
             ]
           ],
           "credit": 527.25,
-          "label": "IRPF, Castilla-La Mancha scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Castilla-La Mancha scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -974,7 +980,7 @@
             ]
           ],
           "credit": 499.5,
-          "label": "IRPF, Castilla y León scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Castilla y León scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -1023,7 +1029,7 @@
             ]
           ],
           "credit": 527.25,
-          "label": "IRPF, Cataluña scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Cataluña scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -1112,8 +1118,8 @@
               2250
             ]
           ],
-          "credit": 499.5,
-          "label": "IRPF, Galicia scale 2025, minus the same scale on the personal minimum"
+          "credit": 521.01,
+          "label": "IRPF, Galicia scale 2026, minus the same scale on the regional personal minimum (EUR 5,789)"
         }
       ],
       "replaces": [
@@ -1149,8 +1155,8 @@
               2050
             ]
           ],
-          "credit": 471.75,
-          "label": "IRPF, Comunidad de Madrid scale 2025, minus the same scale on the personal minimum"
+          "credit": 506.32,
+          "label": "IRPF, Comunidad de Madrid scale 2026, minus the same scale on the regional personal minimum (EUR 5,956.65)"
         }
       ],
       "replaces": [
@@ -1187,7 +1193,7 @@
             ]
           ],
           "credit": 527.25,
-          "label": "IRPF, Región de Murcia scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, Región de Murcia scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -1236,7 +1242,7 @@
             ]
           ],
           "credit": 444.0,
-          "label": "IRPF, La Rioja scale 2025, minus the same scale on the personal minimum"
+          "label": "IRPF, La Rioja scale 2026, minus the same scale on the personal minimum"
         }
       ],
       "replaces": [

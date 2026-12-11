@@ -255,8 +255,9 @@ test('reserve check: short, ok, generous, and exact regimes', () => {
   assert.equal(Math.round(a.incomeTax!), 17_951);
   assert.equal(a.status, 'short');
   assert.equal(a.requiredBps, 2244);
-  // Madrid's own scale is lower; the Basque foral system replaces both scales.
-  assert.equal(Math.round(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'MD' }).incomeTax!), 17_207);
+  // Madrid's own scale is lower and its own personal minimum (EUR 5,956.65) higher; the Basque foral system
+  // replaces both scales.
+  assert.equal(Math.round(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'MD' }).incomeTax!), 17_172);
   assert.equal(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'BI' }).lines!.filter((l) => l.kind === 'incomeTax').length, 1);
   assert.equal(es.regions!.length, 21);
   // Regional scales changed for 2026, with the same EUR 62,452.93 base. Comunitat Valenciana, Ley 5/2026 art. 18
