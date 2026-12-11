@@ -3,7 +3,7 @@
   "id": "es",
   "country": "ES",
   "name": "Spain: self-employed (autónomos) and small companies",
-  "version": "2026.6",
+  "version": "2026.7",
   "reviewed": "2026-12-11",
   "currency": "EUR",
   "vatName": "IVA",
@@ -461,6 +461,18 @@
     "Rule packs are information, not tax advice. The user confirms the percentages; the vault enforces what the user chose."
   ],
   "sources": [
+    {
+      "title": "Ley 5/2026, de 31 de julio, de la Generalitat (BOE 17 September 2026): Comunitat Valenciana IRPF scale for 2026 (art. 18) and from 2027 (DT 3.ª)",
+      "url": "https://www.boe.es/diario_boe/xml.php?id=BOE-A-2026-19331",
+      "official": true,
+      "checked": "2026-12-11"
+    },
+    {
+      "title": "Ley 2/2026, de 3 de agosto, de Presupuestos de Extremadura (BOE 17 August 2026): IRPF scale from 1 January 2026 (DF 2.ª)",
+      "url": "https://www.boe.es/diario_boe/xml.php?id=BOE-A-2026-17839",
+      "official": true,
+      "checked": "2026-12-11"
+    },
     {
       "title": "Real Decreto-ley 43/2026, de 24 de noviembre (BOE 25 November 2026): IRPF and VAT measures for the self-employed",
       "url": "https://www.boe.es/boe/dias/2026/11/25/pdfs/BOE-A-2026-24701.pdf",
@@ -1028,11 +1040,11 @@
           "brackets": [
             [
               12450,
-              800
+              775
             ],
             [
               20200,
-              1000
+              975
             ],
             [
               24200,
@@ -1063,8 +1075,8 @@
               2500
             ]
           ],
-          "credit": 444.0,
-          "label": "IRPF, Extremadura scale 2025, minus the same scale on the personal minimum"
+          "credit": 430.13,
+          "label": "IRPF, Extremadura scale 2026 (Ley 2/2026), minus the same scale on the personal minimum"
         }
       ],
       "replaces": [
@@ -1241,51 +1253,51 @@
           "brackets": [
             [
               12000,
-              900
+              880
             ],
             [
               22000,
-              1200
+              1170
             ],
             [
               32000,
-              1500
+              1460
             ],
             [
               42000,
-              1750
+              1700
             ],
             [
               52000,
-              2000
+              1940
             ],
             [
               62000,
-              2250
+              2190
             ],
             [
               72000,
-              2500
+              2440
             ],
             [
               100000,
-              2650
+              2610
             ],
             [
               150000,
-              2750
+              2735
             ],
             [
               200000,
-              2850
+              2835
             ],
             [
               null,
-              2950
+              2935
             ]
           ],
-          "credit": 499.5,
-          "label": "IRPF, Comunitat Valenciana scale 2025, minus the same scale on the personal minimum"
+          "credit": 537.24,
+          "label": "IRPF, Comunitat Valenciana scale 2026 (Ley 5/2026), minus the same scale on the Valencian personal minimum (EUR 6,105)"
         }
       ],
       "replaces": [

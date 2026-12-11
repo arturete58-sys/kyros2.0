@@ -259,6 +259,12 @@ test('reserve check: short, ok, generous, and exact regimes', () => {
   assert.equal(Math.round(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'MD' }).incomeTax!), 17_207);
   assert.equal(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: 'BI' }).lines!.filter((l) => l.kind === 'incomeTax').length, 1);
   assert.equal(es.regions!.length, 21);
+  // Regional scales changed for 2026, with the same EUR 62,452.93 base. Comunitat Valenciana, Ley 5/2026 art. 18
+  // (8.8% to 29.35%), minus the scale on its own personal minimum of EUR 6,105: EUR 9,626.52 - 537.24.
+  // Extremadura, Ley 2/2026 DF 2.a (7.75% and 9.75% in the first two brackets): EUR 10,069.94 - 430.13.
+  const regional = (r: string) => checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, region: r }).lines!.find((l) => l.name === `irpf_autonomico_${r.toLowerCase()}`)!.amount;
+  assert.equal(Math.round(regional('VC') * 100) / 100, 9089.27);
+  assert.equal(Math.round(regional('EX') * 100) / 100, 9639.81);
   assert.equal(checkReserve(es, 'general', { revenue: 80_000, expenses: 8_000, reserveBps: 3000 }).status, 'ok');
   assert.equal(checkReserve(es, 'general', { revenue: 12_000, expenses: 1_200 }).status, 'generous');
 
