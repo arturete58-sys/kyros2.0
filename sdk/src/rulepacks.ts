@@ -33,11 +33,27 @@ export type DueSpec =
  * `taxYear: -1` means the tax year before the one the date falls in.
  */
 export type PrepaymentAmount =
-  | { kind: 'es130'; rate: number; taxYear?: number }
+  | { kind: 'es130'; rate: number; taxYear?: number; from?: Es130Rate[] }
   | { kind: 'reservedSoFar'; taxYear?: number }
   | { kind: 'annualized'; share: number; taxYear?: number }
   | { kind: 'previousYear'; share: number }
   | { kind: 'notice'; bucket?: string };
+
+/** Modelo 130 rate from a tax year on (Spain from 2027: art. 101.11 LIRPF, art. 109.2 RIRPF). */
+export interface Es130Rate {
+  year: number;
+  rate: number;
+  /** A lower rate when last year's net turnover was below a limit. */
+  reduced?: { turnoverBelow: number; rate: number };
+  /** Below this turnover the payment may not be required (with the law's other conditions). */
+  exemptBelow?: number;
+  norm?: string;
+}
+
+/** The entry of a by-year list in force for a tax year: the latest starting on or before it. */
+export function inForceForYear<T extends { year: number }>(list: T[] | undefined, year: number): T | undefined {
+  return (list ?? []).filter((x) => x.year <= year).sort((a, b) => b.year - a.year)[0];
+}
 
 export interface PrepaymentDate {
   date: string;

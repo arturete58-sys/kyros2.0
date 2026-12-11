@@ -9,6 +9,7 @@ import { listRulePacks, loadHolidays, loadRulePack, termsFromPack, upcomingDeadl
 import { duesFromNative, duesToScVal } from '../scval.js';
 import { lockAt, nextOpen, payBy, registryHolidays, weekday, dayString } from '../workdays.js';
 import { drawFrom, incomeTaxBuckets, suggestPrepayment, taxYearStart, type PeriodFigures } from '../installments.js';
+import { checkReserve } from '../estimate.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(readFileSync(join(here, '..', '..', '..', 'test-vectors', 'vectors.json'), 'utf8'));
@@ -72,7 +73,7 @@ test('vault dues carry the closed days and the holiday registry, and survive enc
   assert.equal(termsFromPack(loadRulePack('ky'), loadRulePack('ky').presets[0].id, '2026-10-17', { holidayRegistry: 'CCJZ5DGASBWQXR5MPFCJXMBI333XE5U3FSJTNQU7RIKE3P5GN2K2WYD5' }).dues.holidays?.country, 'US');
 });
 
-test('modelo 130: 20% of the year so far, minus withholding and earlier payments', () => {
+test('modelo 130: 20% of the year so far, minus withholding and earlier payments (turnover of EUR 250,000 or more from 2027)', () => {
   const pack = loadRulePack('es');
   const kind: PeriodKind = { kind: 'Quarter' };
   const q1 = periodOf(kind, BigInt(Date.UTC(2027, 1, 10) / 1000));
@@ -83,7 +84,7 @@ test('modelo 130: 20% of the year so far, minus withholding and earlier payments
     { id: q1 + 1, income: 5_000n * U, withheld: 0n, incomeHeld: 1_000n * U, incomePaid: 0n },
   ];
   const rule = pack.calendar.prepayments![0].amount;
-  const s = suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), periods, { expenses: 2_000n * U });
+  const s = suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), periods, { expenses: 2_000n * U, lastYearTurnover: 300_000 });
   // 20% x (10,000 - 2,000) - 300 = 1,300.
   assert.equal(s.amount, 1_300n * U);
   assert.equal(s.needs, undefined);
@@ -91,7 +92,7 @@ test('modelo 130: 20% of the year so far, minus withholding and earlier payments
   assert.equal(suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), periods).needs, 'expenses');
   // 2T after paying the 1T: 20% x (15,000 - 3,000) - 300 - 1,300 = 800.
   periods[0].incomePaid = 1_300n * U;
-  assert.equal(suggestPrepayment(pack.calendar.prepayments![1].amount, pack, kind, endOf(2027, 7, 20), periods, { expenses: 3_000n * U }).amount, 800n * U);
+  assert.equal(suggestPrepayment(pack.calendar.prepayments![1].amount, pack, kind, endOf(2027, 7, 20), periods, { expenses: 3_000n * U, lastYearTurnover: 300_000 }).amount, 800n * U);
   // 4T on 30 January counts the previous year.
   assert.equal(taxYearStart('01-01', endOf(2028, 1, 30), -1), daysFromCivil(2027n, 1, 1) * 86_400n);
   // Which reserve pays: oldest first, and what is missing.
@@ -99,6 +100,37 @@ test('modelo 130: 20% of the year so far, minus withholding and earlier payments
   assert.deepEqual(d.items.map((i) => [i.period, i.amount]), [[q1, 700n * U], [q1 + 1, 100n * U]]);
   assert.equal(d.short, 0n);
   assert.deepEqual(incomeTaxBuckets(pack, 'general'), ['irpf']);
+});
+
+test('modelo 130 from 2027 (BOE-A-2026-24701, art. 101.11 LIRPF): 19% below EUR 250,000, 20% in 2026', () => {
+  const pack = loadRulePack('es');
+  const kind: PeriodKind = { kind: 'Quarter' };
+  const rule = pack.calendar.prepayments![0].amount;
+  const at = (y: number) => [{ id: periodOf(kind, BigInt(Date.UTC(y, 1, 10) / 1000)), income: 10_000n * U, withheld: 0n, incomeHeld: 0n, incomePaid: 0n }];
+  // 2026: 20% whatever the turnover.
+  const y26 = suggestPrepayment(rule, pack, kind, endOf(2026, 4, 20), at(2026), { expenses: 0n, lastYearTurnover: 50_000 });
+  assert.deepEqual([y26.amount, y26.rate], [2_000n * U, 0.2]);
+  // 2027 below EUR 250,000: 19%.
+  const low = suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), at(2027), { expenses: 0n, lastYearTurnover: 249_999 });
+  assert.deepEqual([low.amount, low.rate, low.needs], [1_900n * U, 0.19, undefined]);
+  // EUR 250,000 or more: 20%.
+  assert.equal(suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), at(2027), { expenses: 0n, lastYearTurnover: 250_000 }).rate, 0.2);
+  // Without last year's turnover: the higher rate as an upper bound, and it says what is missing.
+  const unknown = suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), at(2027), { expenses: 0n });
+  assert.deepEqual([unknown.rate, unknown.needs], [0.2, 'lastYearTurnover']);
+  // Below EUR 85,000 the payment may not be required (art. 109.2 RIRPF also asks for a negative cuota diferencial).
+  assert.equal(suggestPrepayment(rule, pack, kind, endOf(2027, 4, 20), at(2027), { expenses: 0n, lastYearTurnover: 60_000 }).mayBeExempt, true);
+  // The 4T paid on 30 January 2027 is still tax year 2026: 20%.
+  const q4 = [{ id: periodOf(kind, BigInt(Date.UTC(2026, 10, 10) / 1000)), income: 10_000n * U, withheld: 0n, incomeHeld: 0n, incomePaid: 0n }];
+  assert.equal(suggestPrepayment(pack.calendar.prepayments![3].amount, pack, kind, endOf(2027, 1, 30), q4, { expenses: 0n, lastYearTurnover: 50_000 }).rate, 0.2);
+  // The reserve check: the share of profit by tax year.
+  const base = { revenue: 60_000, expenses: 10_000 };
+  const c26 = checkReserve(pack, pack.presets[0].id, { ...base, year: 2026 });
+  const c27 = checkReserve(pack, pack.presets[0].id, { ...base, year: 2027, lastYearTurnover: 60_000 });
+  assert.ok(c26.prepayment && c27.prepayment);
+  assert.ok(Math.abs(c27.prepayment!.amount / c26.prepayment!.amount - 0.95) < 1e-9);
+  assert.equal(c27.prepayment!.mayBeExempt, true);
+  assert.equal(checkReserve(pack, pack.presets[0].id, { ...base, year: 2027 }).prepayment!.needs, 'lastYearTurnover');
 });
 
 test('other prepayment rules: last year, annualised, the notice', () => {

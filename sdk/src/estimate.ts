@@ -96,6 +96,10 @@ export interface ReserveInput {
   lastYearTax?: number;
   /** Last year's income, to pick the prepayment share where it depends on it. */
   lastYearIncome?: number;
+  /** Last year's net turnover, where the prepayment share depends on it (Spain from 2027). */
+  lastYearTurnover?: number;
+  /** Tax year to check. Default: the estimate's year. */
+  year?: number;
   /** Region of the pack (a US state, ...) whose income tax is added. */
   region?: string;
   /** The reserve to check, in bps of the base. Default: the preset's buckets. */
@@ -149,6 +153,8 @@ export interface Prepayment {
   bps: number;
   /** A higher share above an income level (US: 110% above USD 150,000 of AGI). */
   above?: { income: number; bps: number };
+  /** Shares by tax year (Spain from 2027: 19% below a turnover limit). */
+  from?: { year: number; bps: number; reduced?: { turnoverBelow: number; bps: number }; exemptBelow?: number; norm?: string }[];
   note: string;
 }
 
@@ -195,7 +201,7 @@ export interface ReserveCheck extends Partial<EstimateResult> {
    * The prepayment the law asks for, from objective figures (last year's tax, or a
    * share of profit), when the pack knows the rule: meeting it avoids penalties.
    */
-  prepayment?: { amount: number; requiredBps: number; covered: boolean; note: string };
+  prepayment?: { amount: number; requiredBps: number; covered: boolean; note: string; needs?: 'lastYearTurnover'; mayBeExempt?: boolean };
   /** owed - reserved when short, else 0. */
   shortfall?: number;
   /** reserved - owed when above, else 0 (returned to the user after the due date). */
@@ -304,6 +310,19 @@ export function precisionOf(pack: RulePack, presetId: string): Precision {
   return 'estimate';
 }
 
+/**
+ * The share of profit a prepayment takes in a tax year. Without last year's
+ * turnover where it matters, the higher share (an upper bound) and `needsTurnover`.
+ */
+export function shareOfProfitBps(rule: Prepayment, year: number, lastYearTurnover?: number): { bps: number; needsTurnover?: boolean; mayBeExempt?: boolean } {
+  const e = (rule.from ?? []).filter((x) => x.year <= year).sort((a, b) => b.year - a.year)[0];
+  if (!e) return { bps: rule.bps };
+  const mayBeExempt = e.exemptBelow !== undefined && lastYearTurnover !== undefined && lastYearTurnover < e.exemptBelow;
+  if (!e.reduced) return { bps: e.bps, mayBeExempt };
+  if (lastYearTurnover === undefined) return { bps: Math.max(e.bps, e.reduced.bps), needsTurnover: true };
+  return { bps: lastYearTurnover < e.reduced.turnoverBelow ? e.reduced.bps : e.bps, mayBeExempt };
+}
+
 export function checkReserve(pack: RulePack, presetId: string, input: ReserveInput): ReserveCheck {
   const p = pack.presets.find((x) => x.id === presetId);
   if (!p) throw new Error(`no preset ${presetId} in ${pack.id}`);
@@ -325,11 +344,12 @@ export function checkReserve(pack: RulePack, presetId: string, input: ReserveInp
       const bps = rule.above && (input.lastYearIncome ?? 0) > rule.above.income ? rule.above.bps : rule.bps;
       amount = (input.lastYearTax * bps) / 10_000;
     } else if (rule.method === 'share-of-profit') {
-      amount = (r.taxable * rule.bps) / 10_000;
+      amount = (r.taxable * shareOfProfitBps(rule, input.year ?? est.year, input.lastYearTurnover).bps) / 10_000;
     }
     if (amount !== undefined) {
       const requiredBps = Math.max(0, Math.ceil((amount / input.revenue) * 10_000 - 1e-6));
-      prepayment = { amount, requiredBps, covered: reserveBps >= requiredBps, note: rule.note };
+      const dated = rule.method === 'share-of-profit' ? shareOfProfitBps(rule, input.year ?? est.year, input.lastYearTurnover) : undefined;
+      prepayment = { amount, requiredBps, covered: reserveBps >= requiredBps, note: rule.note, ...(dated?.needsTurnover ? { needs: 'lastYearTurnover' as const } : {}), ...(dated?.mayBeExempt ? { mayBeExempt: true } : {}) };
     }
   }
   const owed = (covers.includes('incomeTax') ? r.incomeTax : 0) + (covers.includes('social') ? r.social : 0);

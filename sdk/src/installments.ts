@@ -18,7 +18,7 @@
  * user can change it before paying or scheduling it.
  */
 import { civilFromDays, daysFromCivil, periodEnd, periodStart, type PeriodKind } from './periods.js';
-import type { PrepaymentAmount, RulePack } from './rulepacks.js';
+import { inForceForYear, type PrepaymentAmount, type RulePack } from './rulepacks.js';
 import type { ScheduledItem } from './scval.js';
 
 /** What one period recorded, all tokens of one currency together. */
@@ -35,6 +35,8 @@ export interface PeriodFigures {
 export interface InstalmentInputs {
   /** Deductible expenses of the tax year so far (for `es130`). */
   expenses?: bigint;
+  /** Last year's net turnover in the pack's currency (for `es130` from 2027). */
+  lastYearTurnover?: number;
   /** Last year's income tax (for `previousYear`). */
   previousYearTax?: bigint;
   /** The amount on the tax office's notice (for `notice`). */
@@ -45,7 +47,9 @@ export interface Suggestion {
   /** What to pay; null when it depends on something the user has not given yet. */
   amount: bigint | null;
   /** What is missing for an exact amount. */
-  needs?: 'expenses' | 'previousYear' | 'notice';
+  needs?: 'expenses' | 'previousYear' | 'notice' | 'lastYearTurnover';
+  /** The rate used (for `es130`). */
+  rate?: number;
   rule: PrepaymentAmount['kind'];
   /** The figures used, for showing the working. */
   income?: bigint;
@@ -104,16 +108,28 @@ export function suggestPrepayment(
   }
   // es130
   const expenses = inputs.expenses ?? 0n;
-  const amount = max0(scale(income - expenses, r.rate) - withheld - paid);
+  const taxYear = Number(civilFromDays(start / DAY)[0]);
+  const e = inForceForYear(r.from, taxYear);
+  let rate = e?.rate ?? r.rate;
+  let needsTurnover = false;
+  if (e?.reduced) {
+    if (inputs.lastYearTurnover === undefined) {
+      rate = Math.max(e.rate, e.reduced.rate);
+      needsTurnover = true;
+    } else if (inputs.lastYearTurnover < e.reduced.turnoverBelow) rate = e.reduced.rate;
+  }
+  const belowExempt = e?.exemptBelow !== undefined && inputs.lastYearTurnover !== undefined && inputs.lastYearTurnover < e.exemptBelow;
+  const amount = max0(scale(income - expenses, rate) - withheld - paid);
   const withheldIncome = (withheld * 100n) / 15n;
   return {
     amount,
-    ...(inputs.expenses === undefined ? { needs: 'expenses' as const } : {}),
+    ...(inputs.expenses === undefined ? { needs: 'expenses' as const } : needsTurnover ? { needs: 'lastYearTurnover' as const } : {}),
     rule: r.kind,
+    rate,
     income,
     withheld,
     paid,
-    mayBeExempt: income > 0n && withheldIncome * 10n >= income * 7n,
+    mayBeExempt: belowExempt || (income > 0n && withheldIncome * 10n >= income * 7n),
   };
 }
 

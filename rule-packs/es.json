@@ -3,8 +3,8 @@
   "id": "es",
   "country": "ES",
   "name": "Spain: self-employed (autónomos) and small companies",
-  "version": "2026.5",
-  "reviewed": "2026-12-03",
+  "version": "2026.6",
+  "reviewed": "2026-12-11",
   "currency": "EUR",
   "vatName": "IVA",
   "vatRates": [
@@ -75,7 +75,19 @@
         "what": "Modelo 130 (1T)",
         "amount": {
           "kind": "es130",
-          "rate": 0.2
+          "rate": 0.2,
+          "from": [
+            {
+              "year": 2027,
+              "rate": 0.2,
+              "reduced": {
+                "turnoverBelow": 250000,
+                "rate": 0.19
+              },
+              "exemptBelow": 85000,
+              "norm": "BOE-A-2026-24701: art. 101.11 a) LIRPF and art. 109.2 RIRPF from 2027"
+            }
+          ]
         }
       },
       {
@@ -83,7 +95,19 @@
         "what": "Modelo 130 (2T)",
         "amount": {
           "kind": "es130",
-          "rate": 0.2
+          "rate": 0.2,
+          "from": [
+            {
+              "year": 2027,
+              "rate": 0.2,
+              "reduced": {
+                "turnoverBelow": 250000,
+                "rate": 0.19
+              },
+              "exemptBelow": 85000,
+              "norm": "BOE-A-2026-24701: art. 101.11 a) LIRPF and art. 109.2 RIRPF from 2027"
+            }
+          ]
         }
       },
       {
@@ -91,7 +115,19 @@
         "what": "Modelo 130 (3T)",
         "amount": {
           "kind": "es130",
-          "rate": 0.2
+          "rate": 0.2,
+          "from": [
+            {
+              "year": 2027,
+              "rate": 0.2,
+              "reduced": {
+                "turnoverBelow": 250000,
+                "rate": 0.19
+              },
+              "exemptBelow": 85000,
+              "norm": "BOE-A-2026-24701: art. 101.11 a) LIRPF and art. 109.2 RIRPF from 2027"
+            }
+          ]
         }
       },
       {
@@ -100,7 +136,19 @@
         "amount": {
           "kind": "es130",
           "rate": 0.2,
-          "taxYear": -1
+          "taxYear": -1,
+          "from": [
+            {
+              "year": 2027,
+              "rate": 0.2,
+              "reduced": {
+                "turnoverBelow": 250000,
+                "rate": 0.19
+              },
+              "exemptBelow": 85000,
+              "norm": "BOE-A-2026-24701: art. 101.11 a) LIRPF and art. 109.2 RIRPF from 2027"
+            }
+          ]
         }
       }
     ],
@@ -391,7 +439,19 @@
   "prepayment": {
     "method": "share-of-profit",
     "bps": 2000,
-    "note": "Modelo 130: each quarter, 20% of the net profit since 1 January, minus the earlier quarters' payments (by the 20th of April, July and October, and 30 January). The annual return (June) settles the rest."
+    "note": "Modelo 130: each quarter, 20% of the net profit since 1 January, minus the earlier quarters' payments (by the 20th of April, July and October, and 30 January). The annual return (June) settles the rest. From tax year 2027: 19% when last year's net turnover was under EUR 250,000 (or there was no activity), with an option for the average state and regional rate; no prepayment when turnover was under EUR 85,000 and last year's cuota diferencial was negative and at least the prepayments made (art. 101.11 LIRPF, art. 109.2 RIRPF, BOE-A-2026-24701).",
+    "from": [
+      {
+        "year": 2027,
+        "bps": 2000,
+        "reduced": {
+          "turnoverBelow": 250000,
+          "bps": 1900
+        },
+        "exemptBelow": 85000,
+        "norm": "BOE-A-2026-24701: art. 101.11 a) LIRPF and art. 109.2 RIRPF from 2027"
+      }
+    ]
   },
   "notes": [
     "Rates named regional_* are not VAT: IGIC applies in the Canary Islands (7% general, 3% reduced) instead of IVA; Ceuta and Melilla apply IPSI.",
@@ -546,6 +606,12 @@
       "title": "AEAT: Sistemas Informáticos de Facturación y VERI*FACTU",
       "url": "https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu.html",
       "checked": "2026-10-21"
+    },
+    {
+      "title": "BOE-A-2026-24701 (BOE 25 November 2026): art. 101.11 LIRPF and arts. 109-110 RIRPF from 2027; DA 67.ª LIRPF for 2026",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764",
+      "official": true,
+      "checked": "2026-12-11"
     }
   ],
   "regions": [

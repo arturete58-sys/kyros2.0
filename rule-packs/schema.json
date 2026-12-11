@@ -310,6 +310,21 @@
             }
           }
         },
+        "from": {
+          "type": "array",
+          "description": "Shares by tax year: the latest entry starting on or before the year applies, `bps` before the first one",
+          "items": {
+            "type": "object",
+            "required": ["year", "bps"],
+            "properties": {
+              "year": { "type": "integer" },
+              "bps": { "$ref": "#/$defs/bps" },
+              "reduced": { "type": "object", "required": ["turnoverBelow", "bps"], "properties": { "turnoverBelow": { "type": "number" }, "bps": { "$ref": "#/$defs/bps" } } },
+              "exemptBelow": { "type": "number", "description": "Below this net turnover of last year the prepayment may not be required (with the law's other conditions)" },
+              "norm": { "type": "string" }
+            }
+          }
+        },
         "note": {
           "type": "string"
         }
@@ -754,6 +769,21 @@
                       },
                       "taxYear": {
                         "type": "integer"
+                      },
+                      "from": {
+                        "type": "array",
+                        "description": "Rates by tax year (Spain from 2027: art. 101.11 LIRPF, art. 109.2 RIRPF): the latest entry starting on or before the tax year applies, `rate` before the first one",
+                        "items": {
+                          "type": "object",
+                          "required": ["year", "rate"],
+                          "properties": {
+                            "year": { "type": "integer" },
+                            "rate": { "type": "number" },
+                            "reduced": { "type": "object", "required": ["turnoverBelow", "rate"], "properties": { "turnoverBelow": { "type": "number" }, "rate": { "type": "number" } } },
+                            "exemptBelow": { "type": "number" },
+                            "norm": { "type": "string" }
+                          }
+                        }
                       }
                     }
                   },
