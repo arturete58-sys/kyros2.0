@@ -21,6 +21,17 @@ export interface EstimateItem {
   credit?: number;
   /** Surcharge on the amount, in bps (cess, local surtax). */
   surchargeBps?: number;
+  /**
+   * A tariff written as a formula by zones (Germany, § 32a EStG): from `from`, the tax is
+   * (a * u + b) * u + c with u = (basis - base) / 10,000. Replaces the brackets.
+   */
+  zones?: { from: number; base: number; a: number; b: number; c: number }[];
+  /** The basis and the result are rounded down to whole currency units (§ 32a (1) EStG). */
+  wholeUnits?: boolean;
+  /** The basis is the amount of these earlier items (a surcharge on income tax: Germany's Solidaritätszuschlag, church tax). */
+  ofItems?: string[];
+  /** Above `zeroUpTo`, the amount is at most this share of the basis above it, in bps (§ 4 SolZG: 11.9%). */
+  phaseInBps?: number;
   /** Minimum amount due (e.g. a fixed minimum contribution). */
   min?: number;
   /** Maximum amount due (contribution ceilings). */
