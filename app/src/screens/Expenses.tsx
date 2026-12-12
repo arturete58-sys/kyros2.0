@@ -51,7 +51,7 @@ export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpe
     withheldYtd: inYear.reduce((a, f) => a + u(f.withheld), 0),
     paidYtd: inYear.reduce((a, f) => a + u(f.incomePaid), 0),
   };
-  const summary = await deductionSummary(pack, v.presetId, v.rule, input);
+  const summary = await deductionSummary(pack, v.presetId, v.rule, input, v.taxBasis?.request);
   return { summary, year, input };
 }
 
@@ -80,7 +80,7 @@ export function Expenses() {
   // Input VAT the VAT reserve can give back (registered businesses only).
   const iv = useEngine(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]).data ?? null;
   const s = d?.summary;
-  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }) : null), [d, vault, pack]).data ?? null;
+  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }, vault.taxBasis?.request) : null), [d, vault, pack]).data ?? null;
   if (!vault || !wallet) return null;
   const lang = getLang();
   const country = countryName(pack?.country ?? vault.answers.packId.toUpperCase());

@@ -68,6 +68,7 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     calendar: cal ? { period: cal.period, dues: snap?.dues ?? duesOfCalendar(cal), noticeSecs: BigInt(chain.cfg.noticeSecs) } : undefined,
     pack,
     presetId: vault.presetId,
+    taxProfile: vault.taxBasis?.request,
     rule: vault.rule,
     revenue: vault.answers.revenue,
     activity: vault.answers.activity,

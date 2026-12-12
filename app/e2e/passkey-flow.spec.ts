@@ -39,6 +39,10 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('client-business-local').click();
   await page.getByTestId('next-3').click();
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  // What the plan shows for a 1,000 + VAT payment, to compare with what the chain executes.
+  const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
+  const shown = { net: await num('plan-net'), vat: await num('plan-vat'), reserve: await num('plan-reserve') };
+  expect(shown.net + shown.vat + shown.reserve).toBeCloseTo(1210, 2);
   // A provisional reserve needs the user's explicit confirmation before the vault is created.
   if (await page.getByTestId('confirm-provisional').isVisible()) await page.getByTestId('confirm-provisional').check();
   await page.getByTestId('create-vault').click();
@@ -51,6 +55,9 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await expect.poll(() => amountOf(page, 'spendable'), { timeout: 120_000 }).toBeGreaterThan(0);
   const reserved = await amountOf(page, 'reserved');
   expect(reserved).toBeGreaterThan(0);
+  // The amounts executed on chain are the ones the plan showed (to the cent).
+  expect(await amountOf(page, 'spendable')).toBeCloseTo(shown.net, 2);
+  expect(reserved).toBeCloseTo(shown.vat + shown.reserve, 2);
 
   // An expected payment with IRPF withheld: the passkey signs expect_invoice, then the client pays 1,060.
   await page.getByTestId('request').click();

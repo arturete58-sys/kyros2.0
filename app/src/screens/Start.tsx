@@ -310,21 +310,21 @@ export function Onboarding() {
           <div className="row">
             <span className="dot" style={{ background: 'var(--spend)' }} />
             <span className="grow">{t('forYou')}</span>
-            <b>{money(ex.net)}</b>
+            <b data-testid="plan-net">{money(ex.net)}</b>
           </div>
           <div className="row">
             <span className="dot" style={{ background: 'var(--tax)' }} />
             <span className="grow">
               {vatLabel(s.vat.treatment, s.vat.bps, pack.vatName ?? t('vat'))} <span className="badge ok">{t('exact')}</span>
             </span>
-            <b>{money(ex.vat)}</b>
+            <b data-testid="plan-vat">{money(ex.vat)}</b>
           </div>
           <div className="row">
             <span className="dot" style={{ background: 'var(--warn)' }} />
             <span className="grow">
               {t('incomeReserve', { pct: pct(s.reserveBps) })} <span className={`badge ${precTone}`}>{precLabel}</span>
             </span>
-            <b>{money(reserveOnly)}</b>
+            <b data-testid="plan-reserve">{money(reserveOnly)}</b>
           </div>
         </div>
         <div className="card info">

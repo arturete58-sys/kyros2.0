@@ -97,6 +97,8 @@ export interface AssistantContext {
     };
     loadPacks?: (countries: string[]) => Promise<RulePack[]>;
     verifyPayouts?: (c: PayoutCheck) => Promise<PayoutCheck['problems']>;
+    /** The tax profile the vault was set up with: the service answers with the figures the vault was built on. */
+    taxProfile?: Record<string, unknown>;
 }
 
 export interface AssistantReply {
