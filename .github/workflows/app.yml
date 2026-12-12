@@ -44,7 +44,8 @@ jobs:
         id: tax
         uses: ./.github/actions/kyros-tax
         with:
-          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Build the app
         if: steps.tax.outputs.available == 'true'
         working-directory: app
@@ -100,7 +101,8 @@ jobs:
         id: tax
         uses: ./.github/actions/kyros-tax
         with:
-          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Is the app deployed on testnet?
         id: cfg
         run: if grep -q '"router"' app/public/testnet.json; then echo "deployed=true" >> "$GITHUB_OUTPUT"; fi

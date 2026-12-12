@@ -34,7 +34,8 @@ jobs:
         id: tax
         uses: ./.github/actions/kyros-tax
         with:
-          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Pay from Base Sepolia into a vault on Stellar testnet
         if: steps.tax.outputs.available == 'true'
         working-directory: sdk

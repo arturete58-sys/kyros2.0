@@ -51,7 +51,8 @@ jobs:
         id: tax
         uses: ./.github/actions/kyros-tax
         with:
-          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Run the testnet demo
         if: steps.tax.outputs.available == 'true'
         working-directory: sdk
