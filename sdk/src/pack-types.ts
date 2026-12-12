@@ -83,6 +83,8 @@ export interface Prepayment {
   above?: { income: number; bps: number };
   /** Shares by tax year (Spain from 2027: 19% below a turnover limit). */
   from?: { year: number; bps: number; reduced?: { turnoverBelow: number; bps: number }; exemptBelow?: number; norm?: string }[];
+  /** Income tax withheld by clients in the year comes off the prepayment (Spain: art. 110.3 a) RIRPF, professionals). */
+  creditsWithholding?: boolean;
   note: string;
 }
 
