@@ -150,12 +150,25 @@ export interface TaxBinding {
   expires: string;
 }
 
+/** A question of the tax profile the service still has: only those of the user's jurisdiction. */
+export interface ProfileQuestion {
+  field: 'expenses' | 'region' | 'vatScope' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'withheld' | 'prepaid' | 'alreadyReserved';
+  kind: 'amount' | 'choice' | 'household-es' | 'other-income-es';
+  options?: string[];
+  affects: string[];
+  optional?: boolean;
+}
+
 export interface TaxAssessment {
   currency: string;
   complete: boolean;
-  /** Figures the user has not given, and what each changes. */
-  missing: { what: string; effect: string }[];
+  /** Figures the user has not given, and what each changes (`field`: the question that answers it). */
+  missing: { what: string; effect: string; field?: string }[];
   eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
+  /** What the user can still answer; unknown stays unknown, never zero. */
+  questions: ProfileQuestion[];
+  /** What the estimate does not take into account at all. */
+  notModelled: string[];
   binding: TaxBinding;
   token: string;
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
@@ -179,21 +192,41 @@ export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
 export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number } }>('assess', request);
 
+/** What the split configures: a new vault or a new rule for one, for this owner on this network. */
+export interface TaxOperation {
+  kind: 'vault-setup' | 'rule-update';
+  network: 'testnet' | 'mainnet';
+  owner: string;
+  vault?: string;
+  current?: Rule;
+}
+
+/** The split the tax service can back, part by part. Its signature is advice, never an authorization of funds. */
 export interface ReserveInstruction {
-  binding: TaxBinding;
-  reserveBps: number;
-  covers: string[];
-  basis: 'actionable' | 'user-confirmed-provisional';
-  calculations: Pick<CalcEligibility, 'calc' | 'status' | 'actionable' | 'reason'>[];
+  binding: TaxBinding & { operation: TaxOperation };
+  rule: Rule;
+  parts: { part: 'vat' | 'reserve'; bucket: string; bps: number; calcs: string[]; basis: 'verified' | 'upper-bound-confirmed' | 'not-applicable' }[];
+  blocked: { part: 'vat' | 'reserve'; calcs: string[]; reason: string }[];
+  vat: { treatment: string; bps: number; base: 'net' };
+  currency: string;
+  calendar: { period: string };
+  prepayments: { coveredBy: 'reserve' | 'none'; separateReserve: false };
+  issued: string;
+  expires: string;
+  nonce: string;
+  token: string;
 }
 
 /**
- * The reserve a vault may be set up with. The service checks the assessment again (signature,
- * expiry, same figures, rules unchanged) and refuses a provisional figure unless the user
- * confirmed it. The app never decides this from its own copy of the eligibility.
+ * The split a vault may be configured with. The service checks the assessment again and backs
+ * each part only with a verified figure, or an upper bound the user accepts; a provisional figure
+ * never. With `partial`, the parts it cannot back are left out (listed in `blocked`).
  */
-export const reserveInstruction = (request: Record<string, unknown>, assessment: string, confirmProvisional: boolean) =>
-  call<ReserveInstruction>('reserveInstruction', { ...request, assessment, ...(confirmProvisional ? { confirmProvisional: true } : {}) });
+export const reserveInstruction = (request: Record<string, unknown>, assessment: string, o: { operation: TaxOperation; confirmUpperBound?: boolean; partial?: boolean }) =>
+  call<ReserveInstruction>('reserveInstruction', { ...request, assessment, operation: o.operation, ...(o.confirmUpperBound ? { confirmUpperBound: true } : {}), ...(o.partial ? { partial: true } : {}) });
+
+/** Once, just before the owner signs: the transaction configures exactly what the instruction authorized. */
+export const verifyInstruction = (token: string, operation: TaxOperation, rule: Rule) => call<{ ok: true }>('verifyInstruction', token, operation, rule);
 /** The holidays argument is not sent: the engine uses its own for the pack. */
 export const upcomingDeadlines = (pack: RulePack, presetId: string, from: Date = new Date(), days = 400, _holidays?: HolidayData) =>
   call<Deadline[]>('upcomingDeadlines', pack, presetId, from, days, { $holidays: pack.id });

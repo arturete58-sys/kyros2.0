@@ -54,6 +54,8 @@ export type AssistantAction = {
     kind: 'propose-rule';
     label: string;
     rule: Rule;
+    /** The profile changes behind the figure: the rule signed comes from the service for these. */
+    changes: Record<string, unknown>;
 } | {
     kind: 'stop-change';
     label: string;

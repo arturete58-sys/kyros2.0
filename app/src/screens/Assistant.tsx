@@ -23,7 +23,7 @@ import {
   type AssistantReply,
   type PeriodKind,
 } from 'kyros';
-import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
+import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo, proposeTaxRule } from '../kyros';
 import { countryName } from '../packs';
 import { getLang, t } from '../i18n';
 import { prefill, Tabs, TxLink, useApp } from '../ui';
@@ -68,7 +68,7 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     calendar: cal ? { period: cal.period, dues: snap?.dues ?? duesOfCalendar(cal), noticeSecs: BigInt(chain.cfg.noticeSecs) } : undefined,
     pack,
     presetId: vault.presetId,
-    taxProfile: vault.taxBasis?.request,
+    taxProfile: vault.profile ?? vault.taxBasis?.request,
     rule: vault.rule,
     revenue: vault.answers.revenue,
     activity: vault.answers.activity,
@@ -227,7 +227,12 @@ export function Assistant() {
     } else if (a.kind === 'convert') {
       void run(a.label, async () => done([await convertNow(chain, vault, a.period)]));
     } else if (a.kind === 'propose-rule') {
-      void run(a.label, async () => done([rememberMine(vault, await wallet.signAndSend(chain.client.proposeRuleOp(vault.vault, a.rule)))]));
+      void run(a.label, async () => {
+        // The assistant's figure is advice: what is signed is the service's instruction for this vault.
+        const r = await proposeTaxRule(chain, wallet, vault, a.changes);
+        app.setVault(r.vault);
+        done([r.hash]);
+      });
     } else if (a.kind === 'stop-change') {
       void run(a.label, async () => done([await wallet.signAndSend(guardStopOp(chain.client, a.alert, vault.vault, vault.inbox))]));
     }

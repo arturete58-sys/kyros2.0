@@ -21,10 +21,30 @@ async function settle(page: Page) {
 
 const amountOf = async (page: Page, testid: string) => Number(((await page.getByTestId(testid).locator('.big, .amount').first().textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
 
+/** Answers the tax-profile questions the service asks (only those shown), then recalculates. */
+async function answerProfile(page: Page) {
+  const pick = async (id: string, v: string) => {
+    if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
+  };
+  const fill = async (id: string, v: string) => {
+    if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
+  };
+  await fill('q-expenses', '6000');
+  await pick('q-vatScope', 'domestic');
+  await pick('q-socialBase', 'minimum');
+  await pick('q-regime', 'simplified');
+  if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
+  await fill('q-otherIncome', '0');
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+}
+
 test('a freelancer signs up with a passkey, gets paid, registers an expected payment and pays the tax', async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text().slice(0, 1500)));
   page.on('console', (m) => m.text().startsWith('[move]') && moveLog.push(m.text().slice(0, 300)));
   page.on('pageerror', (e) => consoleErrors.push(String(e.stack ?? e).slice(0, 1500)));
+  // A later change of split may be an upper bound: the user accepts it in the dialog that explains it.
+  page.on('dialog', (d) => void d.accept());
   await virtualFaceId(page);
   await page.goto('./');
 
@@ -39,12 +59,21 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('client-business-local').click();
   await page.getByTestId('next-3').click();
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  // With only the onboarding answers the figures are provisional: no automatic split is offered.
+  await expect(page.getByTestId('profile-form')).toBeVisible();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await expect(page.getByTestId('confirm-provisional')).toHaveCount(0);
+  await answerProfile(page);
+  // The full profile backs the income reserve as a proven upper bound: it applies only once accepted.
+  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('confirm-upper-bound').check();
   // What the plan shows for a 1,000 + VAT payment, to compare with what the chain executes.
   const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
   const shown = { net: await num('plan-net'), vat: await num('plan-vat'), reserve: await num('plan-reserve') };
   expect(shown.net + shown.vat + shown.reserve).toBeCloseTo(1210, 2);
-  // A provisional reserve needs the user's explicit confirmation before the vault is created.
-  if (await page.getByTestId('confirm-provisional').isVisible()) await page.getByTestId('confirm-provisional').check();
+  expect(shown.vat).toBeCloseTo(210, 2);
+  expect(shown.reserve).toBeGreaterThan(0);
   await page.getByTestId('create-vault').click();
   await settle(page);
   await expect(page.getByTestId('spendable')).toBeVisible();
@@ -203,6 +232,12 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('change-country').click();
   await page.getByTestId('move-country').selectOption('pt');
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
+  // Portugal asks its own questions; until its split can be backed, nothing is signed.
+  if (await page.getByTestId('move-blocked').isVisible()) {
+    await expect(page.getByTestId('move-sign')).toBeDisabled();
+    await answerProfile(page);
+    await expect(page.getByTestId('move-blocked')).toHaveCount(0, { timeout: 30_000 });
+  }
   await page.getByTestId('move-sign').click();
   await settle(page);
   await expect(page.getByTestId('move-card')).toContainText('firmado');
@@ -266,7 +301,7 @@ test('a client can pay a payment link from another chain with an EVM wallet', as
   expect(status).toBe(200);
 });
 
-test('a provisional reserve blocks the vault until the user confirms it, and the service refuses it unconfirmed', async ({ page }) => {
+test('a provisional figure never configures a split: only verified parts, with the user’s word, and the service enforces it', async ({ page }) => {
   await virtualFaceId(page);
   await page.goto('./');
   await page.getByTestId('create-passkey').click();
@@ -277,26 +312,54 @@ test('a provisional reserve blocks the vault until the user confirms it, and the
   await page.getByTestId('client-business-local').click();
   await page.getByTestId('next-3').click();
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
-  // Spain's advanced estimate is provisional for some figures: nothing moves without the user's word.
-  await expect(page.getByTestId('plan-provisional')).toBeVisible();
+  // Only onboarding answers: VAT and income tax are provisional, nothing can be configured, and
+  // there is no way to confirm a provisional figure into a vault.
+  await expect(page.getByTestId('plan-nothing')).toBeVisible();
   await expect(page.getByTestId('create-vault')).toBeDisabled();
-  await page.getByTestId('confirm-provisional').check();
+  await expect(page.getByTestId('confirm-provisional')).toHaveCount(0);
+  // VAT answered (domestic sales): VAT is verified on its own, the income reserve stays blocked.
+  await page.getByTestId('q-vatScope').selectOption('domestic');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('blocked-reserve')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('blocked-vat')).toHaveCount(0);
+  await expect(page.getByTestId('plan-reserve')).toHaveCount(0);
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  // A vault with the verified part only is the user's explicit choice; the rest they set aside themselves.
+  await page.getByTestId('confirm-partial').check();
   await expect(page.getByTestId('create-vault')).toBeEnabled();
-  await page.getByTestId('confirm-provisional').uncheck();
+  await page.getByTestId('confirm-partial').uncheck();
   await expect(page.getByTestId('create-vault')).toBeDisabled();
   await expect(page.getByTestId('spendable')).toHaveCount(0);
 
-  // The service itself refuses the split instruction while unconfirmed, whatever the browser says.
+  // The service enforces the same, whatever the browser sends.
   const api = process.env.KYROS_TAX_API;
   test.skip(!api, 'KYROS_TAX_API is not set: the service check runs only against a reachable tax service');
+  const owner = `G${'A'.repeat(55)}`;
+  const operation = { kind: 'vault-setup', network: 'testnet', owner };
+  const setup = { activity: 'software', client: 'business-local' };
   const request = { jurisdiction: 'es', revenue: 40_000, region: 'MD', year: 2026, activity: 'software' };
   const a = await (await page.request.post(`${api}/v1/estimate`, { data: request })).json();
-  const refused = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: a.token } });
+  const post = (data: Record<string, unknown>) => page.request.post(`${api}/v1/reserve/instruction`, { data });
+  const confirmed = await post({ ...request, assessment: a.token, setup, operation, confirmProvisional: true });
+  expect(confirmed.status()).toBe(400);
+  expect((await confirmed.json()).error.code).toBe('provisional_not_accepted');
+  const refused = await post({ ...request, assessment: a.token, setup, operation });
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error.code).toBe('not_actionable');
-  const forged = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: `${a.token}x`, confirmProvisional: true } });
-  expect(forged.status()).toBe(403);
-  const confirmed = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: a.token, confirmProvisional: true } });
-  expect(confirmed.status()).toBe(200);
-  expect((await confirmed.json()).basis).toBe('user-confirmed-provisional');
+  expect((await post({ ...request, assessment: `${a.token}x`, setup, operation })).status()).toBe(403);
+  // VAT verified, income tax provisional: with partial, only VAT is authorized, bound to this owner.
+  const withVat = { ...request, vatScope: 'domestic' };
+  const b = await (await page.request.post(`${api}/v1/estimate`, { data: withVat })).json();
+  const part = await post({ ...withVat, assessment: b.token, setup, operation, partial: true });
+  expect(part.status()).toBe(200);
+  const ins = await part.json();
+  expect(ins.rule).toEqual({ vatBps: 2100, buckets: [] });
+  expect(ins.blocked.map((x: { part: string }) => x.part)).toEqual(['reserve']);
+  const verify = (o: Record<string, unknown>) => page.request.post(`${api}/v1/reserve/instruction/verify`, { data: { instruction: ins.token, operation, rule: ins.rule, ...o } });
+  expect((await verify({ operation: { ...operation, owner: `G${'B'.repeat(55)}` } })).status()).toBe(409);
+  expect((await verify({ rule: { vatBps: 2100, buckets: [{ name: 'income_tax', bps: 2000 }] } })).status()).toBe(409);
+  expect((await verify({})).status()).toBe(200);
+  const again = await verify({});
+  expect(again.status()).toBe(409);
+  expect((await again.json()).error.code).toBe('instruction_used');
 });

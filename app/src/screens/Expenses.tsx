@@ -16,7 +16,7 @@ import { normalizeAmount,
   periodStart,
   type RulePack,
 } from 'kyros';
-import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
+import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo, proposeTaxRule } from '../kyros';
 import { noticeWords } from './Move';
 import { countryName } from '../packs';
 import { useEngine } from '../useEngine';
@@ -51,7 +51,7 @@ export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpe
     withheldYtd: inYear.reduce((a, f) => a + u(f.withheld), 0),
     paidYtd: inYear.reduce((a, f) => a + u(f.incomePaid), 0),
   };
-  const summary = await deductionSummary(pack, v.presetId, v.rule, input, v.taxBasis?.request);
+  const summary = await deductionSummary(pack, v.presetId, v.rule, input, v.profile ?? v.taxBasis?.request);
   return { summary, year, input };
 }
 
@@ -68,7 +68,7 @@ interface Draft {
 const emptyDraft = (): Draft => ({ date: new Date().toISOString().slice(0, 10), supplier: '', base: '', vat: '', category: 'software', deductible: true });
 
 export function Expenses() {
-  const { vault, snap, chain, wallet, run, go, refresh } = useApp();
+  const { vault, snap, chain, wallet, run, go, refresh, setVault } = useApp();
   const [list, setList] = useState<Expense[]>(() => (vault ? loadExpenses(vault.vault) : []));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [read, setRead] = useState(false);
@@ -80,7 +80,7 @@ export function Expenses() {
   // Input VAT the VAT reserve can give back (registered businesses only).
   const iv = useEngine(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]).data ?? null;
   const s = d?.summary;
-  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }, vault.taxBasis?.request) : null), [d, vault, pack]).data ?? null;
+  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }, vault.profile ?? vault.taxBasis?.request) : null), [d, vault, pack]).data ?? null;
   if (!vault || !wallet) return null;
   const lang = getLang();
   const country = countryName(pack?.country ?? vault.answers.packId.toUpperCase());
@@ -162,7 +162,10 @@ export function Expenses() {
                 testid="lower-reserve"
                 onClick={() =>
                   run(say('a_proposeRule', { new: pct(newBps) }), async () => {
-                    setHash(rememberMine(vault, await wallet.signAndSend(chain.client.proposeRuleOp(vault.vault, proposal))));
+                    // The new split comes from the service for this vault's profile with these expenses, never from the figure shown.
+                    const r = await proposeTaxRule(chain, wallet, vault, { expenses: s.expenses });
+                    setVault(r.vault);
+                    setHash(r.hash);
                     await refresh();
                   })
                 }

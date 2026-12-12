@@ -4,7 +4,8 @@ import { EngineOff } from '../EngineOff';
 import { InstallCard } from '../install';
 import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros';
 import { countries, countryName, loadPack } from '../packs';
-import { createVault, followLaw, makePlan, money, reserveActionable, type Answers } from '../kyros';
+import { createVault, followLaw, makePlan, money, planParts, type Answers } from '../kyros';
+import { ProfileForm } from '../ProfileForm';
 import { fmtNumber, t, type Key } from '../i18n';
 import { Button, LangPicker, LegalLinks, Option, pct, Seg, Toggle, Top, useApp } from '../ui';
 import { Logo } from '../brand';
@@ -154,7 +155,9 @@ export function Onboarding() {
   const [client, setClient] = useState<ClientKind>('business-local');
   const [revenue, setRevenue] = useState('45000');
   const [follow, setFollow] = useState(true);
-  const [confirmed, setConfirmed] = useState(false);
+  const [upperOk, setUpperOk] = useState(false);
+  const [partialOk, setPartialOk] = useState(false);
+  const [profile, setProfile] = useState<Record<string, unknown>>({});
   const [regime, setRegime] = useState<string | undefined>(undefined);
   const regimesQ = useEngine(() => (pack ? regimeChoices(pack) : null), [pack]);
   const regimes = regimesQ.data ?? [];
@@ -170,12 +173,17 @@ export function Onboarding() {
     );
   }, [packId]);
 
-  const answers: Answers = { packId, region, resident, activity, client, revenue: Number(revenue) || 0, ...(regime ? { regime } : {}) };
+  const answers: Answers = { packId, region, resident, activity, client, revenue: Number(revenue) || 0, ...(regime ? { regime } : {}), profile };
   const [retry, setRetry] = useState(0);
-  const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers) : null), [pack, step, packId, region, activity, client, revenue, regime, retry]);
+  const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers, chain, wallet?.address) : null), [pack, step, packId, region, activity, client, revenue, regime, profile, retry, wallet?.address]);
   const plan = planQ.data;
   // A confirmation is for the figures shown: new figures need a new one.
-  useEffect(() => setConfirmed(false), [plan]);
+  useEffect(() => {
+    setUpperOk(false);
+    setPartialOk(false);
+  }, [plan]);
+  // A new country or regime asks its own questions: earlier answers may not apply.
+  useEffect(() => setProfile({}), [packId, regime]);
 
   if (step === 1)
     return (
@@ -286,60 +294,114 @@ export function Onboarding() {
       </div>
     ) : null;
   const s = plan.setup;
+  const parts = planParts(plan);
+  // What is shown is exactly what the vault would be configured with: the service's instruction.
+  const r = parts.rule;
+  const reservePart = plan.preview?.parts.find((p) => p.part === 'reserve');
   const base = 1000n * 10_000_000n;
-  const gross = base + (base * BigInt(plan.rule.vatBps)) / 10_000n;
-  const ex = split(plan.rule, gross);
+  const gross = r ? base + (base * BigInt(r.vatBps)) / 10_000n : base;
+  const ex = r ? split(r, gross) : { net: gross, vat: 0n, reserve: 0n };
   const reserveOnly = ex.reserve - ex.vat;
   const w = (x: bigint) => `${Number((x * 1000n) / (gross || 1n)) / 10}%`;
   const [precLabel, precTone] = precisionText(s.precision);
   const canFollow = s.vat.treatment === 'standard';
-  const actionable = reserveActionable(plan);
+  const blockedText = (part: string) => (part === 'vat' ? t('vat') : t('incomeReserveShort'));
+  const canCreate = !!r && (!parts.upperBound || upperOk) && (parts.blocked.length === 0 || partialOk);
   return (
     <>
       <div className="content">
         <Top onBack={() => setStep(3)} />
         <h1>{t('planReady')}</h1>
         <p className="muted">{t('planSub')}</p>
-        <div className="card">
-          <p className="small muted">{t('ifPaid', { amount: money(gross) })}</p>
-          <div className="bar">
-            <span style={{ width: w(ex.net), background: 'var(--spend)' }} />
-            {ex.vat > 0n && <span style={{ width: w(ex.vat), background: 'var(--tax)' }} />}
-            {reserveOnly > 0n && <span style={{ width: w(reserveOnly), background: 'var(--warn)' }} />}
+        {r ? (
+          <div className="card">
+            <p className="small muted">{t('ifPaid', { amount: money(gross) })}</p>
+            <div className="bar">
+              <span style={{ width: w(ex.net), background: 'var(--spend)' }} />
+              {ex.vat > 0n && <span style={{ width: w(ex.vat), background: 'var(--tax)' }} />}
+              {reserveOnly > 0n && <span style={{ width: w(reserveOnly), background: 'var(--warn)' }} />}
+            </div>
+            <div className="row">
+              <span className="dot" style={{ background: 'var(--spend)' }} />
+              <span className="grow">{t('forYou')}</span>
+              <b data-testid="plan-net">{money(ex.net)}</b>
+            </div>
+            <div className="row">
+              <span className="dot" style={{ background: 'var(--tax)' }} />
+              <span className="grow">{vatLabel(plan.preview!.vat.treatment, plan.preview!.vat.bps, pack.vatName ?? t('vat'))}</span>
+              <b data-testid="plan-vat">{money(ex.vat)}</b>
+            </div>
+            {reservePart && (
+              <div className="row">
+                <span className="dot" style={{ background: 'var(--warn)' }} />
+                <span className="grow">
+                  {t('incomeReserve', { pct: pct(reservePart.bps) })}{' '}
+                  {reservePart.basis === 'verified' ? <span className={`badge ${precTone}`}>{precLabel}</span> : <span className="badge warn">{t('basisUpperBound')}</span>}
+                </span>
+                <b data-testid="plan-reserve">{money(reserveOnly)}</b>
+              </div>
+            )}
           </div>
-          <div className="row">
-            <span className="dot" style={{ background: 'var(--spend)' }} />
-            <span className="grow">{t('forYou')}</span>
-            <b data-testid="plan-net">{money(ex.net)}</b>
+        ) : (
+          <div className="card warn" data-testid="plan-nothing">
+            <p className="small" style={{ fontWeight: 600 }}>{t('planNothing')}</p>
+            <p className="tiny">{t('planNothingSub')}</p>
+            <p className="tiny" data-testid="plan-vat-treatment">{vatLabel(s.vat.treatment, s.vat.bps, pack.vatName ?? t('vat'))}</p>
+            {plan.previewError && <p className="tiny muted" data-testid="plan-error">{plan.previewError}</p>}
           </div>
-          <div className="row">
-            <span className="dot" style={{ background: 'var(--tax)' }} />
-            <span className="grow">
-              {vatLabel(s.vat.treatment, s.vat.bps, pack.vatName ?? t('vat'))} <span className="badge ok">{t('exact')}</span>
-            </span>
-            <b data-testid="plan-vat">{money(ex.vat)}</b>
+        )}
+        {reservePart && (
+          <div className="card info">
+            <p className="small" style={{ fontWeight: 600, color: 'var(--primary)' }}>
+              {t('whyPct', { pct: pct(reservePart.bps) })}
+            </p>
+            <p className="small">
+              {t('whyBody', {
+                place: countryName(pack.country) + (region ? ` (${pack.regions?.find((x) => x.id === region)?.name ?? region})` : ''),
+                revenue: fmtNumber(Number(revenue)),
+                cur: pack.currency,
+                margin: s.precision !== 'none' ? t('whyMargin') : '',
+              })}
+            </p>
           </div>
-          <div className="row">
-            <span className="dot" style={{ background: 'var(--warn)' }} />
-            <span className="grow">
-              {t('incomeReserve', { pct: pct(s.reserveBps) })} <span className={`badge ${precTone}`}>{precLabel}</span>
-            </span>
-            <b data-testid="plan-reserve">{money(reserveOnly)}</b>
+        )}
+        {parts.upperBound && (
+          <div className="card warn" data-testid="plan-upper-bound">
+            <p className="small" style={{ fontWeight: 600 }}>{t('planUpperBound')}</p>
+            <p className="tiny">{t('planUpperBoundSub')}</p>
+            <label className="row small">
+              <input type="checkbox" data-testid="confirm-upper-bound" checked={upperOk} onChange={(e) => setUpperOk(e.target.checked)} />
+              <span className="grow">{t('planConfirmUpperBound')}</span>
+            </label>
           </div>
-        </div>
-        <div className="card info">
-          <p className="small" style={{ fontWeight: 600, color: 'var(--primary)' }}>
-            {t('whyPct', { pct: pct(s.reserveBps) })}
-          </p>
-          <p className="small">
-            {t('whyBody', {
-              place: countryName(pack.country) + (region ? ` (${pack.regions?.find((r) => r.id === region)?.name ?? region})` : ''),
-              revenue: fmtNumber(Number(revenue)),
-              cur: pack.currency,
-              margin: s.precision !== 'none' ? t('whyMargin') : '',
-            })}
-          </p>
-        </div>
+        )}
+        {parts.blocked.length > 0 && (
+          <div className="card warn" data-testid="plan-provisional">
+            <p className="small" style={{ fontWeight: 600 }}>{t('planBlocked')}</p>
+            <p className="tiny">{t('planBlockedSub')}</p>
+            {parts.blocked.map((b) => (
+              <p className="tiny" key={b.part} data-testid={`blocked-${b.part}`}>
+                <b>{blockedText(b.part)}</b>: {b.reason}
+              </p>
+            ))}
+            {plan.assessment.eligibility.calculations
+              .filter((c) => c.status === 'provisional')
+              .flatMap((c) => c.limitations.map((l) => `${l.what}: ${l.effect}`))
+              .slice(0, 6)
+              .map((x) => (
+                <p className="tiny muted" key={x}>
+                  {x}
+                </p>
+              ))}
+            {r && (
+              <label className="row small">
+                <input type="checkbox" data-testid="confirm-partial" checked={partialOk} onChange={(e) => setPartialOk(e.target.checked)} />
+                <span className="grow">{t('planConfirmPartial')}</span>
+              </label>
+            )}
+          </div>
+        )}
+        {r && parts.blocked.length === 0 && !parts.upperBound && <p className="tiny muted" data-testid="plan-verified">{t('planVerified')}</p>}
         {plan.assessment.missing.length > 0 && (
           <div className="card" data-testid="plan-missing">
             <p className="small" style={{ fontWeight: 600 }}>{t('planMissing')}</p>
@@ -350,27 +412,7 @@ export function Onboarding() {
             ))}
           </div>
         )}
-        {actionable ? (
-          <p className="tiny muted" data-testid="plan-verified">{t('planVerified')}</p>
-        ) : (
-          <div className="card warn" data-testid="plan-provisional">
-            <p className="small" style={{ fontWeight: 600 }}>{t('planProvisional')}</p>
-            <p className="tiny">{t('planProvisionalSub')}</p>
-            {plan.assessment.eligibility.calculations
-              .filter((c) => c.status === 'provisional')
-              .flatMap((c) => c.limitations.map((l) => `${l.what}: ${l.effect}`))
-              .slice(0, 6)
-              .map((x) => (
-                <p className="tiny muted" key={x}>
-                  {x}
-                </p>
-              ))}
-            <label className="row small">
-              <input type="checkbox" data-testid="confirm-provisional" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-              <span className="grow">{t('planConfirmProvisional')}</span>
-            </label>
-          </div>
-        )}
+        <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} onApply={setProfile} />
         {canFollow && (
           <div className="card">
             <div className="row">
@@ -386,10 +428,10 @@ export function Onboarding() {
       <div className="footer">
         <Button
           testid="create-vault"
-          disabled={!actionable && !confirmed}
+          disabled={!canCreate}
           onClick={() =>
             run(t('creatingVault'), async (step) => {
-              const v = await createVault(chain, wallet!, plan, answers, step, !actionable && confirmed);
+              const v = await createVault(chain, wallet!, plan, answers, step, { confirmUpperBound: parts.upperBound && upperOk, partial: parts.blocked.length > 0 && partialOk });
               if (follow && canFollow) {
                 step(t('stepFollow'));
                 try {

@@ -5,6 +5,7 @@
  * day. Another calendar: a new vault, and the same payment address moves to
  * it; the earlier vault keeps its reserve for the earlier country's taxes.
  */
+import { ProfileForm } from '../ProfileForm';
 import { useEffect, useMemo, useState } from 'react';
 import type { RulePack } from 'kyros';
 import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, viewPrevious, type PendingMove, type Plan, type VaultInfo } from '../kyros';
@@ -34,6 +35,9 @@ export function Move() {
   const [region, setRegion] = useState<string | undefined>(undefined);
   const [res, setRes] = useState<{ move: PendingMove; plan: Plan; steps: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // The new country's own questions: nothing from the old country's tax carries over.
+  const [there, setThere] = useState<Record<string, unknown>>({});
+  useEffect(() => setThere({}), [packId, region]);
   useEffect(() => {
     delete prefill.move;
   }, []);
@@ -51,7 +55,7 @@ export function Move() {
     setErr(null);
     if (!vault || !snap || !pack || packId === current || !date) return;
     let live = true;
-    planMove(chain, vault, snap, pack, region, date)
+    planMove(chain, vault, snap, pack, region, date, there)
       .then(({ move, plan }) => {
         if (!live) return;
         const name = countryName(pack.country);
@@ -67,12 +71,15 @@ export function Move() {
     return () => {
       live = false;
     };
-  }, [vault, snap, pack, packId, region, date, chain, current]);
+  }, [vault, snap, pack, packId, region, date, chain, current, there]);
   if (!vault || !wallet) return null;
   const name = pack ? countryName(pack.country) : '';
   const cur = countryName(current.toUpperCase());
   const m = res?.move;
   const now = m ? canSignMove(m) : false;
+  const preview = res?.plan.preview ?? null;
+  // Only a split the service can back in full is signed; a provisional figure never configures one.
+  const backed = !!preview && preview.blocked.length === 0;
   return (
     <>
       <div className="content" style={{ paddingBottom: 90 }}>
@@ -126,9 +133,21 @@ export function Move() {
             <p className="tiny muted">{t('moveTestnetDest')}</p>
           </section>
         )}
+        {res && !backed && (
+          <div className="card warn" data-testid="move-blocked">
+            <p className="small" style={{ fontWeight: 600 }}>{preview ? t('planBlocked') : t('planNothing')}</p>
+            <p className="tiny">{t('planBlockedSub')}</p>
+            {(preview?.blocked ?? []).map((b) => (
+              <p className="tiny" key={b.part}>
+                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
+              </p>
+            ))}
+          </div>
+        )}
+        {res && pack && <ProfileForm pack={pack} assessment={res.plan.assessment} profile={there} onApply={setThere} />}
         <Button
           testid="move-sign"
-          disabled={!m}
+          disabled={!m || !backed}
           onClick={() =>
             m &&
             run(t('moveSigning'), async (step) => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
 import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, guardStopOp, payLinkHash } from 'kyros';
-import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
+import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
 import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
@@ -384,12 +384,21 @@ export function Home() {
         )}
         {!vault.archivedOf && <PayAddress />}
         {engineUp === false && <EngineOff />}
+        {needsProfile(vault) && !vault.archivedOf && (
+          <div className="card warn" data-testid="profile-needed">
+            <p className="small" style={{ fontWeight: 600 }}>{t('upgradeTitle')}</p>
+            <p className="tiny">{t('upgradeSub')}</p>
+            <Button small kind="secondary" testid="open-profile" onClick={() => go('profile')}>
+              {t('upgradeOpen')}
+            </Button>
+          </div>
+        )}
         {basis.data?.changed && (
           <div className="card warn" data-testid="tax-basis-changed">
             <p className="small" style={{ fontWeight: 600 }}>{t('taxBasisChanged')}</p>
             <p className="tiny">
               {t('taxBasisChangedSub', {
-                current: pct(vault.taxBasis?.reserveBps ?? 0),
+                current: pct(vault.taxBasis ? basisReserveBps(vault.taxBasis) : 0),
                 next: basis.data.reserveBps === undefined ? '—' : pct(basis.data.reserveBps),
                 version: basis.data.to.pack.version,
                 prov: basis.data.provisional ? t('taxBasisProvisional') : '',
