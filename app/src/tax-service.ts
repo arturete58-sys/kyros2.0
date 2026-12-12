@@ -200,8 +200,8 @@ export const upcomingDeadlines = (pack: RulePack, presetId: string, from: Date =
 export const suggestPrepayment = (rule: PrepaymentAmount | undefined, pack: RulePack, kind: PeriodKind, due: bigint, periods: PeriodFigures[], inputs: InstalmentInputs = {}) =>
   call<Suggestion>('suggestPrepayment', rule ?? null, pack, kind, due, periods, inputs);
 export const vatRecovery = (pack: RulePack, presetId: string, date: Date | string = new Date()) => call<VatRecovery>('vatRecovery', pack, presetId, date);
-export const fixedFeeSuggestion = (pack: RulePack, presetId: string, rule: Rule, input: { revenue: number; activity?: string; region?: string }) =>
-  call<FixedFeeSuggestion | null>('fixedFeeSuggestion', pack, presetId, rule, input).then((r) => r ?? undefined);
+export const fixedFeeSuggestion = (pack: RulePack, presetId: string, rule: Rule, input: { revenue: number; activity?: string; region?: string }, profile?: Record<string, unknown>) =>
+  call<FixedFeeSuggestion | null>('fixedFeeSuggestion', pack, presetId, rule, input, profile).then((r) => r ?? undefined);
 export const expensesInTaxYear = (pack: RulePack, list: Expense[], at: Date = new Date()) => call<{ from: string; to: string; expenses: Expense[] }>('expensesInTaxYear', pack, list, at);
 /** `profile`: the tax profile the vault was set up with, so the reserve shown is the one the vault was built on. */
 export const deductionSummary = (pack: RulePack, presetId: string, rule: Rule, input: Record<string, unknown>, profile?: Record<string, unknown>) =>

@@ -33,7 +33,7 @@ export function FixedFee() {
   const code = token === eur ? 'EURC' : 'USDC';
   const sameCurrency = !!pack && perUnit(chain, token, pack.currency)?.preferred === true;
   const suggestion = useEngine(
-    () => (!vault || !pack || pack.id !== vault.answers.packId ? null : fixedFeeSuggestion(pack, vault.presetId, snap?.rule ?? vault.rule, { revenue: vault.answers.revenue, activity: vault.answers.activity, region: vault.answers.region })),
+    () => (!vault || !pack || pack.id !== vault.answers.packId ? null : fixedFeeSuggestion(pack, vault.presetId, snap?.rule ?? vault.rule, { revenue: vault.answers.revenue, activity: vault.answers.activity, region: vault.answers.region }, vault.taxBasis?.request)),
     [vault, pack, snap],
   ).data;
   const current = (snap?.fixed ?? []).find((f) => f.bucket === 'social');
