@@ -6,7 +6,7 @@
  * it; the earlier vault keeps its reserve for the earlier country's taxes.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { RulePack } from 'kyros-sdk';
+import type { RulePack } from 'kyros';
 import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, viewPrevious, type PendingMove, type Plan, type VaultInfo } from '../kyros';
 import { countries, countryName, loadPack } from '../packs';
 import { fmtDate, locale, t } from '../i18n';

@@ -1,0 +1,67 @@
+name: Tax package and rule packs
+description: >
+  Copies the compiled tax package and the rule packs, kept in a separate private
+  repository, to app/vendor/kyros-tax, and points KYROS_RULE_PACKS at the packs.
+  Needs the SDK built (sdk/dist). Without the repository or its read-only deploy
+  key it says so and sets `available` to false, so the steps that need the data
+  can be skipped.
+inputs:
+  repository:
+    description: owner/name of the private repository (repository variable KYROS_TAX_REPOSITORY)
+    required: false
+    default: ''
+  deploy-key:
+    description: Read-only deploy key of that repository (secret KYROS_TAX_DEPLOY_KEY)
+    required: false
+    default: ''
+  ref:
+    description: Branch of the private repository to build from
+    required: false
+    default: main
+outputs:
+  available:
+    description: "'true' when the data is in place"
+    value: ${{ steps.done.outputs.available }}
+runs:
+  using: composite
+  steps:
+    - name: Is the deploy key there?
+      id: key
+      shell: bash
+      env:
+        KEY: ${{ inputs.deploy-key }}
+        REPO: ${{ inputs.repository }}
+      run: |
+        if [ -z "$KEY" ] || [ -z "$REPO" ]; then
+          echo "::notice title=Tax data not available::The repository variable KYROS_TAX_REPOSITORY or the secret KYROS_TAX_DEPLOY_KEY is not set: the steps that need the tax package and the rule packs are skipped."
+          echo "present=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "present=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Check out the private repository (read only)
+      if: steps.key.outputs.present == 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        ssh-key: ${{ inputs.deploy-key }}
+        persist-credentials: false
+        path: .kyros-tax-src
+    - name: Build the package for the app
+      if: steps.key.outputs.present == 'true'
+      shell: bash
+      run: |
+        # The private repository expects this one next to it (../kyros2.0).
+        mv .kyros-tax-src "$RUNNER_TEMP/kyros-tax"
+        ln -sfn "$GITHUB_WORKSPACE" "$RUNNER_TEMP/kyros2.0"
+        if [ ! -f sdk/dist/index.js ]; then (cd sdk && npm ci && npm run build); fi
+        (cd "$RUNNER_TEMP/kyros-tax/tax" && npm install --no-audit --no-fund && npm run bundle:app)
+        rm -rf app/vendor/kyros-tax
+        cp -r "$RUNNER_TEMP/kyros-tax/tax/dist-app" app/vendor/kyros-tax
+        rm -rf "$RUNNER_TEMP/kyros-tax"
+        echo "KYROS_RULE_PACKS=$GITHUB_WORKSPACE/app/vendor/kyros-tax/rule-packs" >> "$GITHUB_ENV"
+    - name: Result
+      id: done
+      shell: bash
+      run: |
+        if [ -f app/vendor/kyros-tax/index.js ]; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi

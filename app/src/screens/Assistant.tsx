@@ -23,7 +23,7 @@ import {
   type AssistantContext,
   type AssistantReply,
   type PeriodKind,
-} from 'kyros-sdk';
+} from 'kyros';
 import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
 import { countryName, loadPack } from '../packs';
 import { getLang, t } from '../i18n';

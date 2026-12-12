@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { StrKey } from '@stellar/stellar-sdk';
-import { SOVEREIGN_MONEY, sovereignFor, type SovereignMoney } from 'kyros-sdk';
+import { SOVEREIGN_MONEY, sovereignFor, type SovereignMoney } from 'kyros';
 import { addPublicToken, inspectPublicToken, proposeTaxOffice, simulatePublicPayment, type PublicTokenCheck } from '../kyros';
 import { countryName } from '../packs';
 import { fmtDateTime, t, type Key } from '../i18n';

@@ -6,7 +6,7 @@
  */
 import { Asset, BASE_FEE, Keypair, Networks, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from './i18n';
-import { KyrosClient } from 'kyros-sdk';
+import { KyrosClient } from 'kyros';
 import type { AppConfig } from './config';
 
 const store = {

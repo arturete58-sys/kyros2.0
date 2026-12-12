@@ -11,7 +11,7 @@
     "allowImportingTsExtensions": false,
     "noEmit": true,
     "types": ["node", "vite/client"],
-    "paths": { "kyros-sdk": ["../sdk/src/index.ts"] }
+    "paths": { "kyros-sdk": ["../sdk/src/index.ts"], "kyros-tax": ["./vendor/kyros-tax/index.d.ts"], "kyros": ["./src/lib.ts"] }
   },
   "include": ["src", "vite.config.ts"]
 }

@@ -17,7 +17,7 @@ import { normalizeAmount,
   type ExpenseCategory,
   periodStart,
   type RulePack,
-} from 'kyros-sdk';
+} from 'kyros';
 import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
 import { noticeWords } from './Move';
 import { countryName } from '../packs';

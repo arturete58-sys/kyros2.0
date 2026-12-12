@@ -4,7 +4,7 @@
  * registered in the vault with that client's VAT and withholding.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { normalizeAmount, EU_STANDARD_VAT } from 'kyros-sdk';
+import { normalizeAmount, EU_STANDARD_VAT } from 'kyros';
 import { addClient, clientTermsNow, sameTerms, updateClient, type ClientAddress } from '../kyros';
 import { countries, countryName } from '../packs';
 import { t } from '../i18n';

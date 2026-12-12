@@ -4,7 +4,7 @@
  * on each prepayment, the tax office's letter, and scheduled payments.
  */
 import { useState } from 'react';
-import { normalizeAmount, parseAmount, daysFromCivil, dayString, drawFrom, incomeTaxBuckets, readNotice, suggestPrepayment, taxYearStart, vatRecovery, type Deadline, type PeriodKind, type ScheduledItem } from 'kyros-sdk';
+import { normalizeAmount, parseAmount, daysFromCivil, dayString, drawFrom, incomeTaxBuckets, readNotice, suggestPrepayment, taxYearStart, vatRecovery, type Deadline, type PeriodKind, type ScheduledItem } from 'kyros';
 import { applyNotice, cancelScheduled, figuresWithOutside, loadExpenses, loadInputs, money, noticeText, runDueScheduled, saveInputs, schedulePayment, taxYearPeriods, type Held, type Snapshot, type VaultInfo } from '../kyros';
 import { fmtDate as fmtDay, fmtNumber, locale, t } from '../i18n';
 import { Button, TxLink, useApp } from '../ui';

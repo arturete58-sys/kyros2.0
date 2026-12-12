@@ -5,7 +5,7 @@
  * itself), with `window.ethereum` as a fallback. The wallet signs in its own
  * extension or app; Kyros only proposes the two transactions (approve, burn).
  */
-import type { EvmChain } from 'kyros-sdk';
+import type { EvmChain } from 'kyros';
 
 interface Eip1193 {
   request(a: { method: string; params?: unknown[] }): Promise<unknown>;

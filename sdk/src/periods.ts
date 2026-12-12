@@ -184,3 +184,8 @@ export function monthsIn(kind: PeriodKind): number {
       return 1;
   }
 }
+
+/** A monthly amount as the vault's amount per period (token units, 7 decimals). */
+export function fixedPerPeriod(monthly: number, kind: PeriodKind): bigint {
+  return BigInt(Math.round(monthly * 100)) * BigInt(monthsIn(kind)) * 100_000n;
+}

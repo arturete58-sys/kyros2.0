@@ -2,7 +2,9 @@
 
 Kyros's contracts enforce the split on-chain. Around them, ten agents do the tax work that happens off-chain: they read, check, explain and prepare transactions. None of them holds funds or keys, and none of them signs. Every operation they prepare is signed by the person it belongs to, in their own wallet.
 
-All of them are plain TypeScript in the SDK (`sdk/src/agents/`), with no language model and no server. In the app they run in the user's browser, so documents and questions stay on the device.
+All of them are plain TypeScript with no language model and no server. In the app they run in the user's browser, so documents and questions stay on the device.
+
+The chain agents (documents, treasury, payouts, reconciliation, guardian, settlement, x402 billing) are in the SDK (`sdk/src/agents/`). The tax agents (law, residence, expenses and the assistant) and the rule packs are maintained in a separate repository; the app receives them as a compiled package (`app/vendor/kyros-tax`, see [app/vendor/README.md](../app/vendor/README.md)).
 
 | Agent | What it does | Where it runs | What it prepares (someone else signs) |
 | --- | --- | --- | --- |
@@ -76,13 +78,6 @@ TELEGRAM_BOT_TOKEN=... TELEGRAM_CHAT_ID=... kyros-keeper --network testnet --gua
 
 
 ```bash
-# Pack edits from the official VAT findings (the law watch runs this):
-node sdk/scripts/check-vat-official.mjs --json tedb.json
-node sdk/scripts/law-agent.mjs --findings tedb.json --apply --out pr.md
-
-# Registry transactions for the publisher to sign:
-node sdk/scripts/law-agent.mjs --registry C... --publisher G... --out registry-txs.json
-
 # A payout run from a CSV, prepared for the payer:
 node sdk/scripts/payouts.mjs --csv payroll.csv --router C... --from G... --token C... --out payouts-txs.json
 ```

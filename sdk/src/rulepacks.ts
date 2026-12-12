@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dueAt, periodOf as periodOfImpl, validDue, validPeriod, type Due, type Dues, type PeriodKind } from './periods.js';
 import { type Rule, validateRule } from './split.js';
-import type { Enforcement, Estimate, Precision, Prepayment, Region } from './estimate.js';
+import type { Enforcement, Estimate, Precision, Prepayment, Region } from './pack-types.js';
 import { WEEKDAYS, lockAt, lockMask, payBy, type HolidayData, type Workdays } from './workdays.js';
 
 /** How often the vault books reserves: the VAT filing period (Months2 = bimonthly, Months4 = four-monthly, Months6 = half-yearly). */
@@ -33,11 +33,27 @@ export type DueSpec =
  * `taxYear: -1` means the tax year before the one the date falls in.
  */
 export type PrepaymentAmount =
-  | { kind: 'es130'; rate: number; taxYear?: number }
+  | { kind: 'es130'; rate: number; taxYear?: number; from?: Es130Rate[] }
   | { kind: 'reservedSoFar'; taxYear?: number }
   | { kind: 'annualized'; share: number; taxYear?: number }
   | { kind: 'previousYear'; share: number }
   | { kind: 'notice'; bucket?: string };
+
+/** Modelo 130 rate from a tax year on (Spain from 2027: art. 101.11 LIRPF, art. 109.2 RIRPF). */
+export interface Es130Rate {
+  year: number;
+  rate: number;
+  /** A lower rate when last year's net turnover was below a limit. */
+  reduced?: { turnoverBelow: number; rate: number };
+  /** Below this turnover the payment may not be required (with the law's other conditions). */
+  exemptBelow?: number;
+  norm?: string;
+}
+
+/** The entry of a by-year list in force for a tax year: the latest starting on or before it. */
+export function inForceForYear<T extends { year: number }>(list: T[] | undefined, year: number): T | undefined {
+  return (list ?? []).filter((x) => x.year <= year).sort((a, b) => b.year - a.year)[0];
+}
 
 export interface PrepaymentDate {
   date: string;
@@ -129,12 +145,21 @@ export interface VaultTerms {
   dues: Dues;
 }
 
+/**
+ * Where the rule packs are: `KYROS_RULE_PACKS` when it is set (the data is
+ * published apart from this SDK), otherwise a `rule-packs` folder next to it.
+ */
 function packDir(): string {
+  const env = typeof process !== 'undefined' ? process.env?.KYROS_RULE_PACKS : undefined;
+  if (env) {
+    if (existsSync(env)) return env;
+    throw new Error(`KYROS_RULE_PACKS: ${env} does not exist`);
+  }
   const here = dirname(fileURLToPath(import.meta.url));
   for (const d of [join(here, '..', 'rule-packs'), join(here, '..', '..', 'rule-packs'), join(here, '..', '..', '..', 'rule-packs')]) {
-    if (existsSync(join(d, 'es.json'))) return d;
+    if (existsSync(join(d, 'schema.json'))) return d;
   }
-  throw new Error('rule-packs directory not found');
+  throw new Error('rule-packs directory not found: set KYROS_RULE_PACKS to the folder with the packs');
 }
 
 /** Ids of the bundled rule packs (`ad`, `ae`, `ch`, `de`, `es`, ...). */
@@ -448,130 +473,4 @@ export interface Residence {
   /** Citizens are taxed wherever they live (the United States). */
   citizenshipBased?: boolean;
   source?: { title: string; url: string; official?: boolean; checked?: string };
-}
-
-export interface ResidenceSituation {
-  /** Days spent in each country (ISO code) in the period that country counts. */
-  days: Record<string, number>;
-  /** Countries where the person keeps a home available to them. */
-  homes?: string[];
-  /** Citizenships (ISO codes). */
-  citizenships?: string[];
-}
-
-export interface ResidenceFinding {
-  country: string;
-  /** `likely`: a test is clearly met; `possible`: depends on facts the days alone do not show; `no`: no test met on these facts. */
-  resident: 'likely' | 'possible' | 'no';
-  why: string;
-  basis: Residence['basis'];
-  regimes: { name: string; summary: string }[];
-}
-
-/**
- * A first answer to "where do I pay income tax?" from days spent, homes and
- * citizenship, using each pack's residence tests. When more than one country
- * claims the person, the tax treaty between them decides (permanent home,
- * centre of vital interests, habitual abode, nationality); the result says so.
- * It is a guide for choosing the rule pack, not a ruling.
- */
-export function residenceGuide(packs: RulePack[], s: ResidenceSituation): { findings: ResidenceFinding[]; summary: string } {
-  const findings: ResidenceFinding[] = [];
-  for (const p of packs) {
-    const r = p.residence;
-    if (!r) continue;
-    const days = s.days[p.country] ?? 0;
-    const home = (s.homes ?? []).includes(p.country);
-    const citizen = (s.citizenships ?? []).includes(p.country);
-    let resident: ResidenceFinding['resident'] = 'no';
-    let why = `${days} days`;
-    if (r.citizenshipBased && citizen) {
-      resident = 'likely';
-      why = 'citizens are taxed on worldwide income wherever they live';
-    } else if (r.days !== undefined && (r.inclusive ? days >= r.days : days > r.days)) {
-      resident = 'likely';
-      why = `${days} days, over the ${r.days}-day test`;
-    } else if (home || days > 0) {
-      resident = home ? 'possible' : 'no';
-      why = home ? `a home there can make you resident under its other tests (${r.tests[0]})` : `${days} days, under the day test`;
-    }
-    if (resident !== 'no' || days > 0 || home) findings.push({ country: p.country, resident, why, basis: r.basis, regimes: r.regimes ?? [] });
-  }
-  const likely = findings.filter((f) => f.resident === 'likely');
-  const taxing = likely.filter((f) => f.basis !== 'none');
-  const summary =
-    likely.length === 0
-      ? 'No country is clearly claiming you on these facts: check the other tests (home, family, centre of interests), because being resident nowhere is rarely accepted.'
-      : likely.length === 1
-        ? `${likely[0].country} is likely your tax residence (${likely[0].why}); use its rule pack.`
-        : `${likely.map((f) => f.country).join(' and ')} may both treat you as resident: the tax treaty between them decides (permanent home, then centre of vital interests, then habitual abode, then nationality).${taxing.length < likely.length ? ' Some of them have no personal income tax.' : ''}`;
-  return { findings, summary };
-}
-
-/** A tax deadline the user meets from the vault. */
-export interface Deadline {
-  /** The day to pay by (UTC, YYYY-MM-DD): the legal date moved for weekends and holidays the country's way, never later than the real deadline. */
-  date: string;
-  /** The legal date as the law writes it. */
-  legal: string;
-  /** When the vault releases what is left (never before the real deadline). */
-  lock: string;
-  /** The prepayment's amount rule, for prepayments. */
-  amount?: PrepaymentAmount;
-  kind: 'vat' | 'income' | 'bucket' | 'prepayment';
-  /** The bucket it pays (`vat`, `irpf`...), when one. */
-  bucket?: string;
-  /** The period whose reserve it pays, when one. */
-  period?: number;
-  what: string;
-}
-
-const dayOf = (secs: bigint) => new Date(Number(secs - 1n) * 1000).toISOString().slice(0, 10);
-
-/**
- * The deadlines from `from` over the next `days` days for a vault built from
- * `pack`/`presetId`: each period's VAT and other buckets, the annual income-tax
- * payments and the prepayments, sorted by date.
- */
-export function upcomingDeadlines(pack: RulePack, presetId: string, from: Date = new Date(), days = 400, holidays?: HolidayData): Deadline[] {
-  const c = calendarOf(pack, presetId);
-  const kind = periodKindOf(c.period);
-  const dues = duesOfCalendar(c);
-  const p = pack.presets.find((x) => x.id === presetId)!;
-  const start = BigInt(Math.floor(from.getTime() / 1000));
-  const end = start + BigInt(days) * 86_400n;
-  const out: Deadline[] = [];
-  const seen = new Set<string>();
-  const add = (d: Deadline) => {
-    const k = `${d.legal}|${d.kind}|${d.bucket ?? ''}|${d.what}`;
-    if (!seen.has(k)) seen.add(k), out.push(d);
-  };
-  // Periods ending up to three years back can still fall due in the window (annual returns).
-  const step = kind.kind === 'Months' ? kind.months : kind.kind === 'Month' ? 1 : kind.kind === 'Quarter' ? 3 : 12;
-  const now = periodOfTs(kind, start);
-  const back = Math.ceil(40 / step);
-  const names = ['vat', ...p.buckets.map((b) => b.name)];
-  for (let id = now - back; id <= now + Math.ceil(days / 28 / step); id++) {
-    for (const b of names) {
-      if (b === 'vat' && !c.vat) continue;
-      const due = dueAt(kind, id, b === 'vat' ? dues.buckets.vat : dues.buckets[b] ?? dues.default);
-      const by = payBy(due, c.workdays, holidays);
-      if (by <= start || by - 86_400n > end) continue;
-      add({ date: dayOf(by), legal: dayOf(due), lock: dayOf(lockAt(due, c.workdays, holidays)), kind: b === 'vat' ? 'vat' : b in (c.buckets ?? {}) ? 'bucket' : 'income', bucket: b, period: id, what: b === 'vat' ? (pack.vatName ?? 'VAT') : (p.buckets.find((x) => x.name === b)?.label ?? b) });
-    }
-  }
-  for (const pp of c.prepayments ?? []) {
-    const [m, d] = mmdd(pp.date, 'prepayment');
-    for (let y = from.getUTCFullYear(); y <= from.getUTCFullYear() + Math.ceil(days / 365); y++) {
-      const t = BigInt(Date.UTC(y, m - 1, d) / 1000) + 86_400n;
-      const by = payBy(t, c.workdays, holidays);
-      if (by > start && by - 86_400n <= end) add({ date: dayOf(by), legal: dayOf(t), lock: dayOf(lockAt(t, c.workdays, holidays)), kind: 'prepayment', what: pp.what, amount: pp.amount });
-    }
-  }
-  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-}
-
-function periodOfTs(kind: PeriodKind, ts: bigint): number {
-  // Local import cycle-free copy of periods.periodOf.
-  return periodOfImpl(kind, ts);
 }

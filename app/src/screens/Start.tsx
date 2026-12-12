@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { InstallCard } from '../install';
-import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros-sdk';
+import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros';
 import { countries, countryName, loadPack } from '../packs';
 import { createVault, followLaw, makePlan, money, type Answers } from '../kyros';
 import { fmtNumber, t, type Key } from '../i18n';

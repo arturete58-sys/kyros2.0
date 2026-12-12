@@ -1,0 +1,109 @@
+/**
+ * The shape of the estimate a rule pack carries (`presets[].estimate`), its
+ * regions, prepayment rule and enforcement. Types only: the data lives in the
+ * packs, and the calculations that use it are not part of this SDK.
+ */
+import type { Coverage } from './rulepacks.js';
+
+/** `[upTo, bps]`: the rate applies up to `upTo` (null = no upper limit). */
+export type Bracket = [number | null, number];
+
+export interface EstimateItem {
+  name: string;
+  label?: string;
+  kind: Coverage;
+  /** What the brackets apply to: the taxable profit (default) or the revenue. */
+  basis?: 'taxable' | 'revenue';
+  /** `marginal` (default): each slice at its own rate. `flat`: the whole amount at the rate of the band it falls in. */
+  mode?: 'marginal' | 'flat';
+  brackets: Bracket[];
+  /** Tax credit subtracted from the amount. */
+  credit?: number;
+  /** Surcharge on the amount, in bps (cess, local surtax). */
+  surchargeBps?: number;
+  /** Minimum amount due (e.g. a fixed minimum contribution). */
+  min?: number;
+  /** Maximum amount due (contribution ceilings). */
+  max?: number;
+  /** The item only applies from this revenue. */
+  minRevenue?: number;
+  /** Nothing is due while the basis is at or below this amount (e.g. a full rebate). */
+  zeroUpTo?: number;
+  /** Share of the basis that is relieved before the brackets apply, in bps (e.g. a profit exemption). */
+  reliefBps?: number;
+  /** A fixed annual amount by band of the basis, `[upTo, amount]` up to and including `upTo`, or `[upTo, amount, true]` strictly below it (last `upTo` null): replaces the brackets (Spain's RETA fee by band of net income). */
+  steps?: [number | null, number, true?][];
+  /** Share of the basis that picks the band, in bps (Spain: 9300, net income minus the 7% general deduction). */
+  stepBasisBps?: number;
+}
+
+export interface Estimate {
+  /** Tax year the figures are for. */
+  year: number;
+  /** Presumptive regimes: taxable profit = this share of revenue, whatever the expenses. */
+  taxableShareBps?: number;
+  /** Social contributions are deducted from the taxable profit before income tax. */
+  socialDeductible?: boolean;
+  /** Only this share of social contributions is deductible, in bps (US: half of self-employment tax). */
+  socialDeductibleBps?: number;
+  /** A flat deduction from taxable profit, as a share of it (Spain: 5% hard-to-justify expenses in simplified direct estimation). */
+  profitReliefBps?: number;
+  /** Cap on that deduction, in the pack's currency (Spain: EUR 2,000). */
+  profitReliefMax?: number;
+  /**
+   * A presumptive regime that still asks for justified expenses (Portugal, coefficient 0.75):
+   * `bps` of revenue must be justified; `automatic` counts with no receipts (or the social
+   * contributions, when `socialCounts` and they are higher); the shortfall is added to the profit.
+   */
+  justifiedExpenses?: { bps: number; automatic?: number; socialCounts?: boolean };
+  items: EstimateItem[];
+  notes?: string[];
+}
+
+/** How hard a country comes down on late or short payment of income tax. */
+export interface Enforcement {
+  level: 'strict' | 'standard' | 'lenient';
+  /** What a late or short payment costs, in plain words. */
+  facts?: string[];
+  source?: { title: string; url: string; official?: boolean; checked?: string };
+}
+
+/**
+ * How a country sets income-tax prepayments, when the law fixes them objectively:
+ * - `prior-year`: a share of last year's tax (US safe harbour, UK payments on account,
+ *   the German and Australian notices, Irish preliminary tax, Italian acconti...);
+ * - `share-of-profit`: a share of each period's profit (Spanish modelo 130).
+ * Meeting it means no late-payment penalty, whatever this year's final bill turns out to be.
+ */
+export interface Prepayment {
+  method: 'prior-year' | 'share-of-profit';
+  /** Share of last year's tax, or of the period's profit, in bps. */
+  bps: number;
+  /** A higher share above an income level (US: 110% above USD 150,000 of AGI). */
+  above?: { income: number; bps: number };
+  /** Shares by tax year (Spain from 2027: 19% below a turnover limit). */
+  from?: { year: number; bps: number; reduced?: { turnoverBelow: number; bps: number }; exemptBelow?: number; norm?: string }[];
+  /** Income tax withheld by clients in the year comes off the prepayment (Spain: art. 110.3 a) RIRPF, professionals). */
+  creditsWithholding?: boolean;
+  note: string;
+}
+
+/** A part of a country with its own income tax (a US state), added to the national estimate. */
+export interface Region {
+  id: string;
+  name: string;
+  items: EstimateItem[];
+  /** Names of the national estimate's items this region's items replace (a default regional scale, or a whole foral system). */
+  replaces?: string[];
+  note?: string;
+}
+
+/**
+ * How far the reserve check can be trusted for a preset:
+ * - `exact`: the tax follows from revenue alone (a flat share of turnover, a flat rate on a presumed profit, or no tax to reserve);
+ * - `presumptive`: progressive rates on a profit the law presumes from revenue: exact for that activity, only personal allowances and other income change it;
+ * - `exact-on-profit`: one flat rate on profit (above a threshold), exact once expenses are known;
+ * - `estimate`: progressive tax or contributions that depend on deductions and personal situation;
+ * - `none`: the pack has no estimate (the tax depends on factors it cannot know).
+ */
+export type Precision = 'exact' | 'presumptive' | 'exact-on-profit' | 'estimate' | 'none';
