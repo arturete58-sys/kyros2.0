@@ -17,6 +17,7 @@ import {
   requestRef,
   requestTerms,
   taxSetup,
+  taxAssess,
   reserveInstruction,
   validateRule,
   type ReserveInstruction,
@@ -116,6 +117,21 @@ export async function makePlan(pack: RulePack, a: Answers): Promise<Plan> {
 }
 
 /**
+ * Whether the rules behind a vault's reserve changed since it was set up: a new pack version
+ * (a law change, a fix) or new verification knowledge, or a different reserve for the same
+ * figures. Only tells the user: the vault changes when the user signs a new rule.
+ */
+export async function taxBasisReview(v: VaultInfo): Promise<{ changed: false } | { changed: true; reserveBps?: number; provisional: boolean; from: TaxBinding; to: TaxBinding }> {
+  if (!v.taxBasis) return { changed: false };
+  const now = await taxAssess(v.taxBasis.request);
+  const b = v.taxBasis.binding;
+  const bps = now.result.recommendedBps;
+  const changed = now.binding.pack.version !== b.pack.version || now.binding.knowledge !== b.knowledge || (bps !== undefined && bps !== v.taxBasis.reserveBps);
+  if (!changed) return { changed: false };
+  return { changed: true, reserveBps: bps, provisional: now.eligibility.reserve.provisional.some((c) => c !== 'vat' && c !== 'prepayment'), from: b, to: now.binding };
+}
+
+/**
  * The vault rule from the service's reserve instruction: VAT as planned, the reserve as the
  * service confirmed it for this assessment. A provisional figure needs `confirmProvisional`.
  */
@@ -162,7 +178,7 @@ export interface VaultInfo {
    * and whether its figures were actionable or a provisional figure the user confirmed. A later
    * law change or fix is detected against it; the vault is never changed without the user.
    */
-  taxBasis?: { binding: TaxBinding; basis: ReserveInstruction['basis']; reserveBps: number };
+  taxBasis?: { binding: TaxBinding; basis: ReserveInstruction['basis']; reserveBps: number; request: Record<string, unknown> };
   /** One payment address per client, each splitting with that client's VAT and withholding. */
   clients?: ClientAddress[];
   /** Public money (a CBDC, a government's digital dollar) the vault was asked to accept, and what it is worth like. */
@@ -344,7 +360,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
     presetId: plan.setup.presetId,
     createdAt: new Date().toISOString(),
     deployedAt: cfg.deployedAt,
-    taxBasis: { binding: instruction.binding, basis: instruction.basis, reserveBps: instruction.reserveBps },
+    taxBasis: { binding: instruction.binding, basis: instruction.basis, reserveBps: instruction.reserveBps, request: plan.request },
   };
   store.set(key(wallet.address), JSON.stringify(info));
   return info;

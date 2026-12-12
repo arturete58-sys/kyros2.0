@@ -176,6 +176,9 @@ export interface TaxProfile {
 /** The onboarding setup: the same estimate as the API and the assistant, signed by the service. */
 export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment: TaxAssessment; request: Record<string, unknown> }>('setup', profile);
 
+/** The same estimate again, for a profile already assessed (to see whether its rules changed). */
+export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number } }>('assess', request);
+
 export interface ReserveInstruction {
   binding: TaxBinding;
   reserveBps: number;
