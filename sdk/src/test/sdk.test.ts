@@ -552,3 +552,14 @@ test('brief RPC failures are retried; contract errors are not', async () => {
   n = 0;
   assert.equal(await retrying(async () => (++n < 2 ? Promise.reject(new Error('Account not found: G...')) : 'ok'), { alsoIf: (e) => /Account not found/.test(e.message) }), 'ok');
 });
+
+test('Spain: hard-to-justify expenses are a share of the profit after the contributions (art. 30 RIRPF)', () => {
+  const es = loadRulePack('es');
+  const est = { ...es.estimate!, items: es.estimate!.items };
+  for (const revenue of [15_000, 24_000, 40_000, 90_000]) {
+    const r = estimateTaxes(est, { revenue, expenses: 0 });
+    const relief = revenue - r.taxable;
+    const expected = Math.min(((revenue - r.social) * est.profitReliefBps!) / 10_000, est.profitReliefMax!);
+    assert.ok(Math.abs(relief - expected) < 0.01, `revenue ${revenue}: relief ${relief} vs ${expected}`);
+  }
+});

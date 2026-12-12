@@ -236,8 +236,6 @@ export function estimateTaxes(est: Estimate, input: ReserveInput): EstimateResul
   const profile = ACTIVITY_PROFILES[input.activity ?? 'other'] ?? ACTIVITY_PROFILES.other;
   const expenses = Math.max(0, input.expenses ?? (revenue * profile.expenseBps) / 10_000);
   const gross = est.taxableShareBps !== undefined ? (revenue * est.taxableShareBps) / 10_000 : Math.max(0, revenue - expenses);
-  const relief = est.profitReliefBps ? Math.min((gross * est.profitReliefBps) / 10_000, est.profitReliefMax ?? Infinity) : 0;
-  const taxable = Math.max(0, gross - relief);
   const lines: EstimateResult['lines'] = [];
   const amountOf = (it: EstimateItem, taxableBasis: number): number => {
     const basis = (it.basis === 'revenue' ? revenue : taxableBasis) * (1 - (it.reliefBps ?? 0) / 10_000);
@@ -249,15 +247,27 @@ export function estimateTaxes(est: Estimate, input: ReserveInput): EstimateResul
     return amount;
   };
   const applies = (it: EstimateItem) => it.minRevenue === undefined || revenue >= it.minRevenue;
-  // Social contributions first: where they are deductible, income tax applies to what is left.
-  let socialTotal = 0;
-  for (const it of est.items) {
-    if (it.kind !== 'social' || !applies(it)) continue;
-    const amount = amountOf(it, taxable);
-    socialTotal += amount;
-    lines.push({ name: it.name, label: it.label, kind: it.kind, amount });
-  }
   const deductibleShare = est.socialDeductibleBps !== undefined ? est.socialDeductibleBps / 10_000 : est.socialDeductible ? 1 : 0;
+  // Social contributions first: where they are deductible, income tax applies to what is left.
+  const socialLines = (basis: number) => est.items.filter((it) => it.kind === 'social' && applies(it)).map((it) => ({ name: it.name, label: it.label, kind: it.kind, amount: amountOf(it, basis) }));
+  // A relief on profit (Spain's hard-to-justify expenses, art. 30 RIRPF) is a share of the profit
+  // after every other deductible expense, the contributions included, while the contributions
+  // are worked out on the profit after that relief: the two depend on each other, so iterate.
+  let relief = 0;
+  let social = socialLines(gross);
+  if (est.profitReliefBps) {
+    for (let i = 0; i < 8; i++) {
+      const deducted = (social.reduce((a, l) => a + l.amount, 0) + (input.fixedSocial ?? 0)) * deductibleShare;
+      const next = Math.min((Math.max(0, gross - deducted) * est.profitReliefBps) / 10_000, est.profitReliefMax ?? Infinity);
+      const settled = Math.abs(next - relief) < 0.005;
+      relief = next;
+      social = socialLines(Math.max(0, gross - relief));
+      if (settled) break;
+    }
+  }
+  const taxable = Math.max(0, gross - relief);
+  const socialTotal = social.reduce((a, l) => a + l.amount, 0);
+  lines.push(...social);
   // Portugal: what is missing from the share of revenue that must be justified is added to the profit.
   const j = est.justifiedExpenses;
   const unjustified = j ? Math.max(0, (revenue * j.bps) / 10_000 - Math.max(j.automatic ?? 0, j.socialCounts ? socialTotal + (input.fixedSocial ?? 0) : 0) - expenses) : 0;
