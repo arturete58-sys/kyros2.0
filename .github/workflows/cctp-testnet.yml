@@ -30,7 +30,13 @@ jobs:
       - name: Build the SDK
         working-directory: sdk
         run: npm ci && npm run build
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
       - name: Pay from Base Sepolia into a vault on Stellar testnet
+        if: steps.tax.outputs.available == 'true'
         working-directory: sdk
         env:
           CCTP_TEST_EVM_KEY: ${{ secrets.CCTP_TEST_EVM_KEY }}

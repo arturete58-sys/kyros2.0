@@ -6,11 +6,25 @@ import type { AddressInfo } from 'node:net';
 import { paymentMiddleware, x402ResourceServer } from '@x402/express';
 import { ExactStellarScheme } from '@x402/stellar/exact/server';
 import type { FacilitatorClient } from '@x402/core/server';
+import type { RulePack } from 'kyros-sdk';
 import { kyrosPaymentOption } from '../src/index.js';
 
 const USDC = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
 const C = (n: number) => StrKey.encodeContract(Buffer.alloc(32, n));
 const inboxes = { 0: C(1), 1900: C(2), 2100: C(3) };
+
+// A seller in Spain, with only what the VAT choice reads: the country and the standard rate (21 %).
+// The real rule packs are published apart from this repository; `seller` also takes a pack id.
+const seller: RulePack = {
+  id: 'es',
+  country: 'ES',
+  name: 'Test seller in Spain',
+  version: 'test',
+  currency: 'EUR',
+  vatRates: [{ from: '2012-09-01', rates: { standard: 2100 } }],
+  calendar: { period: 'Quarter', income: { date: '06-30', yearsAfter: 1 }, note: 'Test calendar' },
+  presets: [{ id: 'general', label: 'General', vatBps: 2100, buckets: [{ name: 'income', bps: 2000 }] }],
+};
 
 // A facilitator that supports Stellar's exact scheme; the 402 response never reaches verify or settle.
 const facilitator: FacilitatorClient = {
@@ -27,7 +41,7 @@ async function serve(extra: { verifyVatId?: (id: string) => boolean | Promise<bo
     paymentMiddleware(
       {
         'GET /forecast': {
-          accepts: kyrosPaymentOption({ seller: 'es', inboxes, network: 'stellar:testnet', asset: USDC, net: '0.01', crossBorderB2cEur: 50_000, ...extra, onVat: (v) => seen.push(v.treatment) }),
+          accepts: kyrosPaymentOption({ seller, inboxes, network: 'stellar:testnet', asset: USDC, net: '0.01', crossBorderB2cEur: 50_000, ...extra, onVat: (v) => seen.push(v.treatment) }),
           description: 'A forecast',
         },
       },

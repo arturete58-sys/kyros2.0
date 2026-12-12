@@ -13,7 +13,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths: ['app/**', 'site/**', 'sdk/src/**', 'rule-packs/**', '.github/workflows/app.yml']
+    paths: ['app/**', 'site/**', 'sdk/src/**', '.github/workflows/app.yml', '.github/actions/kyros-tax/**']
   workflow_run:
     workflows: ['App on testnet']
     types: [completed]
@@ -26,6 +26,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      tax: ${{ steps.tax.outputs.available }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +40,13 @@ jobs:
           (cd sdk && npm ci)
           (cd app && npm ci)
           (cd site && npm ci)
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
       - name: Build the app
+        if: steps.tax.outputs.available == 'true'
         working-directory: app
         env:
           # Optional: a Reown (WalletConnect) project id, set as a repository variable. Without it the app leaves WalletConnect out.
@@ -53,9 +61,11 @@ jobs:
             KYROS_BASE=/app/ npm run build
           fi
       - name: Build the website
+        if: steps.tax.outputs.available == 'true'
         working-directory: site
         run: npm run build
       - name: Put the website and the app together
+        if: steps.tax.outputs.available == 'true'
         run: |
           mkdir -p _site
           cp -r site/index.html site/favicon.ico site/countries.json site/assets site/legal _site/
@@ -64,13 +74,15 @@ jobs:
           if [ -d app/dist-testnet ]; then cp -r app/dist-testnet _site/testnet; fi
           echo kyrosfinance.com > _site/CNAME
       - uses: actions/upload-pages-artifact@v3
+        if: steps.tax.outputs.available == 'true'
         with:
           path: _site
 
   e2e:
     needs: build
     # The daily counter update only republishes the website: no need to test the app again.
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.e2e }}
+    # Without the tax data the app was not built: nothing to test.
+    if: ${{ needs.build.outputs.tax == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -84,11 +96,16 @@ jobs:
         run: |
           (cd sdk && npm ci)
           (cd app && npm ci && npx playwright install --with-deps chromium)
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          deploy-key: ${{ secrets.KYROSPRIV_DEPLOY_KEY }}
       - name: Is the app deployed on testnet?
         id: cfg
         run: if grep -q '"router"' app/public/testnet.json; then echo "deployed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Passkey sign-up, payment, expected payment and tax payment on testnet
-        if: steps.cfg.outputs.deployed == 'true'
+        if: steps.cfg.outputs.deployed == 'true' && steps.tax.outputs.available == 'true'
         working-directory: app
         env:
           # Marks the test vaults (one extra second of notice) so the website's counter leaves them out.
@@ -102,6 +119,8 @@ jobs:
 
   deploy:
     needs: build
+    # Without the tax data the app was not built: the site stays as it is.
+    if: ${{ needs.build.outputs.tax == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
