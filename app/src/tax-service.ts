@@ -204,8 +204,9 @@ export const fixedFeeSuggestion = (pack: RulePack, presetId: string, rule: Rule,
   call<FixedFeeSuggestion | null>('fixedFeeSuggestion', pack, presetId, rule, input).then((r) => r ?? undefined);
 export const expensesInTaxYear = (pack: RulePack, list: Expense[], at: Date = new Date()) => call<{ from: string; to: string; expenses: Expense[] }>('expensesInTaxYear', pack, list, at);
 export const deductionSummary = (pack: RulePack, presetId: string, rule: Rule, input: Record<string, unknown>) => call<DeductionSummary>('deductionSummary', pack, presetId, rule, input);
-export const deductionTexts = (lang: AssistantLang, s: DeductionSummary, o: { countryName: string; vatName?: string; revenue?: number }) =>
-  call<{ treatment: string; justify?: string; vat?: string; prepayment: string[]; note?: string }>('deductionTexts', lang, s, o);
+/** The texts of a deductions summary; the service works the summary out again from the same inputs. */
+export const deductionTexts = (lang: AssistantLang, pack: RulePack, presetId: string, rule: Rule, input: Record<string, unknown>, o: { countryName: string; vatName?: string; revenue?: number }) =>
+  call<{ treatment: string; justify?: string; vat?: string; prepayment: string[]; note?: string }>('deductionTexts', lang, pack, presetId, rule, input, o);
 export const expenseFromDocument = (text: string, date?: string) => call<{ expense: Expense; reading: Record<string, unknown> }>('expenseFromDocument', text, date);
 /** The engine works out each expense's period from the vault's period kind. */
 export const inputVatPlan = (expenses: Expense[], held: VatHeld[], kind: PeriodKind) => call<InputVatPlan>('inputVatPlan', expenses, held, kind);

@@ -34,7 +34,7 @@ const parse = (s: string) => {
 };
 
 /** The year's deductions for a vault, from the expenses kept on this device. */
-export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpenses(v.vault), snap?: Snapshot | null): Promise<{ summary: DeductionSummary; year: Awaited<ReturnType<typeof expensesInTaxYear>> }> {
+export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpenses(v.vault), snap?: Snapshot | null): Promise<{ summary: DeductionSummary; year: Awaited<ReturnType<typeof expensesInTaxYear>>; input: Record<string, unknown> }> {
   const year = await expensesInTaxYear(pack, list);
   // The year's income, withholding and income tax paid so far, from the vault (for Spain's modelo 130).
   const from = Date.parse(`${year.from}T00:00:00Z`) / 1000;
@@ -42,7 +42,7 @@ export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpe
   const figs = snap?.periodKind ? figuresWithOutside(snap, v) : [];
   const u = (x: bigint) => Number(x) / 1e7;
   const inYear = figs.filter((f) => snap?.periodKind && Number(periodStart(snap.periodKind, f.id)) >= from);
-  const summary = await deductionSummary(pack, v.presetId, v.rule, {
+  const input = {
     revenue: v.answers.revenue,
     expenses: year.expenses,
     activity: v.answers.activity,
@@ -50,8 +50,9 @@ export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpe
     incomeYtd: inYear.length ? inYear.reduce((a, f) => a + u(f.income), 0) : undefined,
     withheldYtd: inYear.reduce((a, f) => a + u(f.withheld), 0),
     paidYtd: inYear.reduce((a, f) => a + u(f.incomePaid), 0),
-  });
-  return { summary, year };
+  };
+  const summary = await deductionSummary(pack, v.presetId, v.rule, input);
+  return { summary, year, input };
 }
 
 interface Draft {
@@ -79,7 +80,7 @@ export function Expenses() {
   // Input VAT the VAT reserve can give back (registered businesses only).
   const iv = useEngine(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]).data ?? null;
   const s = d?.summary;
-  const tx = useEngine(() => (s && vault ? deductionTexts(getLang(), s, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack?.vatName, revenue: vault.answers.revenue }) : null), [s, vault, pack]).data ?? null;
+  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }) : null), [d, vault, pack]).data ?? null;
   if (!vault || !wallet) return null;
   const lang = getLang();
   const country = countryName(pack?.country ?? vault.answers.packId.toUpperCase());
