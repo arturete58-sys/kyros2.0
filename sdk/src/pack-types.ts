@@ -31,8 +31,8 @@ export interface EstimateItem {
   zeroUpTo?: number;
   /** Share of the basis that is relieved before the brackets apply, in bps (e.g. a profit exemption). */
   reliefBps?: number;
-  /** A fixed annual amount by band of the basis, `[upTo, amount]` (last `upTo` null): replaces the brackets (Spain's RETA fee by band of net income). */
-  steps?: [number | null, number][];
+  /** A fixed annual amount by band of the basis, `[upTo, amount]` up to and including `upTo`, or `[upTo, amount, true]` strictly below it (last `upTo` null): replaces the brackets (Spain's RETA fee by band of net income). */
+  steps?: [number | null, number, true?][];
   /** Share of the basis that picks the band, in bps (Spain: 9300, net income minus the 7% general deduction). */
   stepBasisBps?: number;
 }
