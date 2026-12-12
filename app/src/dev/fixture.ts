@@ -3,7 +3,7 @@
  * every screen with sample data and no network, for looking at the design.
  * Not part of the production build.
  */
-import { calendarOf, duesOfCalendar, periodOf, upcomingDeadlines, type HolidayData, type PeriodKind, type RulePack } from 'kyros-sdk';
+import { calendarOf, duesOfCalendar, periodOf, upcomingDeadlines, type HolidayData, type PeriodKind, type RulePack } from 'kyros';
 import type { Snapshot, VaultInfo } from '../kyros';
 import type { Wallet } from '../wallet/types';
 

@@ -1,9 +1,18 @@
 import { defineConfig, transformWithEsbuild, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+/**
+ * The tax calculations and the rule packs are not in this repository: the build
+ * copies a compiled package of them to vendor/kyros-tax (see vendor/README.md).
+ */
+const taxDir = here('./vendor/kyros-tax');
+if (!existsSync(`${taxDir}/index.js`)) {
+  throw new Error('app/vendor/kyros-tax is missing: the app needs the compiled tax package and rule packs (see app/vendor/README.md)');
+}
 
 /**
  * passkey-kit 0.19.1 reads a signer with no expiration as `null`, not
@@ -59,6 +68,9 @@ export default defineConfig({
   resolve: {
     alias: {
       'kyros-sdk': here('../sdk/src/index.ts'),
+      'kyros-tax': `${taxDir}/index.js`,
+      // What the screens import: the SDK and the tax package together.
+      kyros: here('./src/lib.ts'),
       // The SDK reads rule packs from disk only in Node; the app imports them as JSON.
       'node:fs': here('./src/stubs/node.ts'),
       'node:path': here('./src/stubs/node.ts'),

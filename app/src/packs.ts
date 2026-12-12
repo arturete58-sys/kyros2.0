@@ -1,13 +1,13 @@
-/** Rule packs bundled into the app (the same JSON the SDK and the contracts' docs use). */
-import { checkRulePack, type HolidayData, type RulePack } from 'kyros-sdk';
+/** Rule packs bundled into the app, from the compiled tax package (vendor/kyros-tax). */
+import { checkRulePack, type HolidayData, type RulePack } from 'kyros';
 import { getLang, locale } from './i18n';
 
-const files = import.meta.glob('../../rule-packs/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
-const holidayFiles = import.meta.glob('../../rule-packs/holidays/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
+const files = import.meta.glob('../vendor/kyros-tax/rule-packs/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
+const holidayFiles = import.meta.glob('../vendor/kyros-tax/rule-packs/holidays/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
 
-/** The public holidays generated for a pack (rule-packs/holidays), if any. */
+/** The public holidays generated for a pack (vendor/kyros-tax/rule-packs/holidays), if any. */
 export async function loadHolidays(id: string): Promise<HolidayData | undefined> {
-  const load = holidayFiles[`../../rule-packs/holidays/${id}.json`];
+  const load = holidayFiles[`../vendor/kyros-tax/rule-packs/holidays/${id}.json`];
   return load ? ((await load()) as HolidayData) : undefined;
 }
 
@@ -33,7 +33,7 @@ export function countries(): CountryOption[] {
 }
 
 export async function loadPack(id: string): Promise<RulePack> {
-  const load = files[`../../rule-packs/${id}.json`];
+  const load = files[`../vendor/kyros-tax/rule-packs/${id}.json`];
   if (!load) throw new Error(`no rule pack for ${id}`);
   const pack = (await load()) as RulePack;
   checkRulePack(pack);

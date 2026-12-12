@@ -3,7 +3,7 @@
  * or a pay-per-use API (x402), and the settings to paste into the plugin.
  */
 import { useMemo, useState } from 'react';
-import { EU_STANDARD_VAT, shopOwnRates, shopRatesNeeded } from 'kyros-sdk';
+import { EU_STANDARD_VAT, shopOwnRates, shopRatesNeeded } from 'kyros';
 import { addShopInboxes, shopConfig } from '../kyros';
 import { countryName } from '../packs';
 import { t } from '../i18n';

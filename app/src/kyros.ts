@@ -2,7 +2,7 @@
 import { Asset, Keypair, Operation, scValToNative } from '@stellar/stellar-sdk';
 import { fmtNumber, t } from './i18n';
 import { taxDestinationFor } from './config';
-import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros-sdk';
+import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros';
 import {
   abroadTerms,
   daysFromCivil,
@@ -75,7 +75,7 @@ import {
   type Setup,
   type Transfer,
   type VaultEventRow,
-} from 'kyros-sdk';
+} from 'kyros';
 import { loadHolidays, loadPack } from './packs';
 import { Chain, localKey, store } from './chain';
 import type { Wallet } from './wallet/types';

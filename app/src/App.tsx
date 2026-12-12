@@ -30,7 +30,7 @@ const PayLink = lazy(() => import('./screens/PayLink').then((m) => ({ default: m
 import type { Wallet } from './wallet/types';
 import { getLang, setLang as applyLang, t, type Lang } from './i18n';
 import { Logo } from './brand';
-import { parsePayLink } from 'kyros-sdk';
+import { parsePayLink } from 'kyros';
 
 export default function App() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);

@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react';
 import { StrKey } from '@stellar/stellar-sdk';
-import { normalizeAmount, fixedFeeSuggestion, monthsIn, type PeriodKind } from 'kyros-sdk';
+import { normalizeAmount, fixedFeeSuggestion, monthsIn, type PeriodKind } from 'kyros';
 import { cancelPending, money, perUnit, proposeFixedFee, proposePayout, rememberMine, units } from '../kyros';
 import { fmtDateTime, fmtNumber, t, type Key } from '../i18n';
 import { Button, pct, Tabs, Top, TxLink, useApp } from '../ui';
