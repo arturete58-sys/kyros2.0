@@ -30,6 +30,19 @@ export interface EstimateItem {
   wholeUnits?: boolean;
   /** The result loses its fractions of a cent (§ 4 SolZG: "Bruchteile eines Cents bleiben außer Ansatz"). */
   centsDown?: boolean;
+  /** A fixed amount taken off the basis before `reliefBps`, never more than the basis (the Dutch zelfstandigenaftrek). */
+  allowance?: number;
+  /**
+   * Credits that depend on income, each a schedule of formula zones (as `zones`) evaluated on the
+   * taxable basis, or on the income before `allowance` and `reliefBps` ('beforeRelief': the Dutch
+   * arbeidskorting on arbeidsinkomen). Their sum comes off the amount, never below zero.
+   */
+  creditZones?: { basis?: 'taxable' | 'beforeRelief'; zones: { from: number; base: number; a: number; b: number; c: number }[] }[];
+  /**
+   * `allowance` and `reliefBps` save tax at no more than this rate, in bps: the part of them that
+   * would save tax in the top bracket is taxed again at the difference (the Dutch aftrekbeperking).
+   */
+  reliefCapBps?: number;
   /** The basis is the amount of these earlier items (a surcharge on income tax: Germany's Solidaritätszuschlag, church tax). */
   ofItems?: string[];
   /** Above `zeroUpTo`, the amount is at most this share of the basis above it, in bps (§ 4 SolZG: 11.9%). */
