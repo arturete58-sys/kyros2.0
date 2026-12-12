@@ -28,6 +28,8 @@ export interface EstimateItem {
   zones?: { from: number; base: number; a: number; b: number; c: number }[];
   /** The basis and the result are rounded down to whole currency units (§ 32a (1) EStG). */
   wholeUnits?: boolean;
+  /** The result loses its fractions of a cent (§ 4 SolZG: "Bruchteile eines Cents bleiben außer Ansatz"). */
+  centsDown?: boolean;
   /** The basis is the amount of these earlier items (a surcharge on income tax: Germany's Solidaritätszuschlag, church tax). */
   ofItems?: string[];
   /** Above `zeroUpTo`, the amount is at most this share of the basis above it, in bps (§ 4 SolZG: 11.9%). */
