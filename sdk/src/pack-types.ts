@@ -35,9 +35,10 @@ export interface EstimateItem {
   /**
    * Credits that depend on income, each a schedule of formula zones (as `zones`) evaluated on the
    * taxable basis, or on the income before `allowance` and `reliefBps` ('beforeRelief': the Dutch
-   * arbeidskorting on arbeidsinkomen). Their sum comes off the amount, never below zero.
+   * arbeidskorting on arbeidsinkomen), or on the profit before deductible contributions ('profit':
+   * Italy's reddito complessivo, art. 13 TUIR). Their sum comes off the amount, never below zero.
    */
-  creditZones?: { basis?: 'taxable' | 'beforeRelief'; zones: { from: number; base: number; a: number; b: number; c: number }[] }[];
+  creditZones?: { basis?: 'taxable' | 'beforeRelief' | 'profit'; zones: { from: number; base: number; a: number; b: number; c: number }[] }[];
   /**
    * `allowance` and `reliefBps` save tax at no more than this rate, in bps: the part of them that
    * would save tax in the top bracket is taxed again at the difference (the Dutch aftrekbeperking).
