@@ -258,3 +258,38 @@ test('a client can pay a payment link from another chain with an EVM wallet', as
   const status = await page.evaluate(async () => (await fetch('https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/6/27')).status);
   expect(status).toBe(200);
 });
+
+test('a provisional reserve blocks the vault until the user confirms it, and the service refuses it unconfirmed', async ({ page }) => {
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  // Spain's advanced estimate is provisional for some figures: nothing moves without the user's word.
+  await expect(page.getByTestId('plan-provisional')).toBeVisible();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('confirm-provisional').check();
+  await expect(page.getByTestId('create-vault')).toBeEnabled();
+  await page.getByTestId('confirm-provisional').uncheck();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await expect(page.getByTestId('spendable')).toHaveCount(0);
+
+  // The service itself refuses the split instruction while unconfirmed, whatever the browser says.
+  const api = process.env.KYROS_TAX_API;
+  test.skip(!api, 'KYROS_TAX_API is not set: the service check runs only against a reachable tax service');
+  const request = { jurisdiction: 'es', revenue: 40_000, region: 'MD', year: 2026, activity: 'software' };
+  const a = await (await page.request.post(`${api}/v1/estimate`, { data: request })).json();
+  const refused = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: a.token } });
+  expect(refused.status()).toBe(409);
+  expect((await refused.json()).error.code).toBe('not_actionable');
+  const forged = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: `${a.token}x`, confirmProvisional: true } });
+  expect(forged.status()).toBe(403);
+  const confirmed = await page.request.post(`${api}/v1/reserve/instruction`, { data: { ...request, assessment: a.token, confirmProvisional: true } });
+  expect(confirmed.status()).toBe(200);
+  expect((await confirmed.json()).basis).toBe('user-confirmed-provisional');
+});
