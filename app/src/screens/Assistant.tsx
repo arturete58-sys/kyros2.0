@@ -14,7 +14,6 @@ import {
   duesOfCalendar,
   guardStopOp,
   periodStart,
-  incomeTaxBuckets,
   invoiceReference,
   payoutsOf,
   readTreasury,
@@ -25,7 +24,7 @@ import {
   type PeriodKind,
 } from 'kyros';
 import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
-import { countryName, loadPack } from '../packs';
+import { countryName } from '../packs';
 import { getLang, t } from '../i18n';
 import { prefill, Tabs, TxLink, useApp } from '../ui';
 import { applyNoticeAndSchedule } from './Taxes';
@@ -67,7 +66,6 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     guard: snap?.guard,
     // The vault's own due rules (with its holidays), so the assistant's plan matches what the Move screen signs.
     calendar: cal ? { period: cal.period, dues: snap?.dues ?? duesOfCalendar(cal), noticeSecs: BigInt(chain.cfg.noticeSecs) } : undefined,
-    loadPacks: (cs) => Promise.all(cs.map((c) => loadPack(c.toLowerCase()))),
     pack,
     presetId: vault.presetId,
     rule: vault.rule,
@@ -80,7 +78,6 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     deadlines: snap?.deadlines,
     events: snap?.events,
     periodKind: (snap?.periodKind as PeriodKind | null) ?? null,
-    incomeBuckets: pack ? incomeTaxBuckets(pack, vault.presetId) : undefined,
     euroTokens: [chain.cfg.tokens.eur.contract],
     dollarReserve,
     loadTreasury: dollarReserve
@@ -144,7 +141,7 @@ export function Assistant() {
   const answer = (r: AssistantReply) => push({ from: 'assistant', text: r.text, actions: r.actions });
 
   useEffect(() => {
-    if (vault && history.length === 0) answer(assistantIntro(context(snap, vault, chain)));
+    if (vault && history.length === 0) assistantIntro(context(snap, vault, chain)).then(answer, () => push({ from: 'assistant', text: `${t('taxEngineOff')}. ${t('taxEngineOffSub')}` }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vault, lang]);
   useEffect(() => {
@@ -164,6 +161,8 @@ export function Assistant() {
     setThinking(true);
     try {
       answer(await assistantReply(question, context(snap, vault, chain)));
+    } catch {
+      push({ from: 'assistant', text: `${t('taxEngineOff')}. ${t('taxEngineOffSub')}` });
     } finally {
       setThinking(false);
     }
@@ -202,7 +201,7 @@ export function Assistant() {
     if (a.kind === 'add-expense') {
       const before = context(snap, vault, chain);
       saveExpenses(vault.vault, [...loadExpenses(vault.vault), a.expense]);
-      return answer(assistantExpenseAdded(before, a.expense));
+      return void assistantExpenseAdded(before, a.expense).then(answer, () => push({ from: 'assistant', text: t('taxEngineOff') }));
     }
     if (!wallet) return;
     if (a.kind === 'apply-notice') {

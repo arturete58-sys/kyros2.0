@@ -27,7 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      tax: ${{ steps.tax.outputs.available }}
+      # Published only once the leak check ran and passed.
+      checked: ${{ steps.leak.outputs.checked }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,18 +41,14 @@ jobs:
           (cd sdk && npm ci)
           (cd app && npm ci)
           (cd site && npm ci)
-      - name: Tax package and rule packs (private repository, read only)
-        id: tax
-        uses: ./.github/actions/kyros-tax
-        with:
-          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
-          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Build the app
-        if: steps.tax.outputs.available == 'true'
         working-directory: app
         env:
           # Optional: a Reown (WalletConnect) project id, set as a repository variable. Without it the app leaves WalletConnect out.
           VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+          # The tax engine's API the app calls (repository variable KYROS_TAX_API). The app ships no
+          # tax engine and no rule pack; without the variable it says the engine is not available.
+          VITE_KYROS_TAX_API: ${{ vars.KYROS_TAX_API }}
         # Once Kyros is deployed on mainnet (app/public/mainnet.json), kyrosfinance.com/app is the mainnet
         # app and the testnet one moves to kyrosfinance.com/testnet. Before that, /app is the testnet app.
         run: |
@@ -61,12 +58,25 @@ jobs:
           else
             KYROS_BASE=/app/ npm run build
           fi
+      - name: Private tax repository (read only), for the leak check
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
+          serve: 'false'
+      - name: Nothing of the tax engine in what is published
+        id: leak
+        if: steps.tax.outputs.checkout != ''
+        run: |
+          cd "${{ steps.tax.outputs.checkout }}"
+          node scripts/check-public.mjs "$GITHUB_WORKSPACE" --build "$GITHUB_WORKSPACE/app/dist"
+          if [ -d "$GITHUB_WORKSPACE/app/dist-testnet" ]; then node scripts/check-public.mjs "$GITHUB_WORKSPACE" --build "$GITHUB_WORKSPACE/app/dist-testnet"; fi
+          echo "checked=true" >> "$GITHUB_OUTPUT"
       - name: Build the website
-        if: steps.tax.outputs.available == 'true'
         working-directory: site
         run: npm run build
       - name: Put the website and the app together
-        if: steps.tax.outputs.available == 'true'
         run: |
           mkdir -p _site
           cp -r site/index.html site/favicon.ico site/countries.json site/assets site/legal _site/
@@ -75,15 +85,14 @@ jobs:
           if [ -d app/dist-testnet ]; then cp -r app/dist-testnet _site/testnet; fi
           echo kyrosfinance.com > _site/CNAME
       - uses: actions/upload-pages-artifact@v3
-        if: steps.tax.outputs.available == 'true'
+        if: steps.leak.outputs.checked == 'true'
         with:
           path: _site
 
   e2e:
     needs: build
     # The daily counter update only republishes the website: no need to test the app again.
-    # Without the tax data the app was not built: nothing to test.
-    if: ${{ needs.build.outputs.tax == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e) }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.e2e }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -97,7 +106,7 @@ jobs:
         run: |
           (cd sdk && npm ci)
           (cd app && npm ci && npx playwright install --with-deps chromium)
-      - name: Tax package and rule packs (private repository, read only)
+      - name: Tax engine's API on this runner (private repository, read only)
         id: tax
         uses: ./.github/actions/kyros-tax
         with:
@@ -106,12 +115,19 @@ jobs:
       - name: Is the app deployed on testnet?
         id: cfg
         run: if grep -q '"router"' app/public/testnet.json; then echo "deployed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: The end-to-end tests are not skipped in silence
+        if: steps.cfg.outputs.deployed == 'true' && steps.tax.outputs.available != 'true'
+        run: |
+          echo "::error title=End-to-end tests not run::The tax engine did not start on this runner (KYROS_TAX_REPOSITORY / KYROS_TAX_DEPLOY_KEY): the flow needs it."
+          exit 1
       - name: Passkey sign-up, payment, expected payment and tax payment on testnet
         if: steps.cfg.outputs.deployed == 'true' && steps.tax.outputs.available == 'true'
         working-directory: app
         env:
           # Marks the test vaults (one extra second of notice) so the website's counter leaves them out.
           VITE_KYROS_E2E: '1'
+          # The engine runs on this runner only; this build is tested, never published.
+          VITE_KYROS_TAX_API: ${{ steps.tax.outputs.api }}
         run: npm run build && npx playwright test
       - uses: actions/upload-artifact@v4
         if: always()
@@ -121,8 +137,8 @@ jobs:
 
   deploy:
     needs: build
-    # Without the tax data the app was not built: the site stays as it is.
-    if: ${{ needs.build.outputs.tax == 'true' }}
+    # Only a build that passed the leak check is published; otherwise the site stays as it is.
+    if: ${{ needs.build.outputs.checked == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -6,12 +6,10 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { normalizeAmount,
-  assistantText,
   deductionSummary,
   deductionTexts,
   expenseFromDocument,
   expensesInTaxYear,
-  type AssistantTextKey,
   type DeductionSummary,
   type Expense,
   type ExpenseCategory,
@@ -21,11 +19,13 @@ import { normalizeAmount,
 import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
 import { noticeWords } from './Move';
 import { countryName } from '../packs';
-import { fmtDate, fmtNumber, getLang, t } from '../i18n';
+import { useEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
+import { fmtDate, fmtNumber, getLang, t, type Key } from '../i18n';
 import { Button, pct, Tabs, Top, TxLink, useApp } from '../ui';
 
 const CATEGORIES: ExpenseCategory[] = ['software', 'equipment', 'office', 'travel', 'professional', 'telecom', 'training', 'marketing', 'other'];
-const say = (k: string, vars?: Record<string, string | number>) => assistantText(getLang(), k as AssistantTextKey, vars);
+const say = (k: string, vars?: Record<string, string | number>) => t(k as Key, vars);
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const num = (x: number) => fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parse = (s: string) => {
@@ -34,15 +34,15 @@ const parse = (s: string) => {
 };
 
 /** The year's deductions for a vault, from the expenses kept on this device. */
-export function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpenses(v.vault), snap?: Snapshot | null): { summary: DeductionSummary; year: ReturnType<typeof expensesInTaxYear> } {
-  const year = expensesInTaxYear(pack, list);
+export async function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpenses(v.vault), snap?: Snapshot | null): Promise<{ summary: DeductionSummary; year: Awaited<ReturnType<typeof expensesInTaxYear>> }> {
+  const year = await expensesInTaxYear(pack, list);
   // The year's income, withholding and income tax paid so far, from the vault (for Spain's modelo 130).
   const from = Date.parse(`${year.from}T00:00:00Z`) / 1000;
   // The vault's figures plus what the business's other wallets received.
   const figs = snap?.periodKind ? figuresWithOutside(snap, v) : [];
   const u = (x: bigint) => Number(x) / 1e7;
   const inYear = figs.filter((f) => snap?.periodKind && Number(periodStart(snap.periodKind, f.id)) >= from);
-  const summary = deductionSummary(pack, v.presetId, v.rule, {
+  const summary = await deductionSummary(pack, v.presetId, v.rule, {
     revenue: v.answers.revenue,
     expenses: year.expenses,
     activity: v.answers.activity,
@@ -52,16 +52,6 @@ export function deductionsOf(v: VaultInfo, pack: RulePack, list = loadExpenses(v
     paidYtd: inYear.reduce((a, f) => a + u(f.incomePaid), 0),
   });
   return { summary, year };
-}
-
-/** The same, or nothing when the figures cannot be worked out (never breaks the screen). */
-function safeDeductions(...a: Parameters<typeof deductionsOf>): ReturnType<typeof deductionsOf> | null {
-  try {
-    return deductionsOf(...a);
-  } catch (e) {
-    console.error('deductions', e);
-    return null;
-  }
 }
 
 interface Draft {
@@ -84,9 +74,12 @@ export function Expenses() {
   const [hash, setHash] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const pack = snap?.pack ?? null;
-  const d = useMemo(() => (vault && pack && pack.id === vault.answers.packId ? safeDeductions(vault, pack, list, snap) : null), [vault, pack, list, snap]);
+  const dQ = useEngine(() => (vault && pack && pack.id === vault.answers.packId ? deductionsOf(vault, pack, list, snap) : null), [vault, pack, list, snap]);
+  const d = dQ.data ?? null;
   // Input VAT the VAT reserve can give back (registered businesses only).
-  const iv = useMemo(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]);
+  const iv = useEngine(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]).data ?? null;
+  const s = d?.summary;
+  const tx = useEngine(() => (s && vault ? deductionTexts(getLang(), s, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack?.vatName, revenue: vault.answers.revenue }) : null), [s, vault, pack]).data ?? null;
   if (!vault || !wallet) return null;
   const lang = getLang();
   const country = countryName(pack?.country ?? vault.answers.packId.toUpperCase());
@@ -97,15 +90,13 @@ export function Expenses() {
     saveExpenses(vault.vault, next);
     setList(next);
   };
-  const s = d?.summary;
-  const tx = s ? deductionTexts(lang, s, { countryName: country, vatName: pack?.vatName, revenue: vault.answers.revenue }) : null;
   const yearLabel = d ? (d.year.from.slice(0, 4) === d.year.to.slice(0, 4) ? d.year.from.slice(0, 4) : `${d.year.from.slice(0, 4)}-${d.year.to.slice(2, 4)}`) : '';
   const proposal = s?.reserve.proposal;
   const newBps = proposal ? proposal.buckets.reduce((a, b) => a + b.bps, 0) : 0;
 
   const onFile = async (f: File) => {
     const text = await noticeText(f);
-    const { expense } = expenseFromDocument(text);
+    const { expense } = await expenseFromDocument(text);
     setDraft({ date: expense.date, supplier: expense.supplier ?? '', base: expense.base ? String(expense.base) : '', vat: expense.inputVat ? String(expense.inputVat) : '', category: expense.category, deductible: expense.deductible, ref: expense.ref });
     setRead(true);
   };
@@ -116,6 +107,7 @@ export function Expenses() {
         <Top onBack={() => go('home')} />
         <h1>{say('d_title')}</h1>
         <p className="muted">{say('d_sub', { country })}</p>
+        {dQ.error !== undefined && <EngineOff />}
 
         {s && tx && (
           <section className="card" data-testid="deductions">
@@ -340,7 +332,7 @@ export function Expenses() {
 export function ExpensesCard() {
   const { vault, snap, go } = useApp();
   const pack = snap?.pack ?? null;
-  const d = useMemo(() => (vault && pack && !vault.archivedOf && pack.id === vault.answers.packId ? safeDeductions(vault, pack, undefined, snap) : null), [vault, pack, snap]);
+  const d = useEngine(() => (vault && pack && !vault.archivedOf && pack.id === vault.answers.packId ? deductionsOf(vault, pack, undefined, snap) : null), [vault, pack, snap]).data ?? null;
   if (!vault || !pack || !d) return null;
   const cur = pack.currency;
   const country = countryName(pack.country);

@@ -1,0 +1,167 @@
+/**
+ * The tax engine, as the app reaches it: a client of the API of the private tax repository
+ * (/v1/app). The app ships no tax rule, scale or formula: every figure comes from
+ * that API, the same engine the REST API, the MCP server and the assistant use.
+ *
+ * VITE_KYROS_TAX_API names the API (for development: `npm run api` in the private tax repository, then
+ * VITE_KYROS_TAX_API=http://127.0.0.1:8402). Without it, or when it does not answer, every
+ * call fails with TaxEngineUnavailable: the screens say so and leave out what depends on it.
+ * There is no fallback formula here.
+ */
+import type { HolidayData, PeriodKind, Rule, RulePack, PrepaymentAmount, CountryChangePlan } from 'kyros-sdk';
+import type {
+  ActivityId,
+  AssistantContext,
+  AssistantLang,
+  AssistantReply,
+  ClientKind,
+  Deadline,
+  DeductionSummary,
+  Expense,
+  FixedFeeSuggestion,
+  InputVatPlan,
+  InstalmentInputs,
+  MoveSchedule,
+  PeriodFigures,
+  Setup,
+  Suggestion,
+  VatHeld,
+  VatRecovery,
+} from './tax-types';
+
+export type * from './tax-types';
+
+const API = ((import.meta.env.VITE_KYROS_TAX_API as string | undefined) ?? '').trim().replace(/\/+$/, '');
+
+export class TaxEngineUnavailable extends Error {
+  constructor(message = 'tax engine not available') {
+    super(message);
+    this.name = 'TaxEngineUnavailable';
+  }
+}
+
+/** Whether this build names a tax engine at all. */
+export const taxEngineConfigured = (): boolean => API !== '';
+
+function encode(v: unknown): unknown {
+  if (typeof v === 'bigint') return { $big: v.toString() };
+  if (v instanceof Date) return { $date: v.toISOString() };
+  if (Array.isArray(v)) return v.map(encode);
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  // A pack travels by id: the engine uses its own copy, never one from the browser.
+  if (typeof o.id === 'string' && typeof o.country === 'string' && Array.isArray(o.presets) && 'calendar' in o) return { $pack: o.id };
+  return Object.fromEntries(Object.entries(o).filter(([, x]) => typeof x !== 'function' && x !== undefined).map(([k, x]) => [k, encode(x)]));
+}
+
+function decode(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(decode);
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length === 1 && typeof o.$big === 'string') return BigInt(o.$big);
+  if (keys.length === 1 && typeof o.$date === 'string') return new Date(o.$date);
+  return Object.fromEntries(keys.map((k) => [k, decode(o[k])]));
+}
+
+let down = false;
+const listeners = new Set<(up: boolean) => void>();
+function mark(up: boolean): void {
+  if (down === !up) return;
+  down = !up;
+  for (const l of listeners) l(up);
+}
+
+/** Called with false when the engine stops answering and with true when it answers again. */
+export function onTaxEngine(l: (up: boolean) => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API) throw new TaxEngineUnavailable('no tax engine configured (VITE_KYROS_TAX_API)');
+  let res: Response;
+  try {
+    res = await fetch(`${API}${path}`, { ...init, signal: AbortSignal.timeout(20_000) });
+  } catch {
+    mark(false);
+    throw new TaxEngineUnavailable(`the tax engine at ${API} does not answer`);
+  }
+  if (res.status >= 500 || res.status === 429) {
+    mark(false);
+    throw new TaxEngineUnavailable(`the tax engine answered ${res.status}`);
+  }
+  mark(true);
+  const body = (await res.json()) as { error?: { message?: string } } & Record<string, unknown>;
+  if (!res.ok) throw new Error(body.error?.message ?? `tax engine: ${res.status}`);
+  return body as T;
+}
+
+async function call<T>(fn: string, ...args: unknown[]): Promise<T> {
+  const body = await request<{ result: unknown }>('/v1/app/call', post(fn, args));
+  return decode(body.result) as T;
+}
+
+/** Whether the engine answers now. */
+export async function taxEngineUp(): Promise<boolean> {
+  try {
+    await request('/v1/app/packs');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Jurisdictions the engine offers. */
+export async function engineJurisdictions(): Promise<{ id: string; country: string; name: string; currency: string }[]> {
+  return (await request<{ packs: { id: string; country: string; name: string; currency: string }[] }>('/v1/app/packs')).packs;
+}
+
+/** The public view of a pack (no estimate formulas) and its public holidays. */
+export async function enginePack(id: string): Promise<{ pack: RulePack; holidays?: HolidayData }> {
+  const r = await request<{ pack: RulePack; holidays: HolidayData | null }>(`/v1/app/packs/${encodeURIComponent(id)}`);
+  return { pack: r.pack, holidays: r.holidays ?? undefined };
+}
+
+// The engine's functions the app uses, with the names and arguments they have in the engine.
+export const incomeTaxBuckets = (pack: RulePack, presetId: string) => call<string[]>('incomeTaxBuckets', pack, presetId);
+export const regimeChoices = (pack: RulePack) => call<{ id: string; label: string }[]>('regimeChoices', pack);
+export const suggestSetup = (pack: RulePack, s: { activity: ActivityId; client: ClientKind; revenue?: number; expenses?: number; region?: string; date?: Date | string; presetId?: string }) =>
+  call<Setup>('suggestSetup', pack, s);
+/** The holidays argument is not sent: the engine uses its own for the pack. */
+export const upcomingDeadlines = (pack: RulePack, presetId: string, from: Date = new Date(), days = 400, _holidays?: HolidayData) =>
+  call<Deadline[]>('upcomingDeadlines', pack, presetId, from, days, { $holidays: pack.id });
+export const suggestPrepayment = (rule: PrepaymentAmount | undefined, pack: RulePack, kind: PeriodKind, due: bigint, periods: PeriodFigures[], inputs: InstalmentInputs = {}) =>
+  call<Suggestion>('suggestPrepayment', rule ?? null, pack, kind, due, periods, inputs);
+export const vatRecovery = (pack: RulePack, presetId: string, date: Date | string = new Date()) => call<VatRecovery>('vatRecovery', pack, presetId, date);
+export const fixedFeeSuggestion = (pack: RulePack, presetId: string, rule: Rule, input: { revenue: number; activity?: string; region?: string }) =>
+  call<FixedFeeSuggestion | null>('fixedFeeSuggestion', pack, presetId, rule, input).then((r) => r ?? undefined);
+export const expensesInTaxYear = (pack: RulePack, list: Expense[], at: Date = new Date()) => call<{ from: string; to: string; expenses: Expense[] }>('expensesInTaxYear', pack, list, at);
+export const deductionSummary = (pack: RulePack, presetId: string, rule: Rule, input: Record<string, unknown>) => call<DeductionSummary>('deductionSummary', pack, presetId, rule, input);
+export const deductionTexts = (lang: AssistantLang, s: DeductionSummary, o: { countryName: string; vatName?: string; revenue?: number }) =>
+  call<{ treatment: string; justify?: string; vat?: string; prepayment: string[]; note?: string }>('deductionTexts', lang, s, o);
+export const expenseFromDocument = (text: string, date?: string) => call<{ expense: Expense; reading: Record<string, unknown> }>('expenseFromDocument', text, date);
+/** The engine works out each expense's period from the vault's period kind. */
+export const inputVatPlan = (expenses: Expense[], held: VatHeld[], kind: PeriodKind) => call<InputVatPlan>('inputVatPlan', expenses, held, kind);
+export const scheduleMove = (...args: unknown[]) => call<MoveSchedule>('scheduleMove', ...args);
+export type { CountryChangePlan };
+/**
+ * The assistant runs in the engine. When an answer needs the on-chain treasury reading (the
+ * context's loadTreasury, which reads Stellar from this browser), the engine asks for it and the
+ * call is made again with the reading.
+ */
+async function assistantCall(fn: string, args: unknown[], ctx: AssistantContext): Promise<AssistantReply> {
+  const first = await request<{ result?: unknown; needs?: { treasury?: { apyBps?: number } } }>('/v1/app/call', post(fn, args));
+  const need = first.needs?.treasury;
+  if (!need) return decode(first.result) as AssistantReply;
+  const reading = await ctx.loadTreasury?.(need.apyBps).catch(() => undefined);
+  const withReading = args.map((a) => (a === ctx ? { ...ctx, treasury: { apyBps: need.apyBps, reading } } : a));
+  const again = await request<{ result?: unknown }>('/v1/app/call', post(fn, withReading));
+  return decode(again.result) as AssistantReply;
+}
+const post = (fn: string, args: unknown[]): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fn, args: encode(args) }) });
+
+export const assistantIntro = (ctx: AssistantContext) => assistantCall('assistantIntro', [ctx], ctx);
+export const assistantReply = (question: string, ctx: AssistantContext) => assistantCall('assistantReply', [question, ctx], ctx);
+export const assistantDocument = (text: string, fileName: string, ctx: AssistantContext) => assistantCall('assistantDocument', [text, fileName, ctx], ctx);
+export const assistantExpenseAdded = (ctx: AssistantContext, added: Expense) => assistantCall('assistantExpenseAdded', [ctx, added], ctx);

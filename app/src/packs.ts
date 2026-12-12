@@ -1,14 +1,26 @@
-/** Rule packs bundled into the app, from the compiled tax package (vendor/kyros-tax). */
-import { checkRulePack, type HolidayData, type RulePack } from 'kyros';
+/**
+ * Jurisdictions and their packs, as the tax engine's API serves them (tax-service.ts): only the
+ * public view of a pack (names, currency, VAT tables, calendar, presets' reserve split). The
+ * app ships no pack: without the engine there is no country to choose.
+ */
+import { engineJurisdictions, enginePack, type HolidayData, type RulePack } from 'kyros';
 import { getLang, locale } from './i18n';
 
-const files = import.meta.glob('../vendor/kyros-tax/rule-packs/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
-const holidayFiles = import.meta.glob('../vendor/kyros-tax/rule-packs/holidays/[a-z][a-z].json', { import: 'default' }) as Record<string, () => Promise<unknown>>;
+const packs = new Map<string, Promise<{ pack: RulePack; holidays?: HolidayData }>>();
+function fetchPack(id: string) {
+  let p = packs.get(id);
+  if (!p) {
+    p = enginePack(id);
+    // A failure is not cached: the next screen asks again.
+    p.catch(() => packs.delete(id));
+    packs.set(id, p);
+  }
+  return p;
+}
 
-/** The public holidays generated for a pack (vendor/kyros-tax/rule-packs/holidays), if any. */
+/** The public holidays of a pack's jurisdiction, if the engine has them. */
 export async function loadHolidays(id: string): Promise<HolidayData | undefined> {
-  const load = holidayFiles[`../vendor/kyros-tax/rule-packs/holidays/${id}.json`];
-  return load ? ((await load()) as HolidayData) : undefined;
+  return (await fetchPack(id)).holidays;
 }
 
 const cache = new Map<string, Intl.DisplayNames>();
@@ -24,20 +36,18 @@ export interface CountryOption {
   name: string;
 }
 
-/** Every bundled country, named and sorted in the user's language. */
-export function countries(): CountryOption[] {
-  return Object.keys(files)
-    .map((f) => /([a-z]{2})\.json$/.exec(f)![1])
+let ids: Promise<string[]> | undefined;
+/** Every jurisdiction the engine offers, named and sorted in the user's language. */
+export async function countries(): Promise<CountryOption[]> {
+  ids ??= engineJurisdictions().then((l) => l.map((j) => j.id));
+  ids.catch(() => (ids = undefined));
+  return (await ids)
     .map((id) => ({ id, country: id.toUpperCase(), name: names().of(id.toUpperCase()) ?? id.toUpperCase() }))
     .sort((a, b) => a.name.localeCompare(b.name, locale()));
 }
 
 export async function loadPack(id: string): Promise<RulePack> {
-  const load = files[`../vendor/kyros-tax/rule-packs/${id}.json`];
-  if (!load) throw new Error(`no rule pack for ${id}`);
-  const pack = (await load()) as RulePack;
-  checkRulePack(pack);
-  return pack;
+  return (await fetchPack(id)).pack;
 }
 
 export function countryName(code: string): string {

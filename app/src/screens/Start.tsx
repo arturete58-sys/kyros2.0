@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
 import { InstallCard } from '../install';
 import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros';
 import { countries, countryName, loadPack } from '../packs';
@@ -141,7 +143,8 @@ export function Welcome() {
 
 export function Onboarding() {
   const { chain, wallet, setVault, run, lang } = useApp();
-  const all = useMemo(countries, [lang]);
+  const allQ = useEngine(countries, [lang]);
+  const all = allQ.data ?? [];
   const [step, setStep] = useState(1);
   const [packId, setPackId] = useState('es');
   const [pack, setPack] = useState<RulePack | null>(null);
@@ -152,18 +155,24 @@ export function Onboarding() {
   const [revenue, setRevenue] = useState('45000');
   const [follow, setFollow] = useState(true);
   const [regime, setRegime] = useState<string | undefined>(undefined);
-  const regimes = useMemo(() => (pack ? regimeChoices(pack) : []), [pack]);
+  const regimesQ = useEngine(() => (pack ? regimeChoices(pack) : null), [pack]);
+  const regimes = regimesQ.data ?? [];
 
   useEffect(() => {
-    loadPack(packId).then((p) => {
-      setPack(p);
-      setRegion(p.regions?.length ? p.regions.find((r) => r.id === 'MD')?.id ?? p.regions[0].id : undefined);
-      setRegime(undefined);
-    });
+    loadPack(packId).then(
+      (p) => {
+        setPack(p);
+        setRegion(p.regions?.length ? p.regions.find((r) => r.id === 'MD')?.id ?? p.regions[0].id : undefined);
+        setRegime(undefined);
+      },
+      () => setPack(null),
+    );
   }, [packId]);
 
   const answers: Answers = { packId, region, resident, activity, client, revenue: Number(revenue) || 0, ...(regime ? { regime } : {}) };
-  const plan = useMemo(() => (pack && step === 4 ? makePlan(pack, answers) : null), [pack, step, packId, region, activity, client, revenue, regime]);
+  const [retry, setRetry] = useState(0);
+  const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers) : null), [pack, step, packId, region, activity, client, revenue, regime, retry]);
+  const plan = planQ.data;
 
   if (step === 1)
     return (
@@ -172,6 +181,7 @@ export function Onboarding() {
           <Top step={1} />
           <h1>{t('q1')}</h1>
           <p className="muted">{t('q1Sub')}</p>
+          {allQ.error !== undefined && <EngineOff />}
           <div className="field">
             <label htmlFor="country">{t('country')}</label>
             <select id="country" className="input" value={packId} onChange={(e) => setPackId(e.target.value)}>
@@ -265,7 +275,13 @@ export function Onboarding() {
       </>
     );
 
-  if (!plan || !pack) return null;
+  if (!plan || !pack)
+    return step === 4 && planQ.error ? (
+      <div className="content">
+        <Top onBack={() => setStep(3)} step={4} />
+        <EngineOff onRetry={() => setRetry((n) => n + 1)} />
+      </div>
+    ) : null;
   const s = plan.setup;
   const base = 1000n * 10_000_000n;
   const gross = base + (base * BigInt(plan.rule.vatBps)) / 10_000n;

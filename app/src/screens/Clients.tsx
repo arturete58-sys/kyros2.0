@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { normalizeAmount, EU_STANDARD_VAT } from 'kyros';
 import { addClient, clientTermsNow, sameTerms, updateClient, type ClientAddress } from '../kyros';
 import { countries, countryName } from '../packs';
+import { useEngine } from '../useEngine';
 import { t } from '../i18n';
 import { Button, pct, Tabs, Top, useApp } from '../ui';
 
@@ -88,7 +89,7 @@ function ClientRow({ c }: { c: ClientAddress }) {
 
 export function Clients() {
   const { vault, snap, chain, wallet, run, go, setVault, lang } = useApp();
-  const all = useMemo(countries, [lang]);
+  const all = useEngine(countries, [lang]).data ?? [];
   const home = snap?.pack?.country ?? vault?.answers.packId.toUpperCase() ?? 'ES';
   const [name, setName] = useState('');
   const [country, setCountry] = useState(home);

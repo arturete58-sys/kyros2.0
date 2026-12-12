@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RulePack } from 'kyros';
 import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, viewPrevious, type PendingMove, type Plan, type VaultInfo } from '../kyros';
 import { countries, countryName, loadPack } from '../packs';
+import { useEngine } from '../useEngine';
 import { fmtDate, locale, t } from '../i18n';
 import { Button, pct, prefill, Tabs, Top, useApp } from '../ui';
 
@@ -24,7 +25,7 @@ export function noticeWords(secs: number): string {
 
 export function Move() {
   const { vault, snap, chain, wallet, run, go, setVault, lang } = useApp();
-  const all = useMemo(countries, [lang]);
+  const all = useEngine(countries, [lang]).data ?? [];
   const today = new Date().toISOString().slice(0, 10);
   const current = vault?.answers.packId ?? '';
   const [packId, setPackId] = useState(() => prefill.move?.country.toLowerCase() ?? all.find((c) => c.id !== current)?.id ?? 'pt');
@@ -37,10 +38,13 @@ export function Move() {
     delete prefill.move;
   }, []);
   useEffect(() => {
-    loadPack(packId).then((p) => {
-      setPack(p);
-      setRegion(p.regions?.length ? p.regions[0].id : undefined);
-    });
+    loadPack(packId).then(
+      (p) => {
+        setPack(p);
+        setRegion(p.regions?.length ? p.regions[0].id : undefined);
+      },
+      (e) => setErr(String(e instanceof Error ? e.message : e)),
+    );
   }, [packId]);
   useEffect(() => {
     setRes(null);

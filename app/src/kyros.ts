@@ -98,8 +98,8 @@ export interface Plan {
   pack: RulePack;
 }
 
-export function makePlan(pack: RulePack, a: Answers): Plan {
-  const setup = suggestSetup(pack, { activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
+export async function makePlan(pack: RulePack, a: Answers): Promise<Plan> {
+  const setup = await suggestSetup(pack, { activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
   return { setup, rule: setup.rule, pack };
 }
 
@@ -375,6 +375,11 @@ export interface Snapshot {
   /** Open scheduled payments. */
   scheduled: ScheduledPayment[];
   pack: RulePack | null;
+  /**
+   * The income-tax buckets of the vault's preset, from the tax engine; null when the engine did
+   * not answer: then nothing may be paid from the reserve by that classification.
+   */
+  incomeBuckets: string[] | null;
   holidays?: HolidayData;
   conversion: Awaited<ReturnType<Chain['client']['conversion']>>;
   pendingConversionAt: bigint | null;
@@ -446,7 +451,8 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
   const states = await Promise.all(ids.flatMap((id) => tokens.map(([tk, which]) => safe(async () => ({ id, tk, which, p: await c.period(v.vault, id, tk) }), null))));
   const [pack, holidays] = await Promise.all([packP, holidaysP]);
   const workdays = pack?.calendar.workdays;
-  const incomeBuckets = pack && v.presetId ? incomeTaxBuckets(pack, v.presetId) : [];
+  const engineBuckets: string[] | null = pack && v.presetId ? await safe(() => incomeTaxBuckets(pack, v.presetId), null as string[] | null) : [];
+  const incomeBuckets = engineBuckets ?? [];
   const notice = (bucket: string, id: number) => (v.notices ?? []).find((n) => n.bucket === bucket && n.fromPeriod <= id && id <= n.toPeriod);
   const held: Held[] = [];
   const buckets: Snapshot['buckets'] = {};
@@ -485,7 +491,7 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
       return { date: dayString(payBy(legal, workdays, holidays)), legal: n.date, lock: n.date, kind: 'income' as const, bucket: n.bucket, amount: { kind: 'notice' as const }, what: t('noticeDeadline', { year: n.taxYear.slice(0, 4) }) };
     });
   const deadlines = pack && v.presetId
-    ? safe(async () => [...upcomingDeadlines(pack, v.presetId, new Date(), 400, holidays), ...fromNotices].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)), [] as Deadline[])
+    ? safe(async () => [...(await upcomingDeadlines(pack, v.presetId, new Date(), 400, holidays)), ...fromNotices].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)), [] as Deadline[])
     : Promise.resolve([] as Deadline[]);
   const scheduled = safe(() => c.scheduledPayments(v.vault), [] as ScheduledPayment[]);
   const [conversion, pending, feed, dl, sch] = await Promise.all([
@@ -537,6 +543,7 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
     figures: [...figs.values()].sort((a, b) => a.id - b.id),
     scheduled: sch,
     pack,
+    incomeBuckets: engineBuckets,
     holidays,
     conversion,
     pendingConversionAt: pending,
@@ -581,7 +588,7 @@ export async function applyNotice(chain: Chain, wallet: Wallet, v: VaultInfo, ki
   const { from, to } = taxYearPeriods(kind, pack, n.taxYearStart);
   const day = Number(daysFromCivil(BigInt(n.date.slice(0, 4)), Number(n.date.slice(5, 7)), Number(n.date.slice(8))));
   const hashes: string[] = [];
-  const names = incomeTaxBuckets(pack, v.presetId);
+  const names = await incomeTaxBuckets(pack, v.presetId);
   for (const bucket of names) {
     onStep(t('settingDue', { what: bucket }));
     hashes.push(await wallet.signAndSend(chain.client.setDueOp(v.vault, { bucket, fromPeriod: from, toPeriod: to, day })));
@@ -899,9 +906,9 @@ function calendarPeriod(k: PeriodKind): CalendarPeriod | 'Seconds' {
 /** What a move to `pack` on `date` means for this vault: the new rule and preset, and how it is done. */
 export async function planMove(chain: Chain, v: VaultInfo, s: Snapshot, pack: RulePack, region: string | undefined, date: string): Promise<{ move: PendingMove; schedule: MoveSchedule; plan: Plan }> {
   const answers = { ...v.answers, packId: pack.id, region };
-  const plan = makePlan(pack, answers);
+  const plan = await makePlan(pack, answers);
   const conf = s.periodKind && s.dues ? { period: s.periodKind, dues: s.dues } : await chain.client.config(v.vault);
-  const schedule = scheduleMove(
+  const schedule = await scheduleMove(
     { period: calendarPeriod(conf.period), dues: conf.dues, following: !!s.feed, noticeSecs: BigInt(chain.cfg.noticeSecs) },
     { pack, presetId: plan.setup.presetId, reserves: plan.rule.buckets },
     date,
@@ -1350,16 +1357,15 @@ export function vatHeld(chain: Chain, s: Snapshot, currency: string): VatHeld[] 
 }
 
 /** Input VAT on the year's expenses that the VAT reserve can give back now. */
-export function inputVatFor(chain: Chain, v: VaultInfo, s: Snapshot, list = loadExpenses(v.vault)): InputVatPlan | null {
+export async function inputVatFor(chain: Chain, v: VaultInfo, s: Snapshot, list = loadExpenses(v.vault)): Promise<InputVatPlan | null> {
   if (!s.pack || !s.periodKind) return null;
-  const kind = s.periodKind;
-  return inputVatPlan(list, vatHeld(chain, s, s.pack.currency), (d) => periodOf(kind, BigInt(Math.floor(Date.parse(`${d}T12:00:00Z`) / 1000))));
+  return inputVatPlan(list, vatHeld(chain, s, s.pack.currency), s.periodKind);
 }
 
 /** Owner: proposes the corrections of the plan (they apply by themselves after the notice) and marks the expenses. */
 export async function reclaimInputVat(chain: Chain, wallet: Wallet, v: VaultInfo, s: Snapshot, onStep: (s: string) => void): Promise<Expense[]> {
   const list = loadExpenses(v.vault);
-  const plan = inputVatFor(chain, v, s, list);
+  const plan = await inputVatFor(chain, v, s, list);
   if (!plan || !plan.claims.length) return list;
   for (const c of plan.claims) {
     onStep(t('reclaimingInputVat', { amount: money(c.amount, tokenCode(chain, c.token)) }));

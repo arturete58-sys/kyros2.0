@@ -69,7 +69,7 @@ export default function App() {
       setWallet(f.fixtureWallet);
       if (fixture === 'start') return;
       setVault(f.fixtureVault());
-      const snap = f.fixtureSnapshot(pack, await loadHolidays('es'));
+      const snap = await f.fixtureSnapshot(pack, await loadHolidays('es'));
       if (!fixture.startsWith('loading')) setSnap(fixture.startsWith('empty') ? f.emptySnapshot(snap) : snap);
       const screen = fixture.replace(/^(empty|loading)-?/, '');
       if (screen) setScreen(screen as Screen);

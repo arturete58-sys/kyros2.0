@@ -4,7 +4,7 @@ Kyros's contracts enforce the split on-chain. Around them, ten agents do the tax
 
 All of them are plain TypeScript with no language model and no server. In the app they run in the user's browser, so documents and questions stay on the device.
 
-The chain agents (documents, treasury, payouts, reconciliation, guardian, settlement, x402 billing) are in the SDK (`sdk/src/agents/`). The tax agents (law, residence, expenses and the assistant) and the rule packs are maintained in a separate repository; the app receives them as a compiled package (`app/vendor/kyros-tax`, see [app/vendor/README.md](../app/vendor/README.md)).
+The chain agents (documents, treasury, payouts, reconciliation, guardian, settlement, x402 billing) are in the SDK (`sdk/src/agents/`). The tax agents (law, residence, expenses and the assistant), the tax engine and the rule packs are maintained in a separate private repository and are not part of the app: the app calls that engine's API (`VITE_KYROS_TAX_API`, see `app/src/tax-service.ts`) and, when no engine answers, says so and leaves out the figures and the tax movements that depend on it. It has no fallback formula.
 
 | Agent | What it does | Where it runs | What it prepares (someone else signs) |
 | --- | --- | --- | --- |

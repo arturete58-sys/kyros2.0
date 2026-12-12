@@ -189,3 +189,14 @@ export function monthsIn(kind: PeriodKind): number {
 export function fixedPerPeriod(monthly: number, kind: PeriodKind): bigint {
   return BigInt(Math.round(monthly * 100)) * BigInt(monthsIn(kind)) * 100_000n;
 }
+
+const YEAR_DAY = 86_400n;
+
+/** Start (Unix seconds) of the fiscal year containing `at`, shifted by `offset` years. */
+export function taxYearStart(fiscalYearStart: string | undefined, at: bigint, offset = 0): bigint {
+  const [fm, fd] = (fiscalYearStart ?? '01-01').split('-').map(Number);
+  const [y, m, d] = civilFromDays((at - 1n) / YEAR_DAY);
+  const year = m > fm || (m === fm && d >= fd) ? y : y - 1n;
+  return daysFromCivil(year + BigInt(offset), fm, fd) * YEAR_DAY;
+}
+
