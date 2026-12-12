@@ -127,6 +127,11 @@ export interface RulePack {
   presets: RulePackPreset[];
   /** Simplified annual tax estimate used by `checkReserve`. */
   estimate?: Estimate;
+  /**
+   * The estimate of other tax years: earlier ones kept for past years, later ones once approved.
+   * `estimate` is the current year's; a year with none here is computed provisionally.
+   */
+  estimates?: Estimate[];
   /** How strictly late or short payment is penalised; sets the safety margin of the reserve check. */
   enforcement?: Enforcement;
   /** Who is tax resident there, and on what income. */

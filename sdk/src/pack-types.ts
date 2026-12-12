@@ -64,9 +64,30 @@ export interface EstimateItem {
   stepBasisBps?: number;
 }
 
+/** Where a set of rules stands in law. */
+export type LawStatus = 'in-force' | 'approved' | 'repealed' | 'proposed';
+
+/** The legal life of an estimate's rules: when published, in force from and until, and its changes. */
+export interface LawVersion {
+  /** Published in the official journal (YYYY-MM-DD). */
+  published?: string;
+  /** In force from (YYYY-MM-DD). */
+  inForce?: string;
+  /** Last day it applies (YYYY-MM-DD), when known. */
+  until?: string;
+  /** As recorded; `proposed` is never used for a calculation. */
+  status?: LawStatus;
+  /** Official source of the version. */
+  source?: string;
+  /** Changes to these rules, newest last. */
+  history?: { date: string; what: string }[];
+}
+
 export interface Estimate {
-  /** Tax year the figures are for. */
+  /** Tax year the figures are for (the income year they tax). */
   year: number;
+  /** Publication, entry into force, end and status of these rules. */
+  law?: LawVersion;
   /** Presumptive regimes: taxable profit = this share of revenue, whatever the expenses. */
   taxableShareBps?: number;
   /** Social contributions are deducted from the taxable profit before income tax. */
