@@ -4,7 +4,7 @@ import { EngineOff } from '../EngineOff';
 import { InstallCard } from '../install';
 import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros';
 import { countries, countryName, loadPack } from '../packs';
-import { createVault, followLaw, makePlan, money, type Answers } from '../kyros';
+import { createVault, followLaw, makePlan, money, reserveActionable, type Answers } from '../kyros';
 import { fmtNumber, t, type Key } from '../i18n';
 import { Button, LangPicker, LegalLinks, Option, pct, Seg, Toggle, Top, useApp } from '../ui';
 import { Logo } from '../brand';
@@ -154,6 +154,7 @@ export function Onboarding() {
   const [client, setClient] = useState<ClientKind>('business-local');
   const [revenue, setRevenue] = useState('45000');
   const [follow, setFollow] = useState(true);
+  const [confirmed, setConfirmed] = useState(false);
   const [regime, setRegime] = useState<string | undefined>(undefined);
   const regimesQ = useEngine(() => (pack ? regimeChoices(pack) : null), [pack]);
   const regimes = regimesQ.data ?? [];
@@ -173,6 +174,8 @@ export function Onboarding() {
   const [retry, setRetry] = useState(0);
   const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers) : null), [pack, step, packId, region, activity, client, revenue, regime, retry]);
   const plan = planQ.data;
+  // A confirmation is for the figures shown: new figures need a new one.
+  useEffect(() => setConfirmed(false), [plan]);
 
   if (step === 1)
     return (
@@ -290,6 +293,7 @@ export function Onboarding() {
   const w = (x: bigint) => `${Number((x * 1000n) / (gross || 1n)) / 10}%`;
   const [precLabel, precTone] = precisionText(s.precision);
   const canFollow = s.vat.treatment === 'standard';
+  const actionable = reserveActionable(plan);
   return (
     <>
       <div className="content">
@@ -336,6 +340,37 @@ export function Onboarding() {
             })}
           </p>
         </div>
+        {plan.assessment.missing.length > 0 && (
+          <div className="card" data-testid="plan-missing">
+            <p className="small" style={{ fontWeight: 600 }}>{t('planMissing')}</p>
+            {plan.assessment.missing.map((m) => (
+              <p className="tiny muted" key={m.what}>
+                {m.what}: {m.effect}
+              </p>
+            ))}
+          </div>
+        )}
+        {actionable ? (
+          <p className="tiny muted" data-testid="plan-verified">{t('planVerified')}</p>
+        ) : (
+          <div className="card warn" data-testid="plan-provisional">
+            <p className="small" style={{ fontWeight: 600 }}>{t('planProvisional')}</p>
+            <p className="tiny">{t('planProvisionalSub')}</p>
+            {plan.assessment.eligibility.calculations
+              .filter((c) => c.status === 'provisional')
+              .flatMap((c) => c.limitations.map((l) => `${l.what}: ${l.effect}`))
+              .slice(0, 6)
+              .map((x) => (
+                <p className="tiny muted" key={x}>
+                  {x}
+                </p>
+              ))}
+            <label className="row small">
+              <input type="checkbox" data-testid="confirm-provisional" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              <span className="grow">{t('planConfirmProvisional')}</span>
+            </label>
+          </div>
+        )}
         {canFollow && (
           <div className="card">
             <div className="row">
@@ -351,9 +386,10 @@ export function Onboarding() {
       <div className="footer">
         <Button
           testid="create-vault"
+          disabled={!actionable && !confirmed}
           onClick={() =>
             run(t('creatingVault'), async (step) => {
-              const v = await createVault(chain, wallet!, plan, answers, step);
+              const v = await createVault(chain, wallet!, plan, answers, step, !actionable && confirmed);
               if (follow && canFollow) {
                 step(t('stepFollow'));
                 try {

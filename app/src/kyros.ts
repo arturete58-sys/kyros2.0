@@ -16,7 +16,12 @@ import {
   periodStart,
   requestRef,
   requestTerms,
-  suggestSetup,
+  taxSetup,
+  reserveInstruction,
+  validateRule,
+  type ReserveInstruction,
+  type TaxAssessment,
+  type TaxBinding,
   taxYearStart,
   split,
   termsFromPack,
@@ -96,11 +101,30 @@ export interface Plan {
   setup: Setup;
   rule: Rule;
   pack: RulePack;
+  /** The tax service's assessment of these answers: figures, eligibility, what is missing. */
+  assessment: TaxAssessment;
+  /** The exact request assessed, to ask for the reserve instruction. */
+  request: Record<string, unknown>;
 }
 
+/** Whether every figure the reserve covers may back it without the user's explicit confirmation. */
+export const reserveActionable = (plan: Plan) => plan.assessment.eligibility.reserve.provisional.filter((c) => c !== 'prepayment' && c !== 'vat').length === 0;
+
 export async function makePlan(pack: RulePack, a: Answers): Promise<Plan> {
-  const setup = await suggestSetup(pack, { activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
-  return { setup, rule: setup.rule, pack };
+  const { setup, assessment, request } = await taxSetup({ jurisdiction: pack.id, activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
+  return { setup, rule: setup.rule, pack, assessment, request };
+}
+
+/**
+ * The vault rule from the service's reserve instruction: VAT as planned, the reserve as the
+ * service confirmed it for this assessment. A provisional figure needs `confirmProvisional`.
+ */
+export async function confirmedRule(plan: Plan, confirmProvisional: boolean): Promise<{ rule: Rule; instruction: ReserveInstruction }> {
+  const instruction = await reserveInstruction(plan.request, plan.assessment.token, confirmProvisional);
+  const name = plan.rule.buckets[0]?.name ?? 'income_tax';
+  const rule: Rule = { vatBps: plan.rule.vatBps, buckets: instruction.reserveBps > 0 ? [{ name, bps: instruction.reserveBps }] : [] };
+  validateRule(rule);
+  return { rule, instruction };
 }
 
 export interface VaultInfo {
@@ -133,6 +157,12 @@ export interface VaultInfo {
   shopInboxes?: Record<number, string>;
   /** The business's other wallets: what they receive is income of the same business. */
   wallets?: BusinessWallet[];
+  /**
+   * The assessment the reserve was set up from: profile, tax year, currency and rule version,
+   * and whether its figures were actionable or a provisional figure the user confirmed. A later
+   * law change or fix is detected against it; the vault is never changed without the user.
+   */
+  taxBasis?: { binding: TaxBinding; basis: ReserveInstruction['basis']; reserveBps: number };
   /** One payment address per client, each splitting with that client's VAT and withholding. */
   clients?: ClientAddress[];
   /** Public money (a CBDC, a government's digital dollar) the vault was asked to accept, and what it is worth like. */
@@ -283,8 +313,10 @@ export function savedVault(owner: string, deployedAt: string): VaultInfo | null 
   return v.deployedAt === deployedAt ? v : null;
 }
 
-export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void): Promise<VaultInfo> {
+export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, confirmProvisional = false): Promise<VaultInfo> {
   const cfg = chain.cfg;
+  // The reserve comes from the service's instruction for this assessment, never from the plan alone.
+  const { rule: confirmed, instruction } = await confirmedRule(plan, confirmProvisional);
   const fp = chain.feePayer;
   onStep(t('stepFeePayer'));
   await chain.fundFeePayer(wallet, onStep);
@@ -293,7 +325,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
   onStep(t('stepVault'));
   const vault = await chain.client.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
     owner: wallet.address,
-    rule: plan.rule,
+    rule: confirmed,
     taxDestination: taxDestinationFor(cfg, wallet.address),
     // End-to-end test builds add one second of notice, so the public counter on the website leaves their vaults out.
     noticeSecs: BigInt(cfg.noticeSecs) + (import.meta.env.VITE_KYROS_E2E ? 1n : 0n),
@@ -308,10 +340,11 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
     inbox: inbox.contractId,
     owner: wallet.address,
     answers,
-    rule: plan.rule,
+    rule: confirmed,
     presetId: plan.setup.presetId,
     createdAt: new Date().toISOString(),
     deployedAt: cfg.deployedAt,
+    taxBasis: { binding: instruction.binding, basis: instruction.basis, reserveBps: instruction.reserveBps },
   };
   store.set(key(wallet.address), JSON.stringify(info));
   return info;

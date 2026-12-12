@@ -126,8 +126,71 @@ export async function enginePack(id: string): Promise<{ pack: RulePack; holidays
 // The engine's functions the app uses, with the names and arguments they have in the engine.
 export const incomeTaxBuckets = (pack: RulePack, presetId: string) => call<string[]>('incomeTaxBuckets', pack, presetId);
 export const regimeChoices = (pack: RulePack) => call<{ id: string; label: string }[]>('regimeChoices', pack);
-export const suggestSetup = (pack: RulePack, s: { activity: ActivityId; client: ClientKind; revenue?: number; expenses?: number; region?: string; date?: Date | string; presetId?: string }) =>
-  call<Setup>('suggestSetup', pack, s);
+
+/** How reliable one figure is, as the tax service judged it. Only the service decides it. */
+export interface CalcEligibility {
+  calc: 'vat' | 'incomeTax' | 'social' | 'prepayment' | 'cryptoSavings';
+  status: 'verified' | 'upper-bound' | 'provisional' | 'not-applicable';
+  actionable: boolean;
+  amount?: number;
+  reason?: string;
+  limitations: { what: string; effect: string; direction?: string }[];
+}
+
+/** What an assessment is bound to: the figures given, tax year, currency and rule version. */
+export interface TaxBinding {
+  profile: string;
+  jurisdiction: string;
+  preset: string;
+  taxYear?: number;
+  currency: string;
+  pack: { id: string; version: string };
+  knowledge: string;
+  issued: string;
+  expires: string;
+}
+
+export interface TaxAssessment {
+  currency: string;
+  complete: boolean;
+  /** Figures the user has not given, and what each changes. */
+  missing: { what: string; effect: string }[];
+  eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
+  binding: TaxBinding;
+  token: string;
+  meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
+}
+
+/** The tax profile the service computes on; only what the user gave. */
+export interface TaxProfile {
+  jurisdiction: string;
+  activity: ActivityId;
+  client: ClientKind;
+  revenue?: number;
+  expenses?: number;
+  region?: string;
+  presetId?: string;
+  [k: string]: unknown;
+}
+
+/** The onboarding setup: the same estimate as the API and the assistant, signed by the service. */
+export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment: TaxAssessment; request: Record<string, unknown> }>('setup', profile);
+
+export interface ReserveInstruction {
+  binding: TaxBinding;
+  reserveBps: number;
+  covers: string[];
+  basis: 'actionable' | 'user-confirmed-provisional';
+  calculations: Pick<CalcEligibility, 'calc' | 'status' | 'actionable' | 'reason'>[];
+}
+
+/**
+ * The reserve a vault may be set up with. The service checks the assessment again (signature,
+ * expiry, same figures, rules unchanged) and refuses a provisional figure unless the user
+ * confirmed it. The app never decides this from its own copy of the eligibility.
+ */
+export const reserveInstruction = (request: Record<string, unknown>, assessment: string, confirmProvisional: boolean) =>
+  call<ReserveInstruction>('reserveInstruction', { ...request, assessment, ...(confirmProvisional ? { confirmProvisional: true } : {}) });
 /** The holidays argument is not sent: the engine uses its own for the pack. */
 export const upcomingDeadlines = (pack: RulePack, presetId: string, from: Date = new Date(), days = 400, _holidays?: HolidayData) =>
   call<Deadline[]>('upcomingDeadlines', pack, presetId, from, days, { $holidays: pack.id });

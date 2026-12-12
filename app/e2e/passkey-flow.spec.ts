@@ -39,6 +39,8 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('client-business-local').click();
   await page.getByTestId('next-3').click();
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  // A provisional reserve needs the user's explicit confirmation before the vault is created.
+  if (await page.getByTestId('confirm-provisional').isVisible()) await page.getByTestId('confirm-provisional').check();
   await page.getByTestId('create-vault').click();
   await settle(page);
   await expect(page.getByTestId('spendable')).toBeVisible();
