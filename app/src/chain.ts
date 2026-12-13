@@ -97,8 +97,9 @@ export class Chain {
     const until = (maxTime > 0 ? Math.min(maxTime + 10, Math.floor(Date.now() / 1000) + 180) : Math.floor(Date.now() / 1000) + 40) * 1000;
     const send = async () => {
       const r = await this.server.sendTransaction(tx);
-      log(`send ${r.status}${r.latestLedger ? ` ledger ${r.latestLedger}` : ''}`);
-      if (r.status === 'ERROR') throw new Error(t('errRejected', { why: r.errorResult?.result().switch().name ?? 'error' }));
+      const why = r.status === 'ERROR' ? (r.errorResult?.result().switch().name ?? 'error') : '';
+      log(`send ${r.status}${why ? ` ${why}` : ''}${r.latestLedger ? ` ledger ${r.latestLedger}` : ''}`);
+      if (r.status === 'ERROR') throw new Error(t('errRejected', { why }));
       return r.status;
     };
     let status: string = await send().catch((e) => {
@@ -131,6 +132,13 @@ export class Chain {
     if (final?.status === 'SUCCESS') return hash;
     last = final ? String(final.status) : last;
     log(`final ${last}`);
+    // Evidence, not a guess: whether the source account's sequence moved past this transaction's.
+    const src = tx.source;
+    const seq = await this.server
+      .getAccount(src)
+      .then((a) => a.sequenceNumber())
+      .catch(() => '?');
+    log(`seq account ${seq} tx ${tx.sequence} fee ${tx.fee}`);
     console.error(`[tx] ${hash} ${trace.join(' | ')}`);
     throw new Error(t('errTxStatus', { tx: hash.slice(0, 8), status: last }));
   }
