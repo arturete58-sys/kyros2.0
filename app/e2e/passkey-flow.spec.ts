@@ -340,20 +340,21 @@ test('a provisional figure never configures a split: only verified parts, with t
   const owner = `G${'A'.repeat(55)}`;
   const operation = { kind: 'vault-setup', network: 'testnet', owner };
   const setup = { activity: 'software', client: 'business-local' };
-  const request = { jurisdiction: 'es', preset: 'general', revenue: 40_000, region: 'MD', year: 2026, activity: 'software' };
+  // The setup (activity and client decide VAT) is part of what is assessed: an instruction cannot change it.
+  const request = { jurisdiction: 'es', preset: 'general', revenue: 40_000, region: 'MD', year: 2026, activity: 'software', setup };
   const a = await (await page.request.post(`${api}/v1/estimate`, { data: request })).json();
   const post = (data: Record<string, unknown>) => page.request.post(`${api}/v1/reserve/instruction`, { data });
-  const confirmed = await post({ ...request, assessment: a.token, setup, operation, confirmProvisional: true });
+  const confirmed = await post({ ...request, assessment: a.token, operation, confirmProvisional: true });
   expect(confirmed.status()).toBe(400);
   expect((await confirmed.json()).error.code).toBe('provisional_not_accepted');
-  const refused = await post({ ...request, assessment: a.token, setup, operation });
+  const refused = await post({ ...request, assessment: a.token, operation });
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error.code).toBe('not_actionable');
-  expect((await post({ ...request, assessment: `${a.token}x`, setup, operation })).status()).toBe(403);
+  expect((await post({ ...request, assessment: `${a.token}x`, operation })).status()).toBe(403);
   // VAT verified, income tax provisional: with partial, only VAT is authorized, bound to this owner.
   const withVat = { ...request, vatScope: 'domestic' };
   const b = await (await page.request.post(`${api}/v1/estimate`, { data: withVat })).json();
-  const part = await post({ ...withVat, assessment: b.token, setup, operation, partial: true });
+  const part = await post({ ...withVat, assessment: b.token, operation, partial: true });
   expect(part.status()).toBe(200);
   const ins = await part.json();
   expect(ins.rule).toEqual({ vatBps: 2100, buckets: [] });
