@@ -199,14 +199,15 @@ export const confirmUpperDialog: ConfirmUpper = async (pct) => window.confirm(`$
  * the service cannot back stops the change (a vault never loses its reserve because a figure is
  * provisional), and an upper bound is used only once the user accepts it.
  */
-async function changeInstruction(request: Record<string, unknown>, operation: TaxOperation, confirmUpper: ConfirmUpper): Promise<ReserveInstruction> {
+async function changeInstruction(request: Record<string, unknown>, operation: TaxOperation, confirmUpper: ConfirmUpper, o: { partial?: boolean } = {}): Promise<ReserveInstruction> {
   const a = await taxAssess(request);
   // A look first, without using anything: what the service could back and how.
   const look = await reserveInstruction(request, a.token, { operation, confirmUpperBound: true, partial: true });
-  if (look.blocked.length) throw new Error(`${t('planBlocked')}: ${look.blocked.map((b) => `${b.part === 'vat' ? t('vat') : t('incomeReserveShort')}: ${b.reason}`).join(' · ')}`);
+  // Leaving parts out is only ever the user's explicit choice (a move with the verified parts only).
+  if (look.blocked.length && !o.partial) throw new Error(`${t('planBlocked')}: ${look.blocked.map((b) => `${b.part === 'vat' ? t('vat') : t('incomeReserveShort')}: ${b.reason}`).join(' · ')}`);
   const upper = look.parts.find((p) => p.basis === 'upper-bound-confirmed');
   if (upper && !(await confirmUpper(`${(upper.bps / 100).toLocaleString()} %`))) throw new Error(t('planUpperBound'));
-  return reserveInstruction(request, a.token, { operation, ...(upper ? { confirmUpperBound: true } : {}) });
+  return reserveInstruction(request, a.token, { operation, ...(upper ? { confirmUpperBound: true } : {}), ...(o.partial && look.blocked.length ? { partial: true } : {}) });
 }
 
 /**
@@ -1102,7 +1103,7 @@ export function canSignMove(m: PendingMove): boolean {
 }
 
 /** Owner: signs the move. Same calendar: the rule for the day. Another calendar: a new vault and the payment address moving to it. */
-export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void, confirmUpper: ConfirmUpper = confirmUpperDialog): Promise<VaultInfo> {
+export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { partial?: boolean } = {}): Promise<VaultInfo> {
   let m = move;
   const hashes: string[] = [];
   const c = chain.client;
@@ -1111,7 +1112,7 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
   const request = m.request ?? (v.profile || v.taxBasis ? { ...portableProfile(v), jurisdiction: m.packId, region: m.region, presetId: m.presetId } : undefined);
   if (!request) throw new Error(t('profileNeeded'));
   const operation: TaxOperation = m.kind === 'rule' ? { kind: 'rule-update', network: networkOf(chain), owner: wallet.address, vault: v.vault, current: v.rule } : setupOp(chain, wallet.address);
-  const instruction = await changeInstruction(request, operation, confirmUpper);
+  const instruction = await changeInstruction(request, operation, confirmUpper, o);
   validateRule(instruction.rule);
   m = { ...m, rule: instruction.rule };
   await verifyInstruction(instruction.token, operation, instruction.rule);

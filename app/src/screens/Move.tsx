@@ -37,7 +37,9 @@ export function Move() {
   const [err, setErr] = useState<string | null>(null);
   // The new country's own questions: nothing from the old country's tax carries over.
   const [there, setThere] = useState<Record<string, unknown>>({});
+  const [partialOk, setPartialOk] = useState(false);
   useEffect(() => setThere({}), [packId, region]);
+  useEffect(() => setPartialOk(false), [res]);
   useEffect(() => {
     delete prefill.move;
   }, []);
@@ -79,7 +81,7 @@ export function Move() {
   const now = m ? canSignMove(m) : false;
   const preview = res?.plan.preview ?? null;
   // Only a split the service can back in full is signed; a provisional figure never configures one.
-  const backed = !!preview && preview.blocked.length === 0;
+  const backed = !!preview && (preview.blocked.length === 0 || partialOk);
   return (
     <>
       <div className="content" style={{ paddingBottom: 90 }}>
@@ -133,7 +135,7 @@ export function Move() {
             <p className="tiny muted">{t('moveTestnetDest')}</p>
           </section>
         )}
-        {res && !backed && (
+        {res && (!preview || preview.blocked.length > 0) && (
           <div className="card warn" data-testid="move-blocked">
             <p className="small" style={{ fontWeight: 600 }}>{preview ? t('planBlocked') : t('planNothing')}</p>
             <p className="tiny">{t('planBlockedSub')}</p>
@@ -142,6 +144,12 @@ export function Move() {
                 <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
               </p>
             ))}
+            {preview && (
+              <label className="row small">
+                <input type="checkbox" data-testid="move-partial" checked={partialOk} onChange={(e) => setPartialOk(e.target.checked)} />
+                <span className="grow">{t('planConfirmPartial')}</span>
+              </label>
+            )}
           </div>
         )}
         {res && pack && <ProfileForm pack={pack} assessment={res.plan.assessment} profile={there} onApply={setThere} />}
@@ -151,7 +159,7 @@ export function Move() {
           onClick={() =>
             m &&
             run(t('moveSigning'), async (step) => {
-              const next = now ? await signMove(chain, wallet, vault, m, step) : keepMove(vault, m);
+              const next = now ? await signMove(chain, wallet, vault, m, step, undefined, { partial: partialOk }) : keepMove(vault, m);
               setVault(next);
             })
           }

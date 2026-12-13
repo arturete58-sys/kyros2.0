@@ -233,11 +233,14 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('move-country').selectOption('pt');
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
   // Portugal asks its own questions; until its split can be backed, nothing is signed.
-  if (await page.getByTestId('move-blocked').isVisible()) {
-    await expect(page.getByTestId('move-sign')).toBeDisabled();
-    await answerProfile(page);
-    await expect(page.getByTestId('move-blocked')).toHaveCount(0, { timeout: 30_000 });
-  }
+  await answerProfile(page);
+  // Portugal's income tax and contributions are provisional in the pack (quarterly bases, first-year
+  // exemption, joint taxation): its income reserve cannot be backed, so the move is not signable...
+  await expect(page.getByTestId('move-blocked')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('move-sign')).toBeDisabled();
+  // ...unless the user chooses to move with the verified part only (Portugal's 23 % VAT).
+  await page.getByTestId('move-partial').check();
+  await expect(page.getByTestId('move-plan')).toContainText('23');
   await page.getByTestId('move-sign').click();
   await settle(page);
   await expect(page.getByTestId('move-card')).toContainText('firmado');
@@ -337,7 +340,7 @@ test('a provisional figure never configures a split: only verified parts, with t
   const owner = `G${'A'.repeat(55)}`;
   const operation = { kind: 'vault-setup', network: 'testnet', owner };
   const setup = { activity: 'software', client: 'business-local' };
-  const request = { jurisdiction: 'es', revenue: 40_000, region: 'MD', year: 2026, activity: 'software' };
+  const request = { jurisdiction: 'es', preset: 'general', revenue: 40_000, region: 'MD', year: 2026, activity: 'software' };
   const a = await (await page.request.post(`${api}/v1/estimate`, { data: request })).json();
   const post = (data: Record<string, unknown>) => page.request.post(`${api}/v1/reserve/instruction`, { data });
   const confirmed = await post({ ...request, assessment: a.token, setup, operation, confirmProvisional: true });
