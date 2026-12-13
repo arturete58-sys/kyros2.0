@@ -28,12 +28,20 @@ function ClientRow({ c }: { c: ClientAddress }) {
   const { vault, snap, chain, wallet, run, setVault, go } = useApp();
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The terms the service gives now (undecided or unreachable: nothing to compare, nothing changes).
+  const [now, setNow] = useState<ClientAddress['terms'] | null>(null);
+  useEffect(() => {
+    if (!vault || !snap?.pack) return;
+    clientTermsNow(vault, snap.pack, c)
+      .then(setNow)
+      .catch(() => setNow(null));
+  }, [vault, snap?.pack, c]);
   useEffect(() => {
     import('qrcode').then((q) => q.toDataURL(c.inbox, { margin: 1, width: 200 }).then(setQr)).catch(() => setQr(null));
   }, [c.inbox]);
   if (!vault || !snap?.pack) return null;
   const home = snap.pack.country;
-  const outdated = !sameTerms(c.terms, clientTermsNow(vault, snap.pack, c));
+  const outdated = now !== null && !sameTerms(c.terms, now);
   return (
     <div className="item" style={{ alignItems: 'flex-start' }} data-testid="client">
       {qr && <img src={qr} alt="" width={72} height={72} style={{ borderRadius: 6, flex: 'none' }} />}

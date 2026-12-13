@@ -22,6 +22,7 @@ import {
   verifyInstruction,
   validateRule,
   type ReserveInstruction,
+  serviceClientTerms,
   type InstructionOptions,
   type TaxOperation,
   type TaxAssessment,
@@ -45,7 +46,6 @@ import {
   walletPaymentsRpc,
   type PaidAsset,
   type WalletPayment,
-  clientTerms,
   clientTermsOp,
   inputVatPlan,
   mixedPayers,
@@ -978,8 +978,22 @@ export async function sweepInbox(chain: Chain, v: VaultInfo): Promise<number> {
 // payments through a link or from another chain split right from then on.
 
 /** Makes the address for clients abroad: a second inbox (fee payer) whose payments the vault books without VAT (owner signs). */
+/**
+ * The address for clients abroad splits with no VAT: that is right only for the supplies the
+ * service says so (a business in another EU state, exports, services outside the scope), on
+ * facts the owner confirms. The service gives the treatment and its conditions; nothing is
+ * assumed from "abroad".
+ */
+async function confirmAbroad(v: VaultInfo, confirmVat: ConfirmVat = confirmVatDialog): Promise<void> {
+  const pack = await loadPack(v.answers.packId);
+  const s = await serviceClientTerms(pack, v.rule, { country: pack.country === 'DE' ? 'FR' : 'DE', business: true }, supplyOf(v));
+  if (s.vatBps !== 0) throw new Error(`${t('clientVatUndecided')}: ${s.missing.join('; ') || s.treatment}`);
+  if (!(await confirmVat(s.treatment, [...s.conditions, t('abroadOnlyThese')]))) throw new Error(t('vatConditionsTitle'));
+}
+
 export async function ensureAbroadInbox(chain: Chain, wallet: Wallet, v: VaultInfo, onStep: (s: string) => void): Promise<VaultInfo> {
   if (v.abroadInbox) return v;
+  await confirmAbroad(v);
   const cfg = chain.cfg;
   onStep(t('stepInbox'));
   await chain.ensureAccount(chain.feePayer.publicKey());
@@ -1051,6 +1065,8 @@ function settle(v: VaultInfo, id: string): void {
 
 /** Owner: takes a suspect's VAT back (after the notice) and books that wallet's next payments without VAT. */
 export async function reclaimAbroadVat(chain: Chain, wallet: Wallet, v: VaultInfo, x: AbroadSuspect, onStep: (s: string) => void): Promise<void> {
+  // Taking VAT back from the reserve is right only if that payment really carried no VAT.
+  await confirmAbroad(v);
   onStep(t('reclaiming'));
   rememberMine(v, await wallet.signAndSend(chain.client.proposeCorrectionOp(v.vault, { period: x.period, token: x.token, bucket: 'vat', amount: x.vat })));
   settle(v, x.id);
@@ -1195,7 +1211,7 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
     // Each client's address splits with that client's VAT in the new country.
     const byClient: Record<string, ClientTerms> = {};
     for (const cl of v.clients ?? []) {
-      byClient[cl.id] = clientTerms(pack, m.rule, cl, { crossBorderB2cEur: cl.oss ? Infinity : 0 });
+      byClient[cl.id] = await clientTermsFor(pack, m.rule, v, cl);
       hashes.push(await wallet.signAndSend(clientTermsOp(c, nv.contractId, cl.inbox, byClient[cl.id])));
     }
     m = { ...m, clientTerms: byClient };
@@ -1456,6 +1472,32 @@ export function figuresWithOutside(s: Snapshot, v: VaultInfo): PeriodFigures[] {
 
 // ---- One payment address per client ----
 
+/** The supply the vault's activity makes, as the VAT layer reads it. */
+const supplyOf = (v: VaultInfo) => {
+  const activity = String((v.profile ?? v.taxBasis?.request ?? {}).activity ?? v.answers.activity ?? '');
+  return { supplyKind: activity === 'ecommerce' ? ('goods' as const) : ('services' as const), art59: ['software', 'consulting', 'creative'].includes(activity) };
+};
+const TREATMENT: Record<string, ClientTerms['treatment']> = {
+  'domestic-taxed': 'domestic',
+  'reverse-charge': 'reverse-charge',
+  'destination-taxed': 'oss-buyer-country',
+  'export-exempt': 'outside-eu',
+  'outside-scope': 'outside-eu',
+};
+
+/**
+ * A client's terms from the tax service: the VAT of the place of supply (never the buyer's
+ * country alone) and the reserve less what the client withholds. Undecided VAT stops here; VAT
+ * not charged on stated facts needs the owner's confirmation.
+ */
+export async function clientTermsFor(pack: RulePack, rule: Rule, v: VaultInfo, c: ClientProfile & { oss?: boolean }, confirmVat: ConfirmVat | null = confirmVatDialog): Promise<ClientTerms & { status: string; legalBasis: string[]; obligations: string[] }> {
+  const s = await serviceClientTerms(pack, rule, { country: c.country, business: c.business, ...(c.vatId ? { vatId: c.vatId } : {}), ...(c.withholdingBps ? { withholdingBps: c.withholdingBps } : {}) }, { ...supplyOf(v), ...(c.oss ? { ossOptIn: true } : {}) });
+  if (s.vatBps === null) throw new Error(`${t('clientVatUndecided')}: ${s.missing.join('; ')}`);
+  if (s.status === 'conditions' && confirmVat && !(await confirmVat(s.treatment, s.conditions))) throw new Error(t('vatConditionsTitle'));
+  return { vatBps: s.vatBps, withholdingBps: s.withholdingBps, buckets: s.buckets, treatment: TREATMENT[s.treatment] ?? (s.treatment as ClientTerms['treatment']), evidence: s.evidence, status: s.status, legalBasis: s.legalBasis, obligations: s.obligations };
+}
+
+
 /**
  * Makes a client's own payment address: an inbox (made by the fee payer) whose
  * payments the vault splits with that client's VAT and withholding (the owner
@@ -1463,7 +1505,7 @@ export function figuresWithOutside(s: Snapshot, v: VaultInfo): PeriodFigures[] {
  * share one.
  */
 export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack: RulePack, c: ClientProfile & { name: string; oss?: boolean }, onStep: (s: string) => void): Promise<VaultInfo> {
-  const terms = clientTerms(pack, v.rule, c, { crossBorderB2cEur: c.oss ? Infinity : 0 });
+  const terms = await clientTermsFor(pack, v.rule, v, c);
   await chain.ensureAccount(chain.feePayer.publicKey());
   onStep(t('stepInbox'));
   const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(chain.cfg.wasm.inbox, 'hex'), v.vault);
@@ -1476,8 +1518,8 @@ export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack
 }
 
 /** The terms a client's address should have now (after a change of country or of the reserve). */
-export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress): ClientTerms {
-  return clientTerms(pack, v.rule, c, { crossBorderB2cEur: c.oss ? Infinity : 0 });
+export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress, confirmVat: ConfirmVat | null = null): Promise<ClientTerms> {
+  return clientTermsFor(pack, v.rule, v, c, confirmVat);
 }
 
 export const sameTerms = (a: ClientTerms, b: ClientTerms) =>
@@ -1488,7 +1530,7 @@ export async function updateClient(chain: Chain, wallet: Wallet, v: VaultInfo, p
   const clients = [...(v.clients ?? [])];
   const i = clients.findIndex((c) => c.id === id);
   if (i < 0) return v;
-  const terms = clientTermsNow(v, pack, clients[i]);
+  const terms = await clientTermsNow(v, pack, clients[i], confirmVatDialog);
   await wallet.signAndSend(clientTermsOp(chain.client, v.vault, clients[i].inbox, terms));
   clients[i] = { ...clients[i], terms };
   const next = { ...v, clients };
@@ -1737,7 +1779,7 @@ export async function addPublicToken(chain: Chain, wallet: Wallet, v: VaultInfo,
   if (check.canAuthorizeHere && pm && check.toAuthorize.length) {
     onStep(t('pmAuthorizing'));
     const issuerKey = Keypair.fromSecret(pm.issuerSecret);
-    for (const holder of check.toAuthorize) await chain.sendAs(issuerKey, c.authorizeHolderOp(check.contract, holder));
+    for (const holder of check.toAuthorize) await chain.sendIdempotentAs(issuerKey, () => c.authorizeHolderOp(check.contract, holder));
   }
   onStep(t('pmSigning'));
   rememberMine(v, await wallet.signAndSend(c.proposeTokenOp(v.vault, check.contract)));

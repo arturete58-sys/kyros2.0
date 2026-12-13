@@ -151,6 +151,33 @@ export class Chain {
     return this.submit(tx);
   }
 
+  /**
+   * An idempotent operation (an authorization that can be granted twice with the same result) by
+   * a key other sessions may use at the same time, such as the shared test issuer: when another
+   * session took the sequence number, this transaction was never applied, so it is built again
+   * once with the account's current sequence. Only when the ledger shows it was not applied: the
+   * account's sequence moved past it and the transaction itself is not found.
+   */
+  async sendIdempotentAs(kp: Keypair, op: () => xdr.Operation): Promise<string> {
+    await this.ensureAccount(kp.publicKey());
+    const tx = await this.client.prepare(kp.publicKey(), op());
+    tx.sign(kp);
+    try {
+      return await this.submit(tx);
+    } catch (e) {
+      const applied = await this.server.getTransaction(tx.hash().toString('hex')).then((r) => r.status === 'SUCCESS' || r.status === 'FAILED').catch(() => true);
+      const seq = await this.server
+        .getAccount(kp.publicKey())
+        .then((a) => BigInt(a.sequenceNumber()))
+        .catch(() => -1n);
+      if (applied || seq < BigInt(tx.sequence)) throw e;
+      console.warn(`[tx] ${tx.hash().toString('hex')} not applied (sequence ${tx.sequence} taken, account at ${seq}): built again`);
+      const again = await this.client.prepare(kp.publicKey(), op());
+      again.sign(kp);
+      return this.submit(again);
+    }
+  }
+
   /** Classic operations (trustlines, payments) signed by a local keypair. */
   async classicAs(kp: Keypair, ops: xdr.Operation[]): Promise<string> {
     await this.ensureAccount(kp.publicKey());

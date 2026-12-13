@@ -282,6 +282,27 @@ export const upcomingDeadlines = (pack: RulePack, presetId: string, from: Date =
   call<Deadline[]>('upcomingDeadlines', pack, presetId, from, days, { $holidays: pack.id });
 export const suggestPrepayment = (rule: PrepaymentAmount | undefined, pack: RulePack, kind: PeriodKind, due: bigint, periods: PeriodFigures[], inputs: InstalmentInputs = {}) =>
   call<Suggestion>('suggestPrepayment', rule ?? null, pack, kind, due, periods, inputs);
+/** The VAT and reserve of a collection address (a client's, a shop rate's), decided by the service: null VAT when it cannot be decided. */
+export interface ServiceClientTerms {
+  vatBps: number | null;
+  withholdingBps: number;
+  buckets: Rule['buckets'];
+  treatment: string;
+  status: 'verified' | 'conditions' | 'provisional' | 'unknown';
+  conditions: string[];
+  missing: string[];
+  legalBasis: string[];
+  obligations: string[];
+  evidence: string;
+}
+export interface ClientPayer {
+  country?: string;
+  business?: boolean;
+  vatId?: string;
+  withholdingBps?: number;
+}
+export const serviceClientTerms = (pack: RulePack, rule: Rule, payer: ClientPayer, o: { ossOptIn?: boolean; supplyKind?: 'services' | 'electronic' | 'goods'; art59?: boolean } = {}) =>
+  call<ServiceClientTerms>('clientTerms', pack, { vatBps: rule.vatBps, buckets: rule.buckets.map((b) => ({ name: b.name, bps: b.bps })) }, payer, o);
 export const vatRecovery = (pack: RulePack, presetId: string, date: Date | string = new Date()) => call<VatRecovery>('vatRecovery', pack, presetId, date);
 export const fixedFeeSuggestion = (pack: RulePack, presetId: string, rule: Rule, input: { revenue: number; activity?: string; region?: string }, profile?: Record<string, unknown>) =>
   call<FixedFeeSuggestion | null>('fixedFeeSuggestion', pack, presetId, rule, input, profile).then((r) => r ?? undefined);
