@@ -201,20 +201,62 @@ export interface TaxOperation {
   current?: Rule;
 }
 
+/** Why VAT is (or is not) charged on the vault's default address: the service's EU VAT determination. */
+export interface VatPartBasis {
+  treatment: string;
+  status: 'verified' | 'conditions' | 'provisional' | 'unknown';
+  legalBasis: string[];
+  obligations: string[];
+  taxedIn?: string;
+  payer: string;
+}
+
+/** One part of the split and what backs it. */
+export interface InstructionPart {
+  part: 'vat' | 'reserve';
+  bucket: string;
+  bps: number;
+  calcs: string[];
+  /** `conditions-confirmed`: no VAT charged on facts the owner confirmed; `kept-current`: the vault's current figure, kept by the owner's decision, not backed by the service. */
+  basis: 'verified' | 'upper-bound-confirmed' | 'conditions-confirmed' | 'kept-current';
+  vat?: VatPartBasis;
+  conditions?: string[];
+  obligation?: { owed: number; toReserve?: number; requiredBps?: number; marginBps?: number; state: 'positive' | 'legally-zero' | 'covered-by-payments' };
+}
+
+export interface BlockedPart {
+  part: 'vat' | 'reserve';
+  calcs: string[];
+  reason: string;
+  /** Rule update: what the vault sets aside now for this part, and what the owner decided. */
+  current?: number;
+  decision?: 'keep' | 'remove';
+}
+
 /** The split the tax service can back, part by part. Its signature is advice, never an authorization of funds. */
 export interface ReserveInstruction {
   binding: TaxBinding & { operation: TaxOperation };
   rule: Rule;
-  parts: { part: 'vat' | 'reserve'; bucket: string; bps: number; calcs: string[]; basis: 'verified' | 'upper-bound-confirmed' | 'not-applicable' }[];
-  blocked: { part: 'vat' | 'reserve'; calcs: string[]; reason: string }[];
-  vat: { treatment: string; bps: number; base: 'net' };
+  parts: InstructionPart[];
+  blocked: BlockedPart[];
+  vat: { treatment: string; bps: number; base: 'net'; basis?: VatPartBasis };
   currency: string;
   calendar: { period: string };
-  prepayments: { coveredBy: 'reserve' | 'none'; separateReserve: false };
+  prepayments: { coveredBy: 'reserve' | 'none'; separateReserve: false; reason?: string; shortfallBps?: number; status?: string };
   issued: string;
   expires: string;
   nonce: string;
   token: string;
+}
+
+export interface InstructionOptions {
+  operation: TaxOperation;
+  confirmUpperBound?: boolean;
+  /** The owner confirms the facts a VAT treatment without VAT charged rests on. */
+  confirmVatConditions?: boolean;
+  /** Rule update: for a part the service cannot back that the vault sets aside now, keep it or remove it. */
+  onBlocked?: { vat?: 'keep' | 'remove'; reserve?: 'keep' | 'remove' };
+  partial?: boolean;
 }
 
 /**
@@ -222,8 +264,16 @@ export interface ReserveInstruction {
  * each part only with a verified figure, or an upper bound the user accepts; a provisional figure
  * never. With `partial`, the parts it cannot back are left out (listed in `blocked`).
  */
-export const reserveInstruction = (request: Record<string, unknown>, assessment: string, o: { operation: TaxOperation; confirmUpperBound?: boolean; partial?: boolean }) =>
-  call<ReserveInstruction>('reserveInstruction', { ...request, assessment, operation: o.operation, ...(o.confirmUpperBound ? { confirmUpperBound: true } : {}), ...(o.partial ? { partial: true } : {}) });
+export const reserveInstruction = (request: Record<string, unknown>, assessment: string, o: InstructionOptions) =>
+  call<ReserveInstruction>('reserveInstruction', {
+    ...request,
+    assessment,
+    operation: o.operation,
+    ...(o.confirmUpperBound ? { confirmUpperBound: true } : {}),
+    ...(o.confirmVatConditions ? { confirmVatConditions: true } : {}),
+    ...(o.onBlocked && Object.keys(o.onBlocked).length ? { onBlocked: o.onBlocked } : {}),
+    ...(o.partial ? { partial: true } : {}),
+  });
 
 /** Once, just before the owner signs: the transaction configures exactly what the instruction authorized. */
 export const verifyInstruction = (token: string, operation: TaxOperation, rule: Rule) => call<{ ok: true }>('verifyInstruction', token, operation, rule);

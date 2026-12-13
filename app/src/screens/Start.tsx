@@ -157,6 +157,7 @@ export function Onboarding() {
   const [follow, setFollow] = useState(true);
   const [upperOk, setUpperOk] = useState(false);
   const [partialOk, setPartialOk] = useState(false);
+  const [vatOk, setVatOk] = useState(false);
   const [profile, setProfile] = useState<Record<string, unknown>>({});
   const [regime, setRegime] = useState<string | undefined>(undefined);
   const regimesQ = useEngine(() => (pack ? regimeChoices(pack) : null), [pack]);
@@ -306,7 +307,7 @@ export function Onboarding() {
   const [precLabel, precTone] = precisionText(s.precision);
   const canFollow = s.vat.treatment === 'standard';
   const blockedText = (part: string) => (part === 'vat' ? t('vat') : t('incomeReserveShort'));
-  const canCreate = !!r && (!parts.upperBound || upperOk) && (parts.blocked.length === 0 || partialOk);
+  const canCreate = !!r && (!parts.upperBound || upperOk) && (!parts.vatConditions || vatOk) && (parts.blocked.length === 0 || partialOk);
   return (
     <>
       <div className="content">
@@ -375,6 +376,28 @@ export function Onboarding() {
             </label>
           </div>
         )}
+        {parts.vatConditions && (
+          <div className="card warn" data-testid="plan-vat-conditions">
+            <p className="small" style={{ fontWeight: 600 }}>
+              {t('vatConditionsTitle')} ({parts.vatConditions.vat?.treatment})
+            </p>
+            <p className="tiny">{t('vatConditionsSub')}</p>
+            {(parts.vatConditions.conditions ?? []).map((c) => (
+              <p className="tiny" key={c}>
+                • {c}
+              </p>
+            ))}
+            {(parts.vatConditions.vat?.obligations ?? []).map((c) => (
+              <p className="tiny muted" key={c}>
+                {t('vatObligation')}: {c}
+              </p>
+            ))}
+            <label className="row small">
+              <input type="checkbox" data-testid="confirm-vat-conditions" checked={vatOk} onChange={(e) => setVatOk(e.target.checked)} />
+              <span className="grow">{t('vatConditionsConfirm')}</span>
+            </label>
+          </div>
+        )}
         {parts.blocked.length > 0 && (
           <div className="card warn" data-testid="plan-provisional">
             <p className="small" style={{ fontWeight: 600 }}>{t('planBlocked')}</p>
@@ -431,7 +454,7 @@ export function Onboarding() {
           disabled={!canCreate}
           onClick={() =>
             run(t('creatingVault'), async (step) => {
-              const v = await createVault(chain, wallet!, plan, answers, step, { confirmUpperBound: parts.upperBound && upperOk, partial: parts.blocked.length > 0 && partialOk });
+              const v = await createVault(chain, wallet!, plan, answers, step, { confirmUpperBound: parts.upperBound && upperOk, confirmVatConditions: !!parts.vatConditions && vatOk, partial: parts.blocked.length > 0 && partialOk });
               if (follow && canFollow) {
                 step(t('stepFollow'));
                 try {

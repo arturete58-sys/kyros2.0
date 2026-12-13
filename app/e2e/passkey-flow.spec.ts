@@ -366,4 +366,28 @@ test('a provisional figure never configures a split: only verified parts, with t
   const again = await verify({});
   expect(again.status()).toBe(409);
   expect((await again.json()).error.code).toBe('instruction_used');
+  // Uncovered prepayments: the income reserve is not in this instruction, so they are not covered.
+  expect(ins.prepayments.coveredBy).toBe('none');
+  // A 0 % VAT is never a default: a reverse charge (business in another member state) rests on facts
+  // the owner confirms; without that the VAT part is blocked, with it the part says why it is 0.
+  // (Spain's preset for a supply without VAT charged is 'no-vat'.)
+  const rcReq = { ...withVat, preset: 'no-vat', setup: { activity: 'software', client: 'business-eu' } };
+  const rc = await (await page.request.post(`${api}/v1/estimate`, { data: rcReq })).json();
+  const rcRefused = await post({ ...rcReq, assessment: rc.token, operation, partial: true });
+  expect(rcRefused.status()).toBe(409);
+  expect((await rcRefused.json()).error.message).toMatch(/reverse-charge only if the owner confirms/);
+  const rcOk = await post({ ...rcReq, assessment: rc.token, operation, partial: true, confirmVatConditions: true });
+  expect(rcOk.status()).toBe(200);
+  const rcPart = (await rcOk.json()).parts.find((x: { part: string }) => x.part === 'vat');
+  expect([rcPart.bps, rcPart.basis, rcPart.vat.treatment, rcPart.vat.payer]).toEqual([0, 'conditions-confirmed', 'reverse-charge', 'customer']);
+  // A partial update of an existing vault never drops its current reserve without the owner's decision.
+  const vault = `C${'E'.repeat(55)}`;
+  const update = { kind: 'rule-update', network: 'testnet', owner, vault, current: { vatBps: 2100, buckets: [{ name: 'irpf', bps: 1800 }] } };
+  const undecided = await post({ ...withVat, assessment: b.token, operation: update, partial: true });
+  expect(undecided.status()).toBe(409);
+  expect((await undecided.json()).error.code).toBe('decision_required');
+  const kept = await (await post({ ...withVat, assessment: b.token, operation: update, partial: true, onBlocked: { reserve: 'keep' } })).json();
+  expect(kept.rule).toEqual({ vatBps: 2100, buckets: [{ name: 'irpf', bps: 1800 }] });
+  const removed = await (await post({ ...withVat, assessment: b.token, operation: update, partial: true, onBlocked: { reserve: 'remove' } })).json();
+  expect(removed.rule).toEqual({ vatBps: 2100, buckets: [] });
 });

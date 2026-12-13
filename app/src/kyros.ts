@@ -22,6 +22,7 @@ import {
   verifyInstruction,
   validateRule,
   type ReserveInstruction,
+  type InstructionOptions,
   type TaxOperation,
   type TaxAssessment,
   type TaxBinding,
@@ -122,6 +123,8 @@ export interface Plan {
 /** The parts of a plan: whether an upper bound needs the user's word, and what is left out. */
 export const planParts = (plan: Plan) => ({
   upperBound: (plan.preview?.parts ?? []).some((p) => p.basis === 'upper-bound-confirmed'),
+  /** No VAT charged (reverse charge, exemption, export...) on facts the owner has to confirm. */
+  vatConditions: (plan.preview?.parts ?? []).find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed') ?? null,
   blocked: plan.preview?.blocked ?? [],
   rule: plan.preview?.rule ?? null,
 });
@@ -135,7 +138,8 @@ export async function makePlan(pack: RulePack, a: Answers, chain?: Chain, owner?
   let previewError: string | undefined;
   if (chain && owner) {
     try {
-      preview = await reserveInstruction(request, assessment.token, { operation: setupOp(chain, owner), confirmUpperBound: true, partial: true });
+      // A look at what could be backed: the owner still confirms an upper bound and VAT conditions before anything is created.
+      preview = await reserveInstruction(request, assessment.token, { operation: setupOp(chain, owner), confirmUpperBound: true, confirmVatConditions: true, partial: true });
     } catch (e) {
       previewError = e instanceof Error ? e.message : String(e);
     }
@@ -194,20 +198,56 @@ export async function previewTaxRule(chain: Chain, v: VaultInfo, request: Record
 export type ConfirmUpper = (pct: string) => Promise<boolean>;
 export const confirmUpperDialog: ConfirmUpper = async (pct) => window.confirm(`${t('planUpperBound')} (${pct})\n\n${t('planUpperBoundSub')}\n\n${t('planConfirmUpperBound')}?`);
 
+/** The owner confirms the facts a VAT treatment without VAT charged rests on. */
+export type ConfirmVat = (treatment: string, conditions: string[]) => Promise<boolean>;
+export const confirmVatDialog: ConfirmVat = async (treatment, conditions) => window.confirm(`${t('vatConditionsTitle')} (${treatment})\n\n${conditions.map((c) => `• ${c}`).join('\n')}\n\n${t('vatConditionsConfirm')}?`);
+
+/** For a part the service cannot back now that the vault sets aside: the owner keeps it, removes it, or stops (null). */
+export type DecideBlocked = (part: 'vat' | 'reserve', currentPct: string, reason: string) => Promise<'keep' | 'remove' | null>;
+export const decideBlockedDialog: DecideBlocked = async (part, pct, reason) => {
+  const name = part === 'vat' ? t('vat') : t('incomeReserveShort');
+  if (window.confirm(`${name}: ${t('blockedKeepQ')} (${pct})\n\n${reason}\n\n${t('blockedKeepSub')}`)) return 'keep';
+  if (window.confirm(`${name}: ${t('blockedRemoveQ')} ${pct}?\n\n${t('blockedRemoveSub')}`)) return 'remove';
+  return null;
+};
+
+export interface ChangeDecisions {
+  confirmVat?: ConfirmVat;
+  decide?: DecideBlocked;
+}
+
 /**
  * The service's instruction for a change to an existing vault (or a new one when moving). A part
  * the service cannot back stops the change (a vault never loses its reserve because a figure is
- * provisional), and an upper bound is used only once the user accepts it.
+ * provisional), unless the user chose partial; then what the vault sets aside now for that part
+ * is kept or removed only by the owner's explicit decision. An upper bound, and VAT not charged
+ * on stated facts, are used only once the user accepts them.
  */
-async function changeInstruction(request: Record<string, unknown>, operation: TaxOperation, confirmUpper: ConfirmUpper, o: { partial?: boolean } = {}): Promise<ReserveInstruction> {
+async function changeInstruction(request: Record<string, unknown>, operation: TaxOperation, confirmUpper: ConfirmUpper, o: { partial?: boolean } & ChangeDecisions = {}): Promise<ReserveInstruction> {
   const a = await taxAssess(request);
-  // A look first, without using anything: what the service could back and how.
-  const look = await reserveInstruction(request, a.token, { operation, confirmUpperBound: true, partial: true });
+  // A look first, without using anything: what the service could back and how. Keeping the
+  // current parts here only shows what is blocked; the owner decides below.
+  const look = await reserveInstruction(request, a.token, { operation, confirmUpperBound: true, confirmVatConditions: true, onBlocked: { vat: 'keep', reserve: 'keep' }, partial: true });
   // Leaving parts out is only ever the user's explicit choice (a move with the verified parts only).
   if (look.blocked.length && !o.partial) throw new Error(`${t('planBlocked')}: ${look.blocked.map((b) => `${b.part === 'vat' ? t('vat') : t('incomeReserveShort')}: ${b.reason}`).join(' · ')}`);
   const upper = look.parts.find((p) => p.basis === 'upper-bound-confirmed');
   if (upper && !(await confirmUpper(`${(upper.bps / 100).toLocaleString()} %`))) throw new Error(t('planUpperBound'));
-  return reserveInstruction(request, a.token, { operation, ...(upper ? { confirmUpperBound: true } : {}), ...(o.partial && look.blocked.length ? { partial: true } : {}) });
+  const vatCond = look.parts.find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed');
+  if (vatCond && !(await (o.confirmVat ?? confirmVatDialog)(vatCond.vat?.treatment ?? '', vatCond.conditions ?? []))) throw new Error(t('vatConditionsTitle'));
+  const onBlocked: NonNullable<InstructionOptions['onBlocked']> = {};
+  for (const b of look.blocked.filter((x) => x.decision)) {
+    const d = await (o.decide ?? decideBlockedDialog)(b.part, `${((b.current ?? 0) / 100).toLocaleString()} %`, b.reason);
+    if (!d) throw new Error(t('planBlocked'));
+    onBlocked[b.part] = d;
+  }
+  const open = look.blocked.some((x) => !x.decision);
+  return reserveInstruction(request, a.token, {
+    operation,
+    ...(upper ? { confirmUpperBound: true } : {}),
+    ...(vatCond ? { confirmVatConditions: true } : {}),
+    onBlocked,
+    ...(o.partial && open ? { partial: true } : {}),
+  });
 }
 
 /**
@@ -430,7 +470,7 @@ export function savedVault(owner: string, deployedAt: string): VaultInfo | null 
   return v.deployedAt === deployedAt ? v : null;
 }
 
-export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, o: { confirmUpperBound?: boolean; partial?: boolean } = {}): Promise<VaultInfo> {
+export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, o: { confirmUpperBound?: boolean; confirmVatConditions?: boolean; partial?: boolean } = {}): Promise<VaultInfo> {
   const cfg = chain.cfg;
   // The whole split (VAT and reserve) comes from the service's instruction for this assessment and
   // this owner: verified parts, an upper bound only if the user accepted it, never a provisional one.
@@ -1103,7 +1143,7 @@ export function canSignMove(m: PendingMove): boolean {
 }
 
 /** Owner: signs the move. Same calendar: the rule for the day. Another calendar: a new vault and the payment address moving to it. */
-export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { partial?: boolean } = {}): Promise<VaultInfo> {
+export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { partial?: boolean } & ChangeDecisions = {}): Promise<VaultInfo> {
   let m = move;
   const hashes: string[] = [];
   const c = chain.client;
