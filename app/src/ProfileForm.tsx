@@ -19,6 +19,9 @@ const amount = (s: string): number | undefined => {
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 };
 
+/** A date from a date input (YYYY-MM-DD), or nothing: the service checks it is a real date. */
+const date = (s: string): string | undefined => (/^\d{4}-\d{2}-\d{2}$/.test(s.trim()) ? s.trim() : undefined);
+
 /**
  * The questions of the tax profile the service still has for this jurisdiction and regime. Only
  * what the user answers is sent: an empty field stays unknown, never zero, and the question stays.
@@ -27,9 +30,11 @@ const amount = (s: string): number | undefined => {
 export function ProfileForm({ pack, assessment, profile, onApply }: { pack: RulePack; assessment: TaxAssessment; profile: Record<string, unknown>; onApply: (p: Record<string, unknown>) => void }) {
   const [text, setText] = useState<Record<string, string>>({});
   const [noFamily, setNoFamily] = useState(false);
+  const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
   useEffect(() => {
     setText({});
     setNoFamily(false);
+    setEsFlags({ reduced: false, noBonus: false });
   }, [assessment.token]);
   const qs = assessment.questions;
   if (qs.length === 0 && assessment.notModelled.length === 0) return null;
@@ -60,6 +65,18 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
           };
         // Stated, not assumed: an individual return with nobody in the household to count.
         else if (noFamily) out.household = {};
+      } else if (q.kind === 'activity-es') {
+        // Only what was answered: the alta counts as the year's alta when it falls in it.
+        const year = typeof profile.year === 'number' ? profile.year : new Date().getFullYear();
+        const alta = date(text.esAlta ?? '');
+        const baja = date(text.esBaja ?? '');
+        const monthly = amount(text.esMonthly ?? '');
+        const reta: Record<string, unknown> = {};
+        if (alta && Number(alta.slice(0, 4)) === year) reta.from = alta;
+        if (baja && Number(baja.slice(0, 4)) === year) reta.to = baja;
+        if (esFlags.reduced && alta) reta.reduced = { alta, ...(monthly !== undefined ? { monthly } : {}) };
+        const es = { ...(esFlags.noBonus ? { bonuses: 'none' } : {}), ...(Object.keys(reta).length ? { reta } : {}) };
+        if (Object.keys(es).length) out.es = es;
       }
     }
     return out;
@@ -90,6 +107,25 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
           )}
           {q.kind === 'other-income-es' && (
             <input inputMode="decimal" data-testid="q-otherIncome" placeholder={t('profileUnknown')} value={text.otherIncome ?? ''} onChange={(e) => set('otherIncome', e.target.value)} />
+          )}
+          {q.kind === 'activity-es' && (
+            <>
+              <input type="date" data-testid="q-es-alta" aria-label={t('esAlta')} title={t('esAlta')} value={text.esAlta ?? ''} onChange={(e) => set('esAlta', e.target.value)} />
+              <span className="tiny muted">{t('esAlta')}</span>
+              <input type="date" data-testid="q-es-baja" aria-label={t('esBaja')} title={t('esBaja')} value={text.esBaja ?? ''} onChange={(e) => set('esBaja', e.target.value)} />
+              <span className="tiny muted">{t('esBaja')}</span>
+              <label className="row tiny">
+                <input type="checkbox" data-testid="q-es-reduced" checked={esFlags.reduced} onChange={(e) => setEsFlags((f) => ({ ...f, reduced: e.target.checked }))} />
+                <span className="grow">{t('esReduced')}</span>
+              </label>
+              {esFlags.reduced && (
+                <input inputMode="decimal" data-testid="q-es-monthly" placeholder={t('esMonthly')} value={text.esMonthly ?? ''} onChange={(e) => set('esMonthly', e.target.value)} />
+              )}
+              <label className="row tiny">
+                <input type="checkbox" data-testid="q-es-nobonus" checked={esFlags.noBonus} onChange={(e) => setEsFlags((f) => ({ ...f, noBonus: e.target.checked }))} />
+                <span className="grow">{t('esNoBonus')}</span>
+              </label>
+            </>
           )}
           {q.kind === 'household-es' && (
             <>
