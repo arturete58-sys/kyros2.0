@@ -34,6 +34,8 @@ async function answerProfile(page: Page) {
   await pick('q-socialBase', 'minimum');
   await pick('q-regime', 'simplified');
   if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
+  // Spain: no RETA bonus besides the ones stated, or the contributions could be lower and the income tax higher.
+  if (await page.getByTestId('q-es-nobonus').count()) await page.getByTestId('q-es-nobonus').check();
   await fill('q-otherIncome', '0');
   await page.getByTestId('profile-apply').click();
   await settle(page);
