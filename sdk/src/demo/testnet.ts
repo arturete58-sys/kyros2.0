@@ -349,7 +349,8 @@ async function main(): Promise<void> {
   const homeClient = await c.deployInbox(k.keeper, inboxHash, abVault.contractId);
   const euBusiness = await c.deployInbox(k.keeper, inboxHash, abVault.contractId);
   const homeTerms = clientTerms(esPack, terms.rule, { country: 'ES', business: true });
-  const euTerms = clientTerms(esPack, terms.rule, { country: 'DE', business: true, vatId: 'DE123456789' });
+  // Testnet mechanics only: the number stands for one the owner has checked in VIES (no real client).
+  const euTerms = clientTerms(esPack, terms.rule, { country: 'DE', business: true, vatId: 'DE123456789', vatIdChecked: true });
   await c.send(k.freelancer, clientTermsOp(c, abVault.contractId, homeClient.contractId, homeTerms));
   await c.send(k.freelancer, clientTermsOp(c, abVault.contractId, euBusiness.contractId, euTerms));
   const vatHeld = async () => {

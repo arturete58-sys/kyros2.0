@@ -294,13 +294,26 @@ export interface ServiceClientTerms {
   legalBasis: string[];
   obligations: string[];
   evidence: string;
+  /** The last day a VIES check behind a reverse charge still counts; after it the number is checked again. */
+  validUntil?: string;
 }
+/** A VIES answer signed by the service (the same as POST /v1/vat/vies), passed back as it came. */
+export interface ViesCheck {
+  valid: boolean;
+  requestDate: string;
+  receivedAt: string;
+  name?: string;
+  proof: string;
+}
+export type ViesAnswer = ViesCheck | { unavailable: string; receivedAt: string } | { invalidInput: string };
 export interface ClientPayer {
   country?: string;
   business?: boolean;
   vatId?: string;
   withholdingBps?: number;
+  vies?: ViesCheck;
 }
+export const checkVatNumber = (country: string, number: string) => call<ViesAnswer>('checkVatNumber', country, number);
 export const serviceClientTerms = (pack: RulePack, rule: Rule, payer: ClientPayer, o: { ossOptIn?: boolean; supplyKind?: 'services' | 'electronic' | 'goods'; art59?: boolean } = {}) =>
   call<ServiceClientTerms>('clientTerms', pack, { vatBps: rule.vatBps, buckets: rule.buckets.map((b) => ({ name: b.name, bps: b.bps })) }, payer, o);
 export const vatRecovery = (pack: RulePack, presetId: string, date: Date | string = new Date()) => call<VatRecovery>('vatRecovery', pack, presetId, date);

@@ -20,8 +20,10 @@ export interface ClientProfile {
   country: string;
   /** The client buys as a business (and, in the EU, gives a VAT number). */
   business: boolean;
-  /** The client's VAT number (EU businesses: reverse charge). */
+  /** The client's VAT number (EU businesses: reverse charge, once checked in VIES). */
   vatId?: string;
+  /** The VAT number was confirmed valid in VIES; unchecked, the VAT is charged. */
+  vatIdChecked?: boolean;
   /** Income tax the client withholds from each payment and pays to the tax office for you (Spain's IRPF retention), bps. */
   withholdingBps?: number;
 }
@@ -38,14 +40,14 @@ export interface ClientTerms {
 /**
  * The terms a client's payments split with: the VAT from where the client is
  * and whether it is a business (your rate at home; reverse charge for an EU
- * business with a VAT number; none outside the EU; for an EU consumer, the
+ * business whose VAT number was checked in VIES; none outside the EU; for an EU consumer, the
  * client's country's rate once your cross-border sales to consumers pass EUR
  * 10,000, yours below), and the vault's income-tax reserve, less what the
  * client withholds for you.
  */
 export function clientTerms(seller: RulePack, rule: Rule, c: ClientProfile, o: { crossBorderB2cEur?: number; ossOptIn?: boolean } = {}): ClientTerms {
   const country = c.country.toUpperCase();
-  const vat = x402Vat(seller, { country, vatId: c.business ? c.vatId : undefined }, o);
+  const vat = x402Vat(seller, { country, ...(c.business && c.vatId ? { vatId: c.vatId, vatIdChecked: c.vatIdChecked === true } : {}) }, o);
   // At home the vault's own rate applies (the user may charge a reduced one).
   const vatBps = vat.treatment === 'domestic' || vat.treatment === 'seller-country-under-threshold' ? rule.vatBps : vat.vatBps;
   // A business abroad with no VAT number is treated as a consumer by x402Vat: say why.

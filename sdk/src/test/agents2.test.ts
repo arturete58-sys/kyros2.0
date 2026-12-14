@@ -36,3 +36,19 @@ test('settlement agent: IBAN, anchor, destination and the day to start', () => {
   assert.equal(Address.fromScVal(args[4]).toString(), muxed);
 });
 
+
+test('x402: a well-formed VAT number alone is no reverse charge; one checked in VIES is', () => {
+  // Only what the VAT choice reads (the real packs are published apart from this repository).
+  const es = { id: 'es', country: 'ES', name: 'Test seller', version: 'test', currency: 'EUR', vatRates: [{ from: '2012-09-01', rates: { standard: 2100 } }], calendar: { period: 'Quarter', income: { date: '06-30', yearsAfter: 1 }, note: 'test' }, presets: [] } as unknown as Parameters<typeof x402Vat>[0];
+  const date = '2026-12-14';
+  // Unchecked: a consumer's sale in Germany above the threshold (German 19 %).
+  const unchecked = x402Vat(es, { country: 'DE', vatId: 'DE123456789' }, { date });
+  assert.deepEqual([unchecked.treatment, unchecked.vatBps], ['oss-buyer-country', 1900]);
+  assert.match(unchecked.evidence, /not checked in VIES/);
+  // Below the threshold: the seller's 21 %.
+  const below = x402Vat(es, { country: 'DE', vatId: 'DE123456789', vatIdChecked: false }, { date, crossBorderB2cEur: 2_000 });
+  assert.deepEqual([below.treatment, below.vatBps], ['seller-country-under-threshold', 2100]);
+  // Checked valid: reverse charge.
+  const checked = x402Vat(es, { country: 'DE', vatId: 'DE123456789', vatIdChecked: true }, { date });
+  assert.deepEqual([checked.treatment, checked.vatBps], ['reverse-charge', 0]);
+});

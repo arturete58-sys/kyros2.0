@@ -23,6 +23,8 @@ import {
   validateRule,
   type ReserveInstruction,
   serviceClientTerms,
+  checkVatNumber,
+  type ViesCheck,
   type InstructionOptions,
   type TaxOperation,
   type TaxAssessment,
@@ -342,6 +344,9 @@ export interface ClientAddress extends ClientProfile {
   /** The client's cross-border consumer sales were above the One-Stop Shop threshold when it was made. */
   oss?: boolean;
   createdAt: string;
+  /** The last day the VIES check behind a reverse charge counts (none: no proven check). */
+  termsValidUntil?: string;
+  termsCheckedAt?: string;
 }
 
 export interface BusinessWallet {
@@ -1211,7 +1216,7 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
     // Each client's address splits with that client's VAT in the new country.
     const byClient: Record<string, ClientTerms> = {};
     for (const cl of v.clients ?? []) {
-      byClient[cl.id] = await clientTermsFor(pack, m.rule, v, cl);
+      byClient[cl.id] = onChainTerms(await clientTermsFor(pack, m.rule, v, cl));
       hashes.push(await wallet.signAndSend(clientTermsOp(c, nv.contractId, cl.inbox, byClient[cl.id])));
     }
     m = { ...m, clientTerms: byClient };
@@ -1490,11 +1495,54 @@ const TREATMENT: Record<string, ClientTerms['treatment']> = {
  * country alone) and the reserve less what the client withholds. Undecided VAT stops here; VAT
  * not charged on stated facts needs the owner's confirmation.
  */
-export async function clientTermsFor(pack: RulePack, rule: Rule, v: VaultInfo, c: ClientProfile & { oss?: boolean }, confirmVat: ConfirmVat | null = confirmVatDialog): Promise<ClientTerms & { status: string; legalBasis: string[]; obligations: string[] }> {
-  const s = await serviceClientTerms(pack, rule, { country: c.country, business: c.business, ...(c.vatId ? { vatId: c.vatId } : {}), ...(c.withholdingBps ? { withholdingBps: c.withholdingBps } : {}) }, { ...supplyOf(v), ...(c.oss ? { ossOptIn: true } : {}) });
+export type ClientTermsNow = ClientTerms & { status: string; legalBasis: string[]; obligations: string[]; validUntil?: string; viesUnavailable?: string };
+
+/**
+ * The VIES answer for a business client with a VAT number, signed by the service. Unreachable VIES
+ * gives no evidence (the service then asks the owner to confirm the conditions); a negative answer
+ * is passed on as it came, so the service charges VAT.
+ */
+async function viesFor(c: ClientProfile): Promise<{ vies?: ViesCheck; unavailable?: string }> {
+  if (!c.business || !c.vatId || !c.country) return {};
+  const a = await checkVatNumber(c.country, c.vatId).catch((e: unknown) => ({ unavailable: e instanceof Error ? e.message : 'VIES' }));
+  if ('valid' in a) return { vies: a };
+  if ('unavailable' in a) return { unavailable: a.unavailable };
+  return {};
+}
+
+export async function clientTermsFor(pack: RulePack, rule: Rule, v: VaultInfo, c: ClientProfile & { oss?: boolean }, confirmVat: ConfirmVat | null = confirmVatDialog): Promise<ClientTermsNow> {
+  const { vies, unavailable } = await viesFor(c);
+  const s = await serviceClientTerms(pack, rule, { country: c.country, business: c.business, ...(c.vatId ? { vatId: c.vatId } : {}), ...(c.withholdingBps ? { withholdingBps: c.withholdingBps } : {}), ...(vies ? { vies } : {}) }, { ...supplyOf(v), ...(c.oss ? { ossOptIn: true } : {}) });
   if (s.vatBps === null) throw new Error(`${t('clientVatUndecided')}: ${s.missing.join('; ')}`);
   if (s.status === 'conditions' && confirmVat && !(await confirmVat(s.treatment, s.conditions))) throw new Error(t('vatConditionsTitle'));
-  return { vatBps: s.vatBps, withholdingBps: s.withholdingBps, buckets: s.buckets, treatment: TREATMENT[s.treatment] ?? (s.treatment as ClientTerms['treatment']), evidence: s.evidence, status: s.status, legalBasis: s.legalBasis, obligations: s.obligations };
+  return {
+    vatBps: s.vatBps,
+    withholdingBps: s.withholdingBps,
+    buckets: s.buckets,
+    treatment: TREATMENT[s.treatment] ?? (s.treatment as ClientTerms['treatment']),
+    evidence: s.evidence,
+    status: s.status,
+    legalBasis: s.legalBasis,
+    obligations: s.obligations,
+    ...(s.validUntil ? { validUntil: s.validUntil } : {}),
+    ...(unavailable ? { viesUnavailable: unavailable } : {}),
+  };
+}
+
+/** What the app keeps of a client's terms besides those registered on chain. */
+const checkOf = (terms: ClientTermsNow) => ({ termsValidUntil: terms.validUntil, termsCheckedAt: new Date().toISOString() });
+const onChainTerms = (terms: ClientTermsNow): ClientTerms => ({ vatBps: terms.vatBps, withholdingBps: terms.withholdingBps, buckets: terms.buckets, treatment: terms.treatment, evidence: terms.evidence });
+
+/**
+ * A reverse charge rests on a VIES check that only counts for a while. The address on chain keeps
+ * splitting with the terms it was given (the contract does not read dates): the payments still
+ * reach the owner's vault, but after this day nothing is set aside for VAT until the number is
+ * checked again. `expired`: past the day; `unchecked`: a reverse charge with no recorded check.
+ */
+export function clientCheckState(c: ClientAddress, today = new Date().toISOString().slice(0, 10)): 'ok' | 'expired' | 'unchecked' {
+  if (c.terms.treatment !== 'reverse-charge') return 'ok';
+  if (!c.termsValidUntil) return 'unchecked';
+  return today > c.termsValidUntil ? 'expired' : 'ok';
 }
 
 
@@ -1510,15 +1558,15 @@ export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack
   onStep(t('stepInbox'));
   const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(chain.cfg.wasm.inbox, 'hex'), v.vault);
   onStep(t('clientSigning'));
-  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, inbox.contractId, terms));
-  const client: ClientAddress = { ...c, id: inbox.contractId, inbox: inbox.contractId, terms, createdAt: new Date().toISOString() };
+  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, inbox.contractId, onChainTerms(terms)));
+  const client: ClientAddress = { ...c, id: inbox.contractId, inbox: inbox.contractId, terms: onChainTerms(terms), ...checkOf(terms), createdAt: new Date().toISOString() };
   const next = { ...v, clients: [...(v.clients ?? []), client] };
   saveVault(next);
   return next;
 }
 
 /** The terms a client's address should have now (after a change of country or of the reserve). */
-export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress, confirmVat: ConfirmVat | null = null): Promise<ClientTerms> {
+export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress, confirmVat: ConfirmVat | null = null): Promise<ClientTermsNow> {
   return clientTermsFor(pack, v.rule, v, c, confirmVat);
 }
 
@@ -1531,8 +1579,9 @@ export async function updateClient(chain: Chain, wallet: Wallet, v: VaultInfo, p
   const i = clients.findIndex((c) => c.id === id);
   if (i < 0) return v;
   const terms = await clientTermsNow(v, pack, clients[i], confirmVatDialog);
-  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, clients[i].inbox, terms));
-  clients[i] = { ...clients[i], terms };
+  // The same terms (a VIES check renewed): nothing to sign, only the new check is kept.
+  if (!sameTerms(clients[i].terms, terms)) await wallet.signAndSend(clientTermsOp(chain.client, v.vault, clients[i].inbox, onChainTerms(terms)));
+  clients[i] = { ...clients[i], terms: onChainTerms(terms), ...checkOf(terms) };
   const next = { ...v, clients };
   saveVault(next);
   return next;

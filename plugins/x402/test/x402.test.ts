@@ -71,13 +71,13 @@ test('the 402 carries the buyer’s VAT and the Kyros address that splits it', a
     // A consumer in Germany above the One-Stop Shop threshold: German VAT.
     const de = await required(s.url, { 'cf-ipcountry': 'DE' });
     assert.deepEqual([de.accepts[0].payTo, de.accepts[0].amount], [inboxes[1900], '119000']);
-    // A German business with its VAT number: reverse charge, no VAT.
+    // A German VAT number that nobody checked (no verifyVatId): the VAT is charged.
     const b2b = await required(s.url, { 'x-buyer-country': 'DE', 'x-buyer-vat-id': 'DE123456789' });
-    assert.deepEqual([b2b.accepts[0].payTo, b2b.accepts[0].amount], [inboxes[0], '100000']);
+    assert.deepEqual([b2b.accepts[0].payTo, b2b.accepts[0].amount], [inboxes[1900], '119000']);
     // Outside the EU: no EU VAT.
     const us = await required(s.url, { 'x-buyer-country': 'US' });
     assert.deepEqual([us.accepts[0].payTo, us.accepts[0].amount], [inboxes[0], '100000']);
-    assert.deepEqual(s.seen.filter((x, i, a) => a.indexOf(x) === i), ['domestic', 'oss-buyer-country', 'reverse-charge', 'outside-eu']);
+    assert.deepEqual(s.seen.filter((x, i, a) => a.indexOf(x) === i), ['domestic', 'oss-buyer-country', 'outside-eu']);
   } finally {
     s.close();
   }
@@ -95,8 +95,9 @@ test('a buyer cannot declare another country or a fake VAT number to pay less VA
     // A well-formed number that the check refuses is a consumer's purchase.
     const fake = await required(s.url, { 'x-buyer-country': 'DE', 'x-buyer-vat-id': 'DE999999999' });
     assert.deepEqual([fake.accepts[0].payTo, fake.accepts[0].amount], [inboxes[1900], '119000']);
+    // A number the check confirms: reverse charge, no VAT.
     const real = await required(s.url, { 'x-buyer-country': 'DE', 'x-buyer-vat-id': 'DE123456789' });
-    assert.equal(real.accepts[0].amount, '100000');
+    assert.deepEqual([real.accepts[0].payTo, real.accepts[0].amount], [inboxes[0], '100000']);
   } finally {
     s.close();
   }
