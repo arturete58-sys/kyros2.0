@@ -209,7 +209,8 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   // address, registered without VAT (reverse charge); the passkey signs its terms.
   // The number is made up: VIES would say it is not valid (and VAT would be charged). Here VIES is
   // treated as unreachable, which gives no evidence: the owner confirms the conditions in the dialog,
-  // and the address has no recorded check, so it asks for one.
+  // and the address has no recorded check, so it asks for one. It stays so for the rest of the flow
+  // (the move to Portugal works the client's terms out again).
   await page.route('**/v1/app/call', async (route) => {
     const body = route.request().postDataJSON() as { fn?: string } | null;
     if (body?.fn === 'checkVatNumber') return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { result: { unavailable: 'test: VIES not called', receivedAt: new Date().toISOString() } } });
@@ -224,7 +225,6 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await settle(page);
   await expect(page.getByTestId('client')).toContainText('Sin IVA: inversión del sujeto pasivo');
   await expect(page.getByTestId('client-check')).toContainText('no tiene comprobación VIES');
-  await page.unroute('**/v1/app/call');
 
   // Another wallet of the same business: read only, its income counts too.
   const cfg = await (await page.request.get('./testnet.json')).json();
