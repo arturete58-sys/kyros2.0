@@ -427,6 +427,9 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   await fill('q-expenses', '6000');
   await pick('q-vatScope', 'domestic');
   await pick('q-region', 'none');
+  // Outside the Kleinunternehmer scheme (§ 19 UStG): unanswered, the 19 % VAT is not established.
+  await expect(page.getByTestId('q-vatSmallEnterprise')).toBeVisible();
+  await pick('q-vatSmallEnterprise', 'outside');
   await fill('q-hh-age', '35');
   await page.getByTestId('q-de-nokids').check();
   await fill('q-otherIncome', '0');
@@ -446,4 +449,29 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   expect(shown.vat).toBeCloseTo(190, 2);
   expect(shown.net + shown.vat + shown.reserve).toBeCloseTo(1190, 2);
   expect(shown.reserve).toBeGreaterThan(0);
+});
+
+test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the owner to confirm the scheme’s conditions', async ({ page }) => {
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByLabel('País').selectOption('de');
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  await page.getByTestId('q-vatScope').selectOption('domestic');
+  await page.getByTestId('q-vatSmallEnterprise').selectOption('inside');
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+  // § 19 UStG: no 19 % on the invoices. The 0 % rests on facts only the owner knows (art. 284 Directive
+  // 2006/112), so it is a condition to confirm, never a default.
+  await expect(page.getByTestId('confirm-vat-conditions')).toBeVisible({ timeout: 30_000 });
+  const vat = Number(((await page.getByTestId('plan-vat').textContent()) ?? '').replace(/[^\d,]/g, '').replace(',', '.'));
+  expect(vat).toBe(0);
+  // The income tax is still provisional (household, insurance, trade not answered): nothing can be configured.
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
