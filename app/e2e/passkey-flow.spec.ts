@@ -31,6 +31,8 @@ async function answerProfile(page: Page) {
   };
   await fill('q-expenses', '6000');
   await pick('q-vatScope', 'domestic');
+  // EU countries other than Spain: the small-enterprise VAT scheme is not assumed; this freelancer is above it.
+  await pick('q-vatSmallEnterprise', 'outside');
   await pick('q-socialBase', 'minimum');
   await pick('q-regime', 'simplified');
   if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
