@@ -31,9 +31,11 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
   const [text, setText] = useState<Record<string, string>>({});
   const [noFamily, setNoFamily] = useState(false);
   const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
+  const [deNoKids, setDeNoKids] = useState(false);
   useEffect(() => {
     setText({});
     setNoFamily(false);
+    setDeNoKids(false);
     setEsFlags({ reduced: false, noBonus: false });
   }, [assessment.token]);
   const qs = assessment.questions;
@@ -50,7 +52,7 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         if (n !== undefined) out[q.field] = n;
       } else if (q.kind === 'choice') {
         if (text[q.field]) out[q.field] = text[q.field];
-      } else if (q.kind === 'other-income-es') {
+      } else if (q.kind === 'other-income-es' || q.kind === 'other-income-de') {
         const n = amount(text.otherIncome ?? '');
         if (n !== undefined) out.otherIncome = { general: n };
       } else if (q.kind === 'household-es') {
@@ -65,6 +67,28 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
           };
         // Stated, not assumed: an individual return with nobody in the household to count.
         else if (noFamily) out.household = {};
+      } else if (q.kind === 'household-de') {
+        // Germany: the age (childless care surcharge) and the children; with none, an individual return.
+        const age = amount(text.hhAge ?? '');
+        const kids = ages(text.hhChildren ?? '');
+        if (age !== undefined && (kids.length || deNoKids)) out.household = { age: Math.floor(age), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : { children: [] }) };
+      } else if (q.kind === 'activity-de') {
+        // Only a complete answer is sent: the service refuses a health or pension kind without its amounts.
+        const trade = text.deTrade;
+        const multiplier = amount(text.deMultiplier ?? '');
+        const health = text.deHealth;
+        const addOn = amount(text.deAddOn ?? '');
+        const premium = amount(text.dePremium ?? '');
+        const basic = amount(text.deBasic ?? '');
+        const pension = text.dePension;
+        const pensionAmount = amount(text.dePensionAmount ?? '');
+        const h =
+          health === 'statutory' ? { kind: 'statutory', ...(addOn !== undefined ? { addOnBps: Math.round(addOn * 100) } : {}) }
+          : health === 'private' && premium !== undefined ? { kind: 'private', premium, ...(basic !== undefined ? { basic } : {}) }
+          : health === 'employee' ? { kind: 'employee' } : undefined;
+        const p = pension === 'none' ? { kind: 'none' } : pension === 'compulsory' ? { kind: 'compulsory' } : pension === 'voluntary' && pensionAmount !== undefined ? { kind: 'voluntary', amount: pensionAmount } : undefined;
+        if ((trade === 'no' || (trade === 'yes' && multiplier !== undefined)) && h && p)
+          out.de = { trade: trade === 'yes', ...(trade === 'yes' ? { multiplierPct: multiplier } : {}), health: h, pension: p };
       } else if (q.kind === 'activity-es') {
         // Only what was answered: the alta counts as the year's alta when it falls in it.
         const year = typeof profile.year === 'number' ? profile.year : new Date().getFullYear();
@@ -105,7 +129,7 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
               ))}
             </select>
           )}
-          {q.kind === 'other-income-es' && (
+          {(q.kind === 'other-income-es' || q.kind === 'other-income-de') && (
             <input inputMode="decimal" data-testid="q-otherIncome" placeholder={t('profileUnknown')} value={text.otherIncome ?? ''} onChange={(e) => set('otherIncome', e.target.value)} />
           )}
           {q.kind === 'activity-es' && (
@@ -125,6 +149,52 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
                 <input type="checkbox" data-testid="q-es-nobonus" checked={esFlags.noBonus} onChange={(e) => setEsFlags((f) => ({ ...f, noBonus: e.target.checked }))} />
                 <span className="grow">{t('esNoBonus')}</span>
               </label>
+            </>
+          )}
+          {q.kind === 'household-de' && (
+            <>
+              <input inputMode="numeric" data-testid="q-hh-age" placeholder={t('hhAge')} value={text.hhAge ?? ''} onChange={(e) => set('hhAge', e.target.value)} />
+              <input data-testid="q-hh-children" placeholder={t('hhChildren')} value={text.hhChildren ?? ''} onChange={(e) => set('hhChildren', e.target.value)} />
+              <label className="row tiny">
+                <input type="checkbox" data-testid="q-de-nokids" checked={deNoKids} onChange={(e) => setDeNoKids(e.target.checked)} />
+                <span className="grow">{t('deNoChildren')}</span>
+              </label>
+            </>
+          )}
+          {q.kind === 'activity-de' && (
+            <>
+              <select data-testid="q-de-trade" aria-label={t('deTrade')} value={text.deTrade ?? ''} onChange={(e) => set('deTrade', e.target.value)}>
+                <option value="">{t('deTrade')}</option>
+                <option value="no">{t('deTradeNo')}</option>
+                <option value="yes">{t('deTradeYes')}</option>
+              </select>
+              {text.deTrade === 'yes' && (
+                <input inputMode="decimal" data-testid="q-de-multiplier" placeholder={t('deMultiplier')} value={text.deMultiplier ?? ''} onChange={(e) => set('deMultiplier', e.target.value)} />
+              )}
+              <select data-testid="q-de-health" aria-label={t('deHealth')} value={text.deHealth ?? ''} onChange={(e) => set('deHealth', e.target.value)}>
+                <option value="">{t('deHealth')}</option>
+                <option value="statutory">{t('deHealthStatutory')}</option>
+                <option value="private">{t('deHealthPrivate')}</option>
+                <option value="employee">{t('deHealthEmployee')}</option>
+              </select>
+              {text.deHealth === 'statutory' && (
+                <input inputMode="decimal" data-testid="q-de-addon" placeholder={t('deAddOn')} value={text.deAddOn ?? ''} onChange={(e) => set('deAddOn', e.target.value)} />
+              )}
+              {text.deHealth === 'private' && (
+                <>
+                  <input inputMode="decimal" data-testid="q-de-premium" placeholder={t('dePremium')} value={text.dePremium ?? ''} onChange={(e) => set('dePremium', e.target.value)} />
+                  <input inputMode="decimal" data-testid="q-de-basic" placeholder={t('deBasic')} value={text.deBasic ?? ''} onChange={(e) => set('deBasic', e.target.value)} />
+                </>
+              )}
+              <select data-testid="q-de-pension" aria-label={t('dePension')} value={text.dePension ?? ''} onChange={(e) => set('dePension', e.target.value)}>
+                <option value="">{t('dePension')}</option>
+                <option value="none">{t('dePensionNone')}</option>
+                <option value="compulsory">{t('dePensionCompulsory')}</option>
+                <option value="voluntary">{t('dePensionVoluntary')}</option>
+              </select>
+              {text.dePension === 'voluntary' && (
+                <input inputMode="decimal" data-testid="q-de-pension-amount" placeholder={t('dePensionVoluntary')} value={text.dePensionAmount ?? ''} onChange={(e) => set('dePensionAmount', e.target.value)} />
+              )}
             </>
           )}
           {q.kind === 'household-es' && (

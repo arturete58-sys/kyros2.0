@@ -403,3 +403,47 @@ test('a provisional figure never configures a split: only verified parts, with t
   const removed = await (await post({ ...withVat, assessment: b.token, operation: update, partial: true, onBlocked: { reserve: 'remove' } })).json();
   expect(removed.rule).toEqual({ vatBps: 2100, buckets: [] });
 });
+
+test('Germany: the profile makes income tax and surcharge verified, and the plan needs no upper bound accepted', async ({ page }) => {
+  page.on('dialog', (d) => void d.dismiss());
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByLabel('País').selectOption('de');
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  const pick = async (id: string, v: string) => {
+    if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
+  };
+  const fill = async (id: string, v: string) => {
+    if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
+  };
+  await fill('q-expenses', '6000');
+  await pick('q-vatScope', 'domestic');
+  await pick('q-region', 'none');
+  await fill('q-hh-age', '35');
+  await page.getByTestId('q-de-nokids').check();
+  await fill('q-otherIncome', '0');
+  await page.getByTestId('q-de-trade').selectOption('no');
+  await page.getByTestId('q-de-health').selectOption('statutory');
+  await page.getByTestId('q-de-addon').fill('2,5');
+  await page.getByTestId('q-de-pension').selectOption('none');
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+  // § 10 (4) EStG: the statutory cover exceeds EUR 2,800, so nothing is left out and the tax is not an upper bound.
+  await expect(page.getByTestId('create-vault')).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('confirm-upper-bound')).toHaveCount(0);
+  await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
+  const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
+  const shown = { net: await num('plan-net'), vat: await num('plan-vat'), reserve: await num('plan-reserve') };
+  // 19 % VAT (§ 12 (1) UStG) on a 1,000 payment.
+  expect(shown.vat).toBeCloseTo(190, 2);
+  expect(shown.net + shown.vat + shown.reserve).toBeCloseTo(1190, 2);
+  expect(shown.reserve).toBeGreaterThan(0);
+});
