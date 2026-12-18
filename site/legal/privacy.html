@@ -23,26 +23,26 @@
 </header>
 
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: 10 December 2026.</p>
+<p class="updated">Last updated: 12 December 2026.</p>
 
 <div class="summary">
-  <p><strong>In short.</strong> Kyros has no accounts and no servers of its own, runs no analytics and sets no cookies. We do not receive your personal data. What you enter stays in your browser. To work, your browser talks directly to public Stellar services, to the wallet you choose and, if you pay from another chain, to Circle. Payments on Stellar are public, like any blockchain transaction.</p>
+  <p><strong>In short.</strong> Kyros has no accounts, runs no analytics and sets no cookies. What you enter is kept in your browser. The tax features (estimates, deadlines, reserves, assistant) need a tax calculation service that receives the figures of each calculation: today it runs only locally or in test environments, and no public service is active (section 7a). To work, your browser talks directly to public Stellar services, to the wallet you choose and, if you pay from another chain, to Circle. Payments on Stellar are public, like any blockchain transaction.</p>
 </div>
 
 <h2>1. Who is responsible</h2>
 <p>Kyros is a project, not a company. The person responsible for this website and for any personal data handled through it is <strong>Arturo Ferrándiz Fernández</strong>, co-founder of Kyros. Contact: <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>.</p>
 
 <h2>2. What Kyros is, technically</h2>
-<p>Kyros is a web app published as static files on GitHub Pages. It runs entirely in your browser. The money logic lives in smart contracts on the Stellar network that each user owns and controls. Kyros has no backend, no user database and no way to see what you do in the app.</p>
+<p>Kyros is a web app published as static files on GitHub Pages. The interface runs in your browser. The money logic lives in smart contracts on the Stellar network that each user owns and controls. Kyros has no user database. Tax calculations are not made in the browser: the tax calculation service of section 7a makes them.</p>
 
 <h2>3. What stays in your browser</h2>
-<p>The app keeps the following in your browser's local storage, so it works the next time you open it. It never leaves your device unless you export it yourself:</p>
+<p>The app keeps the following in your browser's local storage, so it works the next time you open it. It is kept on your device only; what a tax calculation needs is sent to the tax calculation service when it is calculated (section 7a):</p>
 <div class="scroll"><table>
   <tr><th>What</th><th>Why</th></tr>
   <tr><td>Your language</td><td>To show the app in it</td></tr>
   <tr><td>Your vaults' addresses</td><td>To find your vault again</td></tr>
   <tr><td>Expected payments, clients and invoice details you register</td><td>To split those payments by their own terms and show them to you</td></tr>
-  <tr><td>Figures for the tax tools (expenses, the tax office's notices, last year's tax)</td><td>To work out your instalments; a PDF notice is read in your browser and is not uploaded</td></tr>
+  <tr><td>Figures for the tax tools (expenses, the tax office's notices, last year's tax)</td><td>To work out your instalments; to read a notice or an invoice, its text is sent to the tax calculation service</td></tr>
   <tr><td>Testnet keys</td><td>To sign test transactions; they are only valid on testnet</td></tr>
   <tr><td>The mainnet fee key</td><td>To pay the network fees of your vault's automatic steps; it holds a few XLM that your wallet sends it, and cannot move your money</td></tr>
   <tr><td>Whether you closed the install card</td><td>Not to show it again</td></tr>
@@ -71,6 +71,11 @@
   <tr><td>Your EVM wallet and its network, and Circle's attestation service</td><td>Only if you pay from another chain (CCTP)</td></tr>
 </table></div>
 
+<h2>7a. Tax calculation service</h2>
+<p>Estimates, deadlines, recommended reserves and the assistant are computed by a separate service, not by the browser. For each calculation the app sends it what that calculation needs: country and region, activity, regime, income and expenses, withholdings and payments already made, and, if you ask the assistant to read a document, its text.</p>
+<p><strong>Today</strong> that service runs only on the developer's computer or in test environments (continuous integration). No public service is active: the published app shows "tax engine not available" and turns off what depends on it. Your funds and your vault do not depend on that service.</p>
+<p><strong>If a remote service is turned on</strong>, this policy will be updated first with who provides it, where, the legal basis, how long data is kept and the security measures (encrypted HTTPS connection, usage limits and no logging of request contents). The service's current code neither keeps nor logs the figures or documents it receives.</p>
+
 <h2>8. When you contact us</h2>
 <p>If you email us, open an issue on GitHub or send feedback, we use what you send (usually your name or username, your email and your message) only to answer you and to improve Kyros. The legal basis is our legitimate interest in answering you (article 6(1)(f) GDPR). We keep it until the matter is closed, and at most 12 months unless you ask us to keep it longer. GitHub issues are public. If we ever ask for feedback through a form, the form will say what it collects, and this policy will be updated.</p>
 
@@ -78,7 +83,7 @@
 <p>Our email runs on Gmail (Google), which may process messages in the United States under the EU–US Data Privacy Framework.</p>
 
 <h2>9. Your rights</h2>
-<p>You can ask for access to, correction or erasure of your personal data, restriction of or objection to its use, and portability, by writing to <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>. Since Kyros does not hold the data the app uses, there is usually nothing on our side to return or delete: you control it in your browser. Data on the blockchain cannot be erased by anyone. You can also complain to the Spanish Data Protection Agency (<a href="https://www.aepd.es">aepd.es</a>) or to the authority where you live.</p>
+<p>You can ask for access to, correction or erasure of your personal data, restriction of or objection to its use, and portability, by writing to <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>. Since Kyros does not hold the data the app uses (the tax calculation service does not keep it), there is usually nothing on our side to return or delete: you control it in your browser. Data on the blockchain cannot be erased by anyone. You can also complain to the Spanish Data Protection Agency (<a href="https://www.aepd.es">aepd.es</a>) or to the authority where you live.</p>
 
 <h2>10. Age</h2>
 <p>Kyros is meant for adults managing their own taxes. It is not directed at children.</p>

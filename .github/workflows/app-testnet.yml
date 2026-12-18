@@ -44,10 +44,18 @@ jobs:
       - name: Build the SDK
         working-directory: sdk
         run: npm ci && npm run build
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Deploy on testnet
+        if: steps.tax.outputs.available == 'true'
         working-directory: sdk
         run: bash ../scripts/run-and-annotate.sh "app testnet deployment" node dist/deploy/app-testnet.js --wasm-dir ../contracts/target/wasm32v1-none/release --out ../app/public/testnet.json
       - name: Commit the deployment
+        if: steps.tax.outputs.available == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

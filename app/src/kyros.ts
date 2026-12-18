@@ -2,7 +2,7 @@
 import { Asset, Keypair, Operation, scValToNative } from '@stellar/stellar-sdk';
 import { fmtNumber, t } from './i18n';
 import { taxDestinationFor } from './config';
-import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros-sdk';
+import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros';
 import {
   abroadTerms,
   daysFromCivil,
@@ -16,7 +16,19 @@ import {
   periodStart,
   requestRef,
   requestTerms,
-  suggestSetup,
+  taxSetup,
+  taxAssess,
+  reserveInstruction,
+  verifyInstruction,
+  validateRule,
+  type ReserveInstruction,
+  serviceClientTerms,
+  checkVatNumber,
+  type ViesCheck,
+  type InstructionOptions,
+  type TaxOperation,
+  type TaxAssessment,
+  type TaxBinding,
   taxYearStart,
   split,
   termsFromPack,
@@ -36,7 +48,6 @@ import {
   walletPaymentsRpc,
   type PaidAsset,
   type WalletPayment,
-  clientTerms,
   clientTermsOp,
   inputVatPlan,
   mixedPayers,
@@ -75,7 +86,7 @@ import {
   type Setup,
   type Transfer,
   type VaultEventRow,
-} from 'kyros-sdk';
+} from 'kyros';
 import { loadHolidays, loadPack } from './packs';
 import { Chain, localKey, store } from './chain';
 import type { Wallet } from './wallet/types';
@@ -90,17 +101,176 @@ export interface Answers {
   revenue: number;
   /** A regime picked by name rather than by VAT (Argentina's monotributo). */
   regime?: string;
+  /** The answers to the tax-profile questions (only those asked); an unanswered one stays absent. */
+  profile?: Record<string, unknown>;
 }
 
 export interface Plan {
   setup: Setup;
+  /** The setup's split, as an estimate: what the vault is configured with is `preview.rule`. */
   rule: Rule;
   pack: RulePack;
+  /** The tax service's assessment of these answers: figures, eligibility, what is missing. */
+  assessment: TaxAssessment;
+  /** The exact request assessed, to ask for the reserve instruction. */
+  request: Record<string, unknown>;
+  /**
+   * What the service can back for a new vault of this owner (upper bounds included, provisional
+   * parts left out), to show before creating it. Null when nothing can be backed (`previewError`).
+   */
+  preview: ReserveInstruction | null;
+  previewError?: string;
 }
 
-export function makePlan(pack: RulePack, a: Answers): Plan {
-  const setup = suggestSetup(pack, { activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
-  return { setup, rule: setup.rule, pack };
+/** The parts of a plan: whether an upper bound needs the user's word, and what is left out. */
+export const planParts = (plan: Plan) => ({
+  upperBound: (plan.preview?.parts ?? []).some((p) => p.basis === 'upper-bound-confirmed'),
+  /** No VAT charged (reverse charge, exemption, export...) on facts the owner has to confirm. */
+  vatConditions: (plan.preview?.parts ?? []).find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed') ?? null,
+  blocked: plan.preview?.blocked ?? [],
+  rule: plan.preview?.rule ?? null,
+});
+
+const networkOf = (chain: Chain): TaxOperation['network'] => (chain.cfg.network === 'mainnet' ? 'mainnet' : 'testnet');
+const setupOp = (chain: Chain, owner: string): TaxOperation => ({ kind: 'vault-setup', network: chain.cfg.network === 'mainnet' ? 'mainnet' : 'testnet', owner });
+
+export async function makePlan(pack: RulePack, a: Answers, chain?: Chain, owner?: string): Promise<Plan> {
+  const { setup, assessment, request } = await taxSetup({ ...(a.profile ?? {}), jurisdiction: pack.id, activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
+  let preview: ReserveInstruction | null = null;
+  let previewError: string | undefined;
+  if (chain && owner) {
+    try {
+      // A look at what could be backed: the owner still confirms an upper bound and VAT conditions before anything is created.
+      preview = await reserveInstruction(request, assessment.token, { operation: setupOp(chain, owner), confirmUpperBound: true, confirmVatConditions: true, partial: true });
+    } catch (e) {
+      previewError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  return { setup, rule: setup.rule, pack, assessment, request, preview, ...(previewError ? { previewError } : {}) };
+}
+
+/** The reserve bps a vault's tax basis set (0 when its reserve was left out). */
+export const basisReserveBps = (b: NonNullable<VaultInfo['taxBasis']>) => b.parts?.find((p) => p.part === 'reserve')?.bps ?? b.reserveBps ?? 0;
+
+/**
+ * Whether the rules behind a vault's reserve changed since it was set up: a new pack version
+ * (a law change, a fix) or new verification knowledge, or a different reserve for the same
+ * figures. Only tells the user: the vault changes when the user signs a new rule.
+ */
+export async function taxBasisReview(v: VaultInfo): Promise<{ changed: false } | { changed: true; reserveBps?: number; provisional: boolean; from: TaxBinding; to: TaxBinding }> {
+  if (!v.taxBasis) return { changed: false };
+  const now = await taxAssess(v.taxBasis.request);
+  const b = v.taxBasis.binding;
+  const bps = now.result.recommendedBps;
+  const changed = now.binding.pack.version !== b.pack.version || now.binding.knowledge !== b.knowledge || (bps !== undefined && bps !== basisReserveBps(v.taxBasis));
+  if (!changed) return { changed: false };
+  return { changed: true, reserveBps: bps, provisional: now.eligibility.reserve.provisional.some((c) => c !== 'vat' && c !== 'prepayment'), from: b, to: now.binding };
+}
+
+/** Whether a vault was set up before tax profiles: its split was never backed by the service for the user's case. */
+export const needsProfile = (v: VaultInfo) => !v.profile && !v.taxBasis;
+
+/** The profile a vault's split is worked out from: the saved one, or what onboarding asked. */
+export function vaultRequest(v: VaultInfo): Record<string, unknown> {
+  const p = v.profile ?? v.taxBasis?.request;
+  if (p) return p;
+  const a = v.answers;
+  return { jurisdiction: a.packId, activity: a.activity, client: a.client, revenue: a.revenue, ...(a.region ? { region: a.region } : {}), ...(v.presetId ? { presetId: v.presetId } : {}) };
+}
+
+/** Keeps the user's answers with the vault without changing its split (that needs a signed rule). */
+export function saveProfile(v: VaultInfo, profile: Record<string, unknown>): VaultInfo {
+  const next = { ...v, profile };
+  saveVault(next);
+  return next;
+}
+
+/** What the service could back for this vault now (nothing is used or signed): to compare with the current split. */
+export async function previewTaxRule(chain: Chain, v: VaultInfo, request: Record<string, unknown>): Promise<{ assessment: TaxAssessment; instruction: ReserveInstruction | null; error?: string }> {
+  const assessment = await taxAssess(request);
+  const operation: TaxOperation = { kind: 'rule-update', network: networkOf(chain), owner: v.owner, vault: v.vault, current: v.rule };
+  try {
+    return { assessment, instruction: await reserveInstruction(request, assessment.token, { operation, confirmUpperBound: true, partial: true }) };
+  } catch (e) {
+    return { assessment, instruction: null, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Asks the user to accept an upper bound (a reserve that can only be too high); false keeps things as they are. */
+export type ConfirmUpper = (pct: string) => Promise<boolean>;
+export const confirmUpperDialog: ConfirmUpper = async (pct) => window.confirm(`${t('planUpperBound')} (${pct})\n\n${t('planUpperBoundSub')}\n\n${t('planConfirmUpperBound')}?`);
+
+/** The owner confirms the facts a VAT treatment without VAT charged rests on. */
+export type ConfirmVat = (treatment: string, conditions: string[]) => Promise<boolean>;
+export const confirmVatDialog: ConfirmVat = async (treatment, conditions) => window.confirm(`${t('vatConditionsTitle')} (${treatment})\n\n${conditions.map((c) => `• ${c}`).join('\n')}\n\n${t('vatConditionsConfirm')}?`);
+
+/** For a part the service cannot back now that the vault sets aside: the owner keeps it, removes it, or stops (null). */
+export type DecideBlocked = (part: 'vat' | 'reserve', currentPct: string, reason: string) => Promise<'keep' | 'remove' | null>;
+export const decideBlockedDialog: DecideBlocked = async (part, pct, reason) => {
+  const name = part === 'vat' ? t('vat') : t('incomeReserveShort');
+  if (window.confirm(`${name}: ${t('blockedKeepQ')} (${pct})\n\n${reason}\n\n${t('blockedKeepSub')}`)) return 'keep';
+  if (window.confirm(`${name}: ${t('blockedRemoveQ')} ${pct}?\n\n${t('blockedRemoveSub')}`)) return 'remove';
+  return null;
+};
+
+export interface ChangeDecisions {
+  confirmVat?: ConfirmVat;
+  decide?: DecideBlocked;
+}
+
+/**
+ * The service's instruction for a change to an existing vault (or a new one when moving). A part
+ * the service cannot back stops the change (a vault never loses its reserve because a figure is
+ * provisional), unless the user chose partial; then what the vault sets aside now for that part
+ * is kept or removed only by the owner's explicit decision. An upper bound, and VAT not charged
+ * on stated facts, are used only once the user accepts them.
+ */
+async function changeInstruction(request: Record<string, unknown>, operation: TaxOperation, confirmUpper: ConfirmUpper, o: { partial?: boolean } & ChangeDecisions = {}): Promise<ReserveInstruction> {
+  const a = await taxAssess(request);
+  // A look first, without using anything: what the service could back and how. Keeping the
+  // current parts here only shows what is blocked; the owner decides below.
+  const look = await reserveInstruction(request, a.token, { operation, confirmUpperBound: true, confirmVatConditions: true, onBlocked: { vat: 'keep', reserve: 'keep' }, partial: true });
+  // Leaving parts out is only ever the user's explicit choice (a move with the verified parts only).
+  if (look.blocked.length && !o.partial) throw new Error(`${t('planBlocked')}: ${look.blocked.map((b) => `${b.part === 'vat' ? t('vat') : t('incomeReserveShort')}: ${b.reason}`).join(' · ')}`);
+  const upper = look.parts.find((p) => p.basis === 'upper-bound-confirmed');
+  if (upper && !(await confirmUpper(`${(upper.bps / 100).toLocaleString()} %`))) throw new Error(t('planUpperBound'));
+  const vatCond = look.parts.find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed');
+  if (vatCond && !(await (o.confirmVat ?? confirmVatDialog)(vatCond.vat?.treatment ?? '', vatCond.conditions ?? []))) throw new Error(t('vatConditionsTitle'));
+  const onBlocked: NonNullable<InstructionOptions['onBlocked']> = {};
+  for (const b of look.blocked.filter((x) => x.decision)) {
+    const d = await (o.decide ?? decideBlockedDialog)(b.part, `${((b.current ?? 0) / 100).toLocaleString()} %`, b.reason);
+    if (!d) throw new Error(t('planBlocked'));
+    onBlocked[b.part] = d;
+  }
+  const open = look.blocked.some((x) => !x.decision);
+  return reserveInstruction(request, a.token, {
+    operation,
+    ...(upper ? { confirmUpperBound: true } : {}),
+    ...(vatCond ? { confirmVatConditions: true } : {}),
+    onBlocked,
+    ...(o.partial && open ? { partial: true } : {}),
+  });
+}
+
+/**
+ * A new split for an existing vault, from the service only: the vault's profile with `changes`
+ * (expenses recorded, a fixed fee, answers updated) is assessed again, the service backs each
+ * part (a provisional one never), the instruction is checked once for this vault, owner and
+ * network, and the owner signs exactly that rule. The vault applies it after its notice.
+ */
+export async function proposeTaxRule(chain: Chain, wallet: Wallet, v: VaultInfo, changes: Record<string, unknown>, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { upgrade?: boolean } = {}): Promise<{ hash: string; instruction: ReserveInstruction; vault: VaultInfo }> {
+  // A vault from before tax profiles changes only through its upgrade, where the user sees and compares the new split.
+  const base = v.profile ?? v.taxBasis?.request ?? (o.upgrade ? vaultRequest(v) : undefined);
+  if (!base) throw new Error(t('profileNeeded'));
+  const request = { ...base, ...changes };
+  const operation: TaxOperation = { kind: 'rule-update', network: networkOf(chain), owner: wallet.address, vault: v.vault, current: v.rule };
+  const instruction = await changeInstruction(request, operation, confirmUpper);
+  validateRule(instruction.rule);
+  await verifyInstruction(instruction.token, operation, instruction.rule);
+  const hash = rememberMine(v, await wallet.signAndSend(chain.client.proposeRuleOp(v.vault, instruction.rule)));
+  const next: VaultInfo = { ...v, profile: request, taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: instruction.rule, request } };
+  saveVault(next);
+  return { hash, instruction, vault: next };
 }
 
 export interface VaultInfo {
@@ -133,6 +303,22 @@ export interface VaultInfo {
   shopInboxes?: Record<number, string>;
   /** The business's other wallets: what they receive is income of the same business. */
   wallets?: BusinessWallet[];
+  /**
+   * The assessment the reserve was set up from: profile, tax year, currency and rule version,
+   * and whether its figures were actionable or a provisional figure the user confirmed. A later
+   * law change or fix is detected against it; the vault is never changed without the user.
+   */
+  taxBasis?: {
+    binding: TaxBinding;
+    /** The parts the service backed (VAT, reserve) and how; a vault from before parts has only `reserveBps`. */
+    parts?: ReserveInstruction['parts'];
+    blocked?: ReserveInstruction['blocked'];
+    rule?: Rule;
+    reserveBps?: number;
+    request: Record<string, unknown>;
+  };
+  /** The latest tax profile the user gave (the request assessed), even before a new rule is signed. */
+  profile?: Record<string, unknown>;
   /** One payment address per client, each splitting with that client's VAT and withholding. */
   clients?: ClientAddress[];
   /** Public money (a CBDC, a government's digital dollar) the vault was asked to accept, and what it is worth like. */
@@ -158,6 +344,9 @@ export interface ClientAddress extends ClientProfile {
   /** The client's cross-border consumer sales were above the One-Stop Shop threshold when it was made. */
   oss?: boolean;
   createdAt: string;
+  /** The last day the VIES check behind a reverse charge counts (none: no proven check). */
+  termsValidUntil?: string;
+  termsCheckedAt?: string;
 }
 
 export interface BusinessWallet {
@@ -175,7 +364,10 @@ export interface PendingMove {
   packId: string;
   region?: string;
   presetId: string;
+  /** The split the plan showed; what is signed is the service's instruction at signing time. */
   rule: Rule;
+  /** The tax profile in the new country, assessed again when the move is signed. */
+  request?: Record<string, unknown>;
   /** The day the new residence starts, YYYY-MM-DD. */
   date: string;
   kind: 'rule' | 'vault';
@@ -283,17 +475,25 @@ export function savedVault(owner: string, deployedAt: string): VaultInfo | null 
   return v.deployedAt === deployedAt ? v : null;
 }
 
-export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void): Promise<VaultInfo> {
+export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, o: { confirmUpperBound?: boolean; confirmVatConditions?: boolean; partial?: boolean } = {}): Promise<VaultInfo> {
   const cfg = chain.cfg;
+  // The whole split (VAT and reserve) comes from the service's instruction for this assessment and
+  // this owner: verified parts, an upper bound only if the user accepted it, never a provisional one.
+  const operation = setupOp(chain, wallet.address);
+  const instruction = await reserveInstruction(plan.request, plan.assessment.token, { operation, ...o });
+  const confirmed = instruction.rule;
+  validateRule(confirmed);
   const fp = chain.feePayer;
   onStep(t('stepFeePayer'));
   await chain.fundFeePayer(wallet, onStep);
   // The vault moves due dates past weekends and the holidays the registry publishes for the country.
   const terms = termsFromPack(plan.pack, plan.setup.presetId, new Date(), { holidayRegistry: cfg.registry || undefined });
   onStep(t('stepVault'));
+  // Once, right before signing: the rule deployed is exactly the one the service authorized.
+  await verifyInstruction(instruction.token, operation, confirmed);
   const vault = await chain.client.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
     owner: wallet.address,
-    rule: plan.rule,
+    rule: confirmed,
     taxDestination: taxDestinationFor(cfg, wallet.address),
     // End-to-end test builds add one second of notice, so the public counter on the website leaves their vaults out.
     noticeSecs: BigInt(cfg.noticeSecs) + (import.meta.env.VITE_KYROS_E2E ? 1n : 0n),
@@ -308,10 +508,12 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
     inbox: inbox.contractId,
     owner: wallet.address,
     answers,
-    rule: plan.rule,
+    rule: confirmed,
     presetId: plan.setup.presetId,
     createdAt: new Date().toISOString(),
     deployedAt: cfg.deployedAt,
+    taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: confirmed, request: plan.request },
+    profile: plan.request,
   };
   store.set(key(wallet.address), JSON.stringify(info));
   return info;
@@ -375,6 +577,11 @@ export interface Snapshot {
   /** Open scheduled payments. */
   scheduled: ScheduledPayment[];
   pack: RulePack | null;
+  /**
+   * The income-tax buckets of the vault's preset, from the tax engine; null when the engine did
+   * not answer: then nothing may be paid from the reserve by that classification.
+   */
+  incomeBuckets: string[] | null;
   holidays?: HolidayData;
   conversion: Awaited<ReturnType<Chain['client']['conversion']>>;
   pendingConversionAt: bigint | null;
@@ -446,7 +653,8 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
   const states = await Promise.all(ids.flatMap((id) => tokens.map(([tk, which]) => safe(async () => ({ id, tk, which, p: await c.period(v.vault, id, tk) }), null))));
   const [pack, holidays] = await Promise.all([packP, holidaysP]);
   const workdays = pack?.calendar.workdays;
-  const incomeBuckets = pack && v.presetId ? incomeTaxBuckets(pack, v.presetId) : [];
+  const engineBuckets: string[] | null = pack && v.presetId ? await safe(() => incomeTaxBuckets(pack, v.presetId), null as string[] | null) : [];
+  const incomeBuckets = engineBuckets ?? [];
   const notice = (bucket: string, id: number) => (v.notices ?? []).find((n) => n.bucket === bucket && n.fromPeriod <= id && id <= n.toPeriod);
   const held: Held[] = [];
   const buckets: Snapshot['buckets'] = {};
@@ -485,7 +693,7 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
       return { date: dayString(payBy(legal, workdays, holidays)), legal: n.date, lock: n.date, kind: 'income' as const, bucket: n.bucket, amount: { kind: 'notice' as const }, what: t('noticeDeadline', { year: n.taxYear.slice(0, 4) }) };
     });
   const deadlines = pack && v.presetId
-    ? safe(async () => [...upcomingDeadlines(pack, v.presetId, new Date(), 400, holidays), ...fromNotices].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)), [] as Deadline[])
+    ? safe(async () => [...(await upcomingDeadlines(pack, v.presetId, new Date(), 400, holidays)), ...fromNotices].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)), [] as Deadline[])
     : Promise.resolve([] as Deadline[]);
   const scheduled = safe(() => c.scheduledPayments(v.vault), [] as ScheduledPayment[]);
   const [conversion, pending, feed, dl, sch] = await Promise.all([
@@ -537,6 +745,7 @@ export async function snapshot(chain: Chain, v: VaultInfo): Promise<Snapshot> {
     figures: [...figs.values()].sort((a, b) => a.id - b.id),
     scheduled: sch,
     pack,
+    incomeBuckets: engineBuckets,
     holidays,
     conversion,
     pendingConversionAt: pending,
@@ -581,7 +790,7 @@ export async function applyNotice(chain: Chain, wallet: Wallet, v: VaultInfo, ki
   const { from, to } = taxYearPeriods(kind, pack, n.taxYearStart);
   const day = Number(daysFromCivil(BigInt(n.date.slice(0, 4)), Number(n.date.slice(5, 7)), Number(n.date.slice(8))));
   const hashes: string[] = [];
-  const names = incomeTaxBuckets(pack, v.presetId);
+  const names = await incomeTaxBuckets(pack, v.presetId);
   for (const bucket of names) {
     onStep(t('settingDue', { what: bucket }));
     hashes.push(await wallet.signAndSend(chain.client.setDueOp(v.vault, { bucket, fromPeriod: from, toPeriod: to, day })));
@@ -774,8 +983,22 @@ export async function sweepInbox(chain: Chain, v: VaultInfo): Promise<number> {
 // payments through a link or from another chain split right from then on.
 
 /** Makes the address for clients abroad: a second inbox (fee payer) whose payments the vault books without VAT (owner signs). */
+/**
+ * The address for clients abroad splits with no VAT: that is right only for the supplies the
+ * service says so (a business in another EU state, exports, services outside the scope), on
+ * facts the owner confirms. The service gives the treatment and its conditions; nothing is
+ * assumed from "abroad".
+ */
+async function confirmAbroad(v: VaultInfo, confirmVat: ConfirmVat = confirmVatDialog): Promise<void> {
+  const pack = await loadPack(v.answers.packId);
+  const s = await serviceClientTerms(pack, v.rule, { country: pack.country === 'DE' ? 'FR' : 'DE', business: true }, supplyOf(v));
+  if (s.vatBps !== 0) throw new Error(`${t('clientVatUndecided')}: ${s.missing.join('; ') || s.treatment}`);
+  if (!(await confirmVat(s.treatment, [...s.conditions, t('abroadOnlyThese')]))) throw new Error(t('vatConditionsTitle'));
+}
+
 export async function ensureAbroadInbox(chain: Chain, wallet: Wallet, v: VaultInfo, onStep: (s: string) => void): Promise<VaultInfo> {
   if (v.abroadInbox) return v;
+  await confirmAbroad(v);
   const cfg = chain.cfg;
   onStep(t('stepInbox'));
   await chain.ensureAccount(chain.feePayer.publicKey());
@@ -847,6 +1070,8 @@ function settle(v: VaultInfo, id: string): void {
 
 /** Owner: takes a suspect's VAT back (after the notice) and books that wallet's next payments without VAT. */
 export async function reclaimAbroadVat(chain: Chain, wallet: Wallet, v: VaultInfo, x: AbroadSuspect, onStep: (s: string) => void): Promise<void> {
+  // Taking VAT back from the reserve is right only if that payment really carried no VAT.
+  await confirmAbroad(v);
   onStep(t('reclaiming'));
   rememberMine(v, await wallet.signAndSend(chain.client.proposeCorrectionOp(v.vault, { period: x.period, token: x.token, bucket: 'vat', amount: x.vat })));
   settle(v, x.id);
@@ -891,19 +1116,30 @@ const sameRule = (a: Rule, b: Rule) => a.vatBps === b.vatBps && JSON.stringify(a
 const nowSecs = () => BigInt(Math.floor(Date.now() / 1000));
 const dayStart = (d: string) => BigInt(Math.floor(Date.parse(`${d}T00:00:00Z`) / 1000));
 
+/**
+ * What of a vault's profile still holds in another country: the activity and its figures. The
+ * household, regime, withholdings and payments belong to the old country's tax and are asked again.
+ */
+function portableProfile(v: VaultInfo): Record<string, unknown> {
+  const p = v.profile ?? v.taxBasis?.request ?? {};
+  const keep = ['activity', 'client', 'revenue', 'expenses'];
+  return Object.fromEntries(Object.entries(p).filter(([k]) => keep.includes(k)));
+}
+
 /** The vault's calendar as `scheduleMove` takes it. */
 function calendarPeriod(k: PeriodKind): CalendarPeriod | 'Seconds' {
   return k.kind === 'Months' ? (`Months${k.months}` as CalendarPeriod) : k.kind;
 }
 
 /** What a move to `pack` on `date` means for this vault: the new rule and preset, and how it is done. */
-export async function planMove(chain: Chain, v: VaultInfo, s: Snapshot, pack: RulePack, region: string | undefined, date: string): Promise<{ move: PendingMove; schedule: MoveSchedule; plan: Plan }> {
-  const answers = { ...v.answers, packId: pack.id, region };
-  const plan = makePlan(pack, answers);
+export async function planMove(chain: Chain, v: VaultInfo, s: Snapshot, pack: RulePack, region: string | undefined, date: string, answersThere: Record<string, unknown> = {}): Promise<{ move: PendingMove; schedule: MoveSchedule; plan: Plan }> {
+  const answers: Answers = { ...v.answers, packId: pack.id, region, profile: { ...portableProfile(v), ...answersThere } };
+  // What the service can back in the new country for this owner; signing asks again.
+  const plan = await makePlan(pack, answers, chain, v.owner);
   const conf = s.periodKind && s.dues ? { period: s.periodKind, dues: s.dues } : await chain.client.config(v.vault);
-  const schedule = scheduleMove(
+  const schedule = await scheduleMove(
     { period: calendarPeriod(conf.period), dues: conf.dues, following: !!s.feed, noticeSecs: BigInt(chain.cfg.noticeSecs) },
-    { pack, presetId: plan.setup.presetId, reserves: plan.rule.buckets },
+    { pack, presetId: plan.setup.presetId, reserves: (plan.preview?.rule ?? plan.rule).buckets },
     date,
   );
   const rule = schedule.plan.rule;
@@ -917,6 +1153,7 @@ export async function planMove(chain: Chain, v: VaultInfo, s: Snapshot, pack: Ru
     // Another calendar: the payment address moves a notice after it is signed, so it is signed a notice before the day.
     ...(schedule.plan.sameVault ? {} : { signFrom: String(dayStart(date) - BigInt(chain.cfg.noticeSecs)) }),
     wasFollowing: !!s.feed,
+    request: plan.request,
   };
   return { move, schedule, plan: { ...plan, rule } };
 }
@@ -927,11 +1164,20 @@ export function canSignMove(m: PendingMove): boolean {
 }
 
 /** Owner: signs the move. Same calendar: the rule for the day. Another calendar: a new vault and the payment address moving to it. */
-export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void): Promise<VaultInfo> {
+export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move: PendingMove, onStep: (s: string) => void, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { partial?: boolean } & ChangeDecisions = {}): Promise<VaultInfo> {
   let m = move;
   const hashes: string[] = [];
   const c = chain.client;
-  const next: VaultInfo = { ...v, move: { ...m } };
+  // The split in the new country comes from the service now, for this vault (same calendar) or
+  // for a new vault of this owner (another calendar): never the rule kept from the plan.
+  const request = m.request ?? (v.profile || v.taxBasis ? { ...portableProfile(v), jurisdiction: m.packId, region: m.region, presetId: m.presetId } : undefined);
+  if (!request) throw new Error(t('profileNeeded'));
+  const operation: TaxOperation = m.kind === 'rule' ? { kind: 'rule-update', network: networkOf(chain), owner: wallet.address, vault: v.vault, current: v.rule } : setupOp(chain, wallet.address);
+  const instruction = await changeInstruction(request, operation, confirmUpper, o);
+  validateRule(instruction.rule);
+  m = { ...m, rule: instruction.rule };
+  await verifyInstruction(instruction.token, operation, instruction.rule);
+  const next: VaultInfo = { ...v, move: { ...m }, profile: request, taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: instruction.rule, request } };
   if (m.kind === 'rule') {
     if (m.wasFollowing) {
       onStep(t('moveStepUnfollow'));
@@ -970,7 +1216,7 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
     // Each client's address splits with that client's VAT in the new country.
     const byClient: Record<string, ClientTerms> = {};
     for (const cl of v.clients ?? []) {
-      byClient[cl.id] = clientTerms(pack, m.rule, cl, { crossBorderB2cEur: cl.oss ? Infinity : 0 });
+      byClient[cl.id] = onChainTerms(await clientTermsFor(pack, m.rule, v, cl));
       hashes.push(await wallet.signAndSend(clientTermsOp(c, nv.contractId, cl.inbox, byClient[cl.id])));
     }
     m = { ...m, clientTerms: byClient };
@@ -1231,6 +1477,75 @@ export function figuresWithOutside(s: Snapshot, v: VaultInfo): PeriodFigures[] {
 
 // ---- One payment address per client ----
 
+/** The supply the vault's activity makes, as the VAT layer reads it. */
+const supplyOf = (v: VaultInfo) => {
+  const activity = String((v.profile ?? v.taxBasis?.request ?? {}).activity ?? v.answers.activity ?? '');
+  return { supplyKind: activity === 'ecommerce' ? ('goods' as const) : ('services' as const), art59: ['software', 'consulting', 'creative'].includes(activity) };
+};
+const TREATMENT: Record<string, ClientTerms['treatment']> = {
+  'domestic-taxed': 'domestic',
+  'reverse-charge': 'reverse-charge',
+  'destination-taxed': 'oss-buyer-country',
+  'export-exempt': 'outside-eu',
+  'outside-scope': 'outside-eu',
+};
+
+/**
+ * A client's terms from the tax service: the VAT of the place of supply (never the buyer's
+ * country alone) and the reserve less what the client withholds. Undecided VAT stops here; VAT
+ * not charged on stated facts needs the owner's confirmation.
+ */
+export type ClientTermsNow = ClientTerms & { status: string; legalBasis: string[]; obligations: string[]; validUntil?: string; viesUnavailable?: string };
+
+/**
+ * The VIES answer for a business client with a VAT number, signed by the service. Unreachable VIES
+ * gives no evidence (the service then asks the owner to confirm the conditions); a negative answer
+ * is passed on as it came, so the service charges VAT.
+ */
+async function viesFor(c: ClientProfile): Promise<{ vies?: ViesCheck; unavailable?: string }> {
+  if (!c.business || !c.vatId || !c.country) return {};
+  const a = await checkVatNumber(c.country, c.vatId).catch((e: unknown) => ({ unavailable: e instanceof Error ? e.message : 'VIES' }));
+  if ('valid' in a) return { vies: a };
+  if ('unavailable' in a) return { unavailable: a.unavailable };
+  return {};
+}
+
+export async function clientTermsFor(pack: RulePack, rule: Rule, v: VaultInfo, c: ClientProfile & { oss?: boolean }, confirmVat: ConfirmVat | null = confirmVatDialog): Promise<ClientTermsNow> {
+  const { vies, unavailable } = await viesFor(c);
+  const s = await serviceClientTerms(pack, rule, { country: c.country, business: c.business, ...(c.vatId ? { vatId: c.vatId } : {}), ...(c.withholdingBps ? { withholdingBps: c.withholdingBps } : {}), ...(vies ? { vies } : {}) }, { ...supplyOf(v), ...(c.oss ? { ossOptIn: true } : {}) });
+  if (s.vatBps === null) throw new Error(`${t('clientVatUndecided')}: ${s.missing.join('; ')}`);
+  if (s.status === 'conditions' && confirmVat && !(await confirmVat(s.treatment, s.conditions))) throw new Error(t('vatConditionsTitle'));
+  return {
+    vatBps: s.vatBps,
+    withholdingBps: s.withholdingBps,
+    buckets: s.buckets,
+    treatment: TREATMENT[s.treatment] ?? (s.treatment as ClientTerms['treatment']),
+    evidence: s.evidence,
+    status: s.status,
+    legalBasis: s.legalBasis,
+    obligations: s.obligations,
+    ...(s.validUntil ? { validUntil: s.validUntil } : {}),
+    ...(unavailable ? { viesUnavailable: unavailable } : {}),
+  };
+}
+
+/** What the app keeps of a client's terms besides those registered on chain. */
+const checkOf = (terms: ClientTermsNow) => ({ termsValidUntil: terms.validUntil, termsCheckedAt: new Date().toISOString() });
+const onChainTerms = (terms: ClientTermsNow): ClientTerms => ({ vatBps: terms.vatBps, withholdingBps: terms.withholdingBps, buckets: terms.buckets, treatment: terms.treatment, evidence: terms.evidence });
+
+/**
+ * A reverse charge rests on a VIES check that only counts for a while. The address on chain keeps
+ * splitting with the terms it was given (the contract does not read dates): the payments still
+ * reach the owner's vault, but after this day nothing is set aside for VAT until the number is
+ * checked again. `expired`: past the day; `unchecked`: a reverse charge with no recorded check.
+ */
+export function clientCheckState(c: ClientAddress, today = new Date().toISOString().slice(0, 10)): 'ok' | 'expired' | 'unchecked' {
+  if (c.terms.treatment !== 'reverse-charge') return 'ok';
+  if (!c.termsValidUntil) return 'unchecked';
+  return today > c.termsValidUntil ? 'expired' : 'ok';
+}
+
+
 /**
  * Makes a client's own payment address: an inbox (made by the fee payer) whose
  * payments the vault splits with that client's VAT and withholding (the owner
@@ -1238,21 +1553,21 @@ export function figuresWithOutside(s: Snapshot, v: VaultInfo): PeriodFigures[] {
  * share one.
  */
 export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack: RulePack, c: ClientProfile & { name: string; oss?: boolean }, onStep: (s: string) => void): Promise<VaultInfo> {
-  const terms = clientTerms(pack, v.rule, c, { crossBorderB2cEur: c.oss ? Infinity : 0 });
+  const terms = await clientTermsFor(pack, v.rule, v, c);
   await chain.ensureAccount(chain.feePayer.publicKey());
   onStep(t('stepInbox'));
   const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(chain.cfg.wasm.inbox, 'hex'), v.vault);
   onStep(t('clientSigning'));
-  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, inbox.contractId, terms));
-  const client: ClientAddress = { ...c, id: inbox.contractId, inbox: inbox.contractId, terms, createdAt: new Date().toISOString() };
+  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, inbox.contractId, onChainTerms(terms)));
+  const client: ClientAddress = { ...c, id: inbox.contractId, inbox: inbox.contractId, terms: onChainTerms(terms), ...checkOf(terms), createdAt: new Date().toISOString() };
   const next = { ...v, clients: [...(v.clients ?? []), client] };
   saveVault(next);
   return next;
 }
 
 /** The terms a client's address should have now (after a change of country or of the reserve). */
-export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress): ClientTerms {
-  return clientTerms(pack, v.rule, c, { crossBorderB2cEur: c.oss ? Infinity : 0 });
+export function clientTermsNow(v: VaultInfo, pack: RulePack, c: ClientAddress, confirmVat: ConfirmVat | null = null): Promise<ClientTermsNow> {
+  return clientTermsFor(pack, v.rule, v, c, confirmVat);
 }
 
 export const sameTerms = (a: ClientTerms, b: ClientTerms) =>
@@ -1263,9 +1578,10 @@ export async function updateClient(chain: Chain, wallet: Wallet, v: VaultInfo, p
   const clients = [...(v.clients ?? [])];
   const i = clients.findIndex((c) => c.id === id);
   if (i < 0) return v;
-  const terms = clientTermsNow(v, pack, clients[i]);
-  await wallet.signAndSend(clientTermsOp(chain.client, v.vault, clients[i].inbox, terms));
-  clients[i] = { ...clients[i], terms };
+  const terms = await clientTermsNow(v, pack, clients[i], confirmVatDialog);
+  // The same terms (a VIES check renewed): nothing to sign, only the new check is kept.
+  if (!sameTerms(clients[i].terms, terms)) await wallet.signAndSend(clientTermsOp(chain.client, v.vault, clients[i].inbox, onChainTerms(terms)));
+  clients[i] = { ...clients[i], terms: onChainTerms(terms), ...checkOf(terms) };
   const next = { ...v, clients };
   saveVault(next);
   return next;
@@ -1350,16 +1666,15 @@ export function vatHeld(chain: Chain, s: Snapshot, currency: string): VatHeld[] 
 }
 
 /** Input VAT on the year's expenses that the VAT reserve can give back now. */
-export function inputVatFor(chain: Chain, v: VaultInfo, s: Snapshot, list = loadExpenses(v.vault)): InputVatPlan | null {
+export async function inputVatFor(chain: Chain, v: VaultInfo, s: Snapshot, list = loadExpenses(v.vault)): Promise<InputVatPlan | null> {
   if (!s.pack || !s.periodKind) return null;
-  const kind = s.periodKind;
-  return inputVatPlan(list, vatHeld(chain, s, s.pack.currency), (d) => periodOf(kind, BigInt(Math.floor(Date.parse(`${d}T12:00:00Z`) / 1000))));
+  return inputVatPlan(list, vatHeld(chain, s, s.pack.currency), s.periodKind);
 }
 
 /** Owner: proposes the corrections of the plan (they apply by themselves after the notice) and marks the expenses. */
 export async function reclaimInputVat(chain: Chain, wallet: Wallet, v: VaultInfo, s: Snapshot, onStep: (s: string) => void): Promise<Expense[]> {
   const list = loadExpenses(v.vault);
-  const plan = inputVatFor(chain, v, s, list);
+  const plan = await inputVatFor(chain, v, s, list);
   if (!plan || !plan.claims.length) return list;
   for (const c of plan.claims) {
     onStep(t('reclaimingInputVat', { amount: money(c.amount, tokenCode(chain, c.token)) }));
@@ -1513,7 +1828,7 @@ export async function addPublicToken(chain: Chain, wallet: Wallet, v: VaultInfo,
   if (check.canAuthorizeHere && pm && check.toAuthorize.length) {
     onStep(t('pmAuthorizing'));
     const issuerKey = Keypair.fromSecret(pm.issuerSecret);
-    for (const holder of check.toAuthorize) await chain.sendAs(issuerKey, c.authorizeHolderOp(check.contract, holder));
+    for (const holder of check.toAuthorize) await chain.sendIdempotentAs(issuerKey, () => c.authorizeHolderOp(check.contract, holder));
   }
   onStep(t('pmSigning'));
   rememberMine(v, await wallet.signAndSend(c.proposeTokenOp(v.vault, check.contract)));

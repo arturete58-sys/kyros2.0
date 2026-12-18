@@ -206,3 +206,27 @@ export interface Payout {
 export function payoutsToScVal(ps: Payout[]): xdr.ScVal {
   return xdr.ScVal.scvVec(ps.map((p) => struct({ vault: addr(p.vault), gross: i128(p.amount), reference: bytes32(p.reference) })));
 }
+
+/** Reserve that can pay an amount: income-tax buckets, oldest period first. */
+export interface HeldRow {
+  period: number;
+  token: string;
+  bucket: string;
+  amount: bigint;
+}
+
+/**
+ * Which buckets pay `amount`: the given income-tax rows, oldest period
+ * first. Returns the items and what the reserve cannot cover.
+ */
+export function drawFrom(rows: HeldRow[], amount: bigint): { items: ScheduledItem[]; short: bigint } {
+  const items: ScheduledItem[] = [];
+  let left = amount;
+  for (const r of [...rows].sort((a, b) => a.period - b.period)) {
+    if (left <= 0n) break;
+    const take = r.amount < left ? r.amount : left;
+    if (take > 0n) items.push({ period: r.period, token: r.token, bucket: r.bucket, amount: take }), (left -= take);
+  }
+  return { items, short: left };
+}
+

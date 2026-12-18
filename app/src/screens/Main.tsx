@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
-import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, assistantText, guardStopOp, payLinkHash, type AssistantTextKey } from 'kyros-sdk';
-import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
+import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, guardStopOp, payLinkHash } from 'kyros';
+import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
 import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
+import { useEngine, useTaxEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
 import { ArchivedBanner, MoveCard, PreviousVaults } from './Move';
 import { WalletsCard } from './Wallets';
 import { PublicMoneyLink } from './PublicMoney';
@@ -242,6 +244,8 @@ function MixedPayers() {
 export function Home() {
   const { snap, vault, wallet, chain, run, refresh, go } = useApp();
   const [lastTx, setLastTx] = useState<string | null>(null);
+  const engineUp = useTaxEngine();
+  const basis = useEngine(() => (vault?.taxBasis ? taxBasisReview(vault) : null), [vault?.vault, vault?.taxBasis?.binding.issued]);
   if (!vault || !wallet) return null;
   const s = snap;
   const reservedEur = s?.reserved.eur ?? 0n;
@@ -379,6 +383,29 @@ export function Home() {
         </section>
         )}
         {!vault.archivedOf && <PayAddress />}
+        {engineUp === false && <EngineOff />}
+        {needsProfile(vault) && !vault.archivedOf && (
+          <div className="card warn" data-testid="profile-needed">
+            <p className="small" style={{ fontWeight: 600 }}>{t('upgradeTitle')}</p>
+            <p className="tiny">{t('upgradeSub')}</p>
+            <Button small kind="secondary" testid="open-profile" onClick={() => go('profile')}>
+              {t('upgradeOpen')}
+            </Button>
+          </div>
+        )}
+        {basis.data?.changed && (
+          <div className="card warn" data-testid="tax-basis-changed">
+            <p className="small" style={{ fontWeight: 600 }}>{t('taxBasisChanged')}</p>
+            <p className="tiny">
+              {t('taxBasisChangedSub', {
+                current: pct(vault.taxBasis ? basisReserveBps(vault.taxBasis) : 0),
+                next: basis.data.reserveBps === undefined ? '—' : pct(basis.data.reserveBps),
+                version: basis.data.to.pack.version,
+                prov: basis.data.provisional ? t('taxBasisProvisional') : '',
+              })}
+            </p>
+          </div>
+        )}
         <ExpensesCard />
         <WalletsCard />
         {received.length > 0 && (
@@ -1011,10 +1038,10 @@ function GuardCards() {
       {alerts.map((a) => (
         <div key={a.tx} className={`card ${a.severity === 'critical' ? 'danger' : 'warn'}`} data-testid="guard-alert">
           <p className="tiny" style={{ fontWeight: 700 }}>
-            {assistantText(lang, `g_${a.kind}` as AssistantTextKey)}
+            {t(`g_${a.kind}` as Key)}
             {a.readyAt ? ` · ${fmtDateTime(new Date(Number(a.readyAt) * 1000))}` : ''}
           </p>
-          <p className="small">{assistantText(lang, 'guardAdvice')}</p>
+          <p className="small">{t('guardAdvice')}</p>
           {a.detail && <p className="tiny muted mono">{a.detail}</p>}
           <Button
             small
@@ -1022,13 +1049,13 @@ function GuardCards() {
             disabled={!wallet}
             onClick={() =>
               wallet &&
-              run(assistantText(lang, 'a_stop'), async () => {
+              run(t('a_stop'), async () => {
                 await wallet.signAndSend(guardStopOp(chain.client, a, vault.vault, vault.inbox));
                 await refresh();
               })
             }
           >
-            {assistantText(lang, 'a_stop')}
+            {t('a_stop')}
           </Button>
         </div>
       ))}

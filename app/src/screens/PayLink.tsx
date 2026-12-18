@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
-import { EVM_CHAINS, formatAmount } from 'kyros-sdk';
+import { EVM_CHAINS, formatAmount } from 'kyros';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
 import { evmWallets, EvmWallet, type EvmWalletInfo } from '../wallet/evm';
 import { Button, LangPicker, TxLink, useApp } from '../ui';

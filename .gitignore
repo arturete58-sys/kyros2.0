@@ -17,3 +17,6 @@ mutants.out.old/
 # website bundle, built in CI
 site/assets/site.js
 site/assets/site.js.LEGAL.txt
+
+# The tax engine is never bundled into the app (it is called through its API).
+app/vendor/

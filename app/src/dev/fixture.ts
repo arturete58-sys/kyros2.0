@@ -3,7 +3,7 @@
  * every screen with sample data and no network, for looking at the design.
  * Not part of the production build.
  */
-import { calendarOf, duesOfCalendar, periodOf, upcomingDeadlines, type HolidayData, type PeriodKind, type RulePack } from 'kyros-sdk';
+import { calendarOf, duesOfCalendar, periodOf, upcomingDeadlines, type HolidayData, type PeriodKind, type RulePack } from 'kyros';
 import type { Snapshot, VaultInfo } from '../kyros';
 import type { Wallet } from '../wallet/types';
 
@@ -47,7 +47,7 @@ export function fixtureVault(): VaultInfo {
   };
 }
 
-export function fixtureSnapshot(pack: RulePack, holidays?: HolidayData): Snapshot {
+export async function fixtureSnapshot(pack: RulePack, holidays?: HolidayData): Promise<Snapshot> {
   const now = BigInt(Math.floor(Date.now() / 1000));
   const q = periodOf(kind, now);
   const usd = 'CUSDFIXTURE';
@@ -64,7 +64,8 @@ export function fixtureSnapshot(pack: RulePack, holidays?: HolidayData): Snapsho
     ],
     period: q,
     periodKind: kind,
-    deadlines: upcomingDeadlines(pack, 'general', new Date(), 400, holidays),
+    deadlines: await upcomingDeadlines(pack, 'general', new Date(), 400, holidays),
+    incomeBuckets: [],
     figures: [
       { id: q - 1, income: 3_800n * U, withheld: 0n, incomeHeld: 760n * U, incomePaid: 0n },
       { id: q, income: 3_862n * U, withheld: 150n * U, incomeHeld: 772n * U, incomePaid: 0n },

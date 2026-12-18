@@ -6,7 +6,7 @@
  */
 import { Asset, BASE_FEE, Keypair, Networks, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from './i18n';
-import { KyrosClient } from 'kyros-sdk';
+import { KyrosClient } from 'kyros';
 import type { AppConfig } from './config';
 
 const store = {
@@ -80,17 +80,67 @@ export class Chain {
     throw new Error(t('errFriendbot'));
   }
 
-  /** Submits a signed transaction and waits for it. Returns its hash. */
+  /**
+   * Submits a signed transaction and waits for it. Returns its hash.
+   *
+   * Only the same signed transaction is ever sent again (one hash: it can apply at most once), and
+   * only while it can still be included (its time bound): a TRY_AGAIN_LATER answer, or a transaction
+   * dropped before inclusion, is not a failure of the payment. Before reporting one, the status is
+   * read once more. What was seen (send answers, last status, ledgers) goes to the console as
+   * `[tx]` lines, as evidence for intermittent failures.
+   */
   async submit(tx: Transaction): Promise<string> {
-    const sent = await this.server.sendTransaction(tx);
-    if (sent.status === 'ERROR') throw new Error(t('errRejected', { why: sent.errorResult?.result().switch().name ?? 'error' }));
-    // Wait until the transaction can no longer be included (its time bound), not a fixed 40 s: on a busy
-    // network a transaction can land late, and giving up early reports a failure for a payment that went through.
+    const hash = tx.hash().toString('hex');
+    const trace: string[] = [];
+    const log = (x: string) => trace.push(`${new Date().toISOString().slice(11, 19)} ${x}`);
     const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
-    const secs = maxTime > 0 ? Math.min(180, Math.max(40, maxTime - Math.floor(Date.now() / 1000) + 10)) : 40;
-    const done = await this.server.pollTransaction(sent.hash, { attempts: secs, sleepStrategy: () => 1000 });
-    if (done.status !== 'SUCCESS') throw new Error(t('errTxStatus', { tx: sent.hash.slice(0, 8), status: String(done.status) }));
-    return sent.hash;
+    const until = (maxTime > 0 ? Math.min(maxTime + 10, Math.floor(Date.now() / 1000) + 180) : Math.floor(Date.now() / 1000) + 40) * 1000;
+    const send = async () => {
+      const r = await this.server.sendTransaction(tx);
+      const why = r.status === 'ERROR' ? (r.errorResult?.result().switch().name ?? 'error') : '';
+      log(`send ${r.status}${why ? ` ${why}` : ''}${r.latestLedger ? ` ledger ${r.latestLedger}` : ''}`);
+      if (r.status === 'ERROR') throw new Error(t('errRejected', { why }));
+      return r.status;
+    };
+    let status: string = await send().catch((e) => {
+      console.error(`[tx] ${hash} ${trace.join(' | ')}`);
+      throw e;
+    });
+    let last = 'NOT_FOUND';
+    while (Date.now() < until) {
+      // Not accepted yet (busy RPC): the same transaction, a little later.
+      if (status === 'TRY_AGAIN_LATER') {
+        await new Promise((r) => setTimeout(r, 2000));
+        status = await send();
+        continue;
+      }
+      const done = await this.server.pollTransaction(hash, { attempts: 15, sleepStrategy: () => 1000 });
+      last = String(done.status);
+      if (done.status === 'SUCCESS') return hash;
+      if (done.status === 'FAILED') {
+        log(`FAILED ledger ${(done as { ledger?: number }).ledger ?? '?'}`);
+        break;
+      }
+      // Still not found after 15 s: it may have been dropped; the same transaction again.
+      log(`poll NOT_FOUND latest ${(done as { latestLedger?: number }).latestLedger ?? '?'}`);
+      // A rejection now (e.g. txBadSeq) can mean it was already applied: keep reading its status.
+      status = await send().catch(() => 'ERROR');
+      if (status === 'DUPLICATE') status = 'PENDING';
+    }
+    // One last read: it may have been included while waiting.
+    const final = await this.server.getTransaction(hash).catch(() => null);
+    if (final?.status === 'SUCCESS') return hash;
+    last = final ? String(final.status) : last;
+    log(`final ${last}`);
+    // Evidence, not a guess: whether the source account's sequence moved past this transaction's.
+    const src = tx.source;
+    const seq = await this.server
+      .getAccount(src)
+      .then((a) => a.sequenceNumber())
+      .catch(() => '?');
+    log(`seq account ${seq} tx ${tx.sequence} fee ${tx.fee}`);
+    console.error(`[tx] ${hash} ${trace.join(' | ')}`);
+    throw new Error(t('errTxStatus', { tx: hash.slice(0, 8), status: last }));
   }
 
   /** One operation signed and paid by a local keypair. */
@@ -99,6 +149,33 @@ export class Chain {
     const tx = await this.client.prepare(kp.publicKey(), op);
     tx.sign(kp);
     return this.submit(tx);
+  }
+
+  /**
+   * An idempotent operation (an authorization that can be granted twice with the same result) by
+   * a key other sessions may use at the same time, such as the shared test issuer: when another
+   * session took the sequence number, this transaction was never applied, so it is built again
+   * once with the account's current sequence. Only when the ledger shows it was not applied: the
+   * account's sequence moved past it and the transaction itself is not found.
+   */
+  async sendIdempotentAs(kp: Keypair, op: () => xdr.Operation): Promise<string> {
+    await this.ensureAccount(kp.publicKey());
+    const tx = await this.client.prepare(kp.publicKey(), op());
+    tx.sign(kp);
+    try {
+      return await this.submit(tx);
+    } catch (e) {
+      const applied = await this.server.getTransaction(tx.hash().toString('hex')).then((r) => r.status === 'SUCCESS' || r.status === 'FAILED').catch(() => true);
+      const seq = await this.server
+        .getAccount(kp.publicKey())
+        .then((a) => BigInt(a.sequenceNumber()))
+        .catch(() => -1n);
+      if (applied || seq < BigInt(tx.sequence)) throw e;
+      console.warn(`[tx] ${tx.hash().toString('hex')} not applied (sequence ${tx.sequence} taken, account at ${seq}): built again`);
+      const again = await this.client.prepare(kp.publicKey(), op());
+      again.sign(kp);
+      return this.submit(again);
+    }
   }
 
   /** Classic operations (trustlines, payments) signed by a local keypair. */

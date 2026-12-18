@@ -1,0 +1,85 @@
+name: Tax engine (private) on this runner
+description: >
+  Checks out the private tax repository with its read-only deploy key and starts its
+  API on this runner (http://127.0.0.1:8402), for integration tests and the testnet
+  demos only: nothing of it is copied into app/ or published. Points KYROS_RULE_PACKS
+  at its packs for the Node demos. Without the repository or the key it says so and
+  sets `available` to false, so the steps that need the engine are skipped (and say so).
+inputs:
+  repository:
+    description: owner/name of the private repository (repository variable KYROS_TAX_REPOSITORY)
+    required: false
+    default: ''
+  deploy-key:
+    description: Read-only deploy key of that repository (secret KYROS_TAX_DEPLOY_KEY)
+    required: false
+    default: ''
+  serve:
+    description: "'false': only check out the repository (for the leak check), do not build nor start the API"
+    required: false
+    default: 'true'
+  ref:
+    description: Branch of the private repository to build from
+    required: false
+    default: main
+outputs:
+  available:
+    description: "'true' when the engine's API answers on this runner"
+    value: ${{ steps.done.outputs.available }}
+  api:
+    description: URL of the engine's API on this runner
+    value: http://127.0.0.1:8402
+  checkout:
+    description: Where the private repository is on this runner (outside the workspace), when it was checked out
+    value: ${{ steps.place.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - name: Is the deploy key there?
+      id: key
+      shell: bash
+      env:
+        KEY: ${{ inputs.deploy-key }}
+        REPO: ${{ inputs.repository }}
+      run: |
+        if [ -z "$KEY" ] || [ -z "$REPO" ]; then
+          echo "::notice title=Tax data not available::The repository variable KYROS_TAX_REPOSITORY or the secret KYROS_TAX_DEPLOY_KEY is not set: the steps that need the tax package and the rule packs are skipped."
+          echo "present=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "present=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Check out the private repository (read only)
+      if: steps.key.outputs.present == 'true'
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ inputs.repository }}
+        ref: ${{ inputs.ref }}
+        ssh-key: ${{ inputs.deploy-key }}
+        persist-credentials: false
+        path: .kyros-tax-src
+    - name: Put it outside the workspace
+      id: place
+      if: steps.key.outputs.present == 'true'
+      shell: bash
+      run: |
+        # The private repository expects this one next to it (../kyros2.0). Outside the workspace,
+        # no later step can upload or publish it by mistake.
+        mv .kyros-tax-src "$RUNNER_TEMP/kyros-tax"
+        ln -sfn "$GITHUB_WORKSPACE" "$RUNNER_TEMP/kyros2.0"
+        echo "path=$RUNNER_TEMP/kyros-tax" >> "$GITHUB_OUTPUT"
+    - name: Build and start the engine's API
+      if: steps.key.outputs.present == 'true' && inputs.serve == 'true'
+      shell: bash
+      run: |
+        if [ ! -f sdk/dist/index.js ]; then (cd sdk && npm ci && npm run build); fi
+        (cd "$RUNNER_TEMP/kyros-tax" && (cd tax && npm install --no-audit --no-fund) && npm install --no-audit --no-fund && npm run build)
+        echo "KYROS_RULE_PACKS=$RUNNER_TEMP/kyros-tax/rule-packs" >> "$GITHUB_ENV"
+        cd "$RUNNER_TEMP/kyros-tax"
+        KYROS_RULE_PACKS="$RUNNER_TEMP/kyros-tax/rule-packs" KYROS_APP_ORIGINS=http://localhost:4173,http://127.0.0.1:4173 RATE_PER_MINUTE=6000 \
+          nohup node dist/api/cli.js serve > "$RUNNER_TEMP/kyros-tax-api.log" 2>&1 &
+        for i in $(seq 1 30); do curl -sf http://127.0.0.1:8402/v1/app/packs > /dev/null && break; sleep 1; done
+    - name: Result
+      id: done
+      shell: bash
+      run: |
+        if curl -sf http://127.0.0.1:8402/v1/app/packs > /dev/null; then echo "available=true" >> "$GITHUB_OUTPUT"; else echo "available=false" >> "$GITHUB_OUTPUT"; fi

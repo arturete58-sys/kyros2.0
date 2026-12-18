@@ -1,3 +1,4 @@
+import { TaxProfile } from './screens/TaxProfile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
 import { loadConfig, type AppConfig } from './config';
@@ -30,7 +31,7 @@ const PayLink = lazy(() => import('./screens/PayLink').then((m) => ({ default: m
 import type { Wallet } from './wallet/types';
 import { getLang, setLang as applyLang, t, type Lang } from './i18n';
 import { Logo } from './brand';
-import { parsePayLink } from 'kyros-sdk';
+import { parsePayLink } from 'kyros';
 
 export default function App() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
@@ -69,7 +70,7 @@ export default function App() {
       setWallet(f.fixtureWallet);
       if (fixture === 'start') return;
       setVault(f.fixtureVault());
-      const snap = f.fixtureSnapshot(pack, await loadHolidays('es'));
+      const snap = await f.fixtureSnapshot(pack, await loadHolidays('es'));
       if (!fixture.startsWith('loading')) setSnap(fixture.startsWith('empty') ? f.emptySnapshot(snap) : snap);
       const screen = fixture.replace(/^(empty|loading)-?/, '');
       if (screen) setScreen(screen as Screen);
@@ -220,6 +221,7 @@ export default function App() {
   else if (screen === 'fixed') page = <FixedFee />;
   else if (screen === 'payout') page = <Payout />;
   else if (screen === 'public') page = <PublicMoney />;
+  else if (screen === 'profile') page = <TaxProfile />;
   else page = <Home />;
 
   return (
