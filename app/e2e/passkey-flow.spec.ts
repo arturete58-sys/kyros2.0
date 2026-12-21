@@ -33,6 +33,8 @@ async function answerProfile(page: Page) {
   await pick('q-vatScope', 'domestic');
   // EU countries other than Spain: the small-enterprise VAT scheme is not assumed; this freelancer is above it.
   await pick('q-vatSmallEnterprise', 'outside');
+  // Checked against the scheme's thresholds on last year's turnover: 60,000 is above them.
+  if (await page.getByTestId('q-vatSmallEnterprise').count()) await fill('q-lastYearTurnover', '60000');
   await pick('q-socialBase', 'minimum');
   await pick('q-regime', 'simplified');
   if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
@@ -432,6 +434,8 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   // Outside the Kleinunternehmer scheme (§ 19 UStG): unanswered, the 19 % VAT is not established.
   await expect(page.getByTestId('q-vatSmallEnterprise')).toBeVisible();
   await pick('q-vatSmallEnterprise', 'outside');
+  // § 19 (1) UStG: 60,000 last year is above 25,000, so being outside the scheme is consistent.
+  await fill('q-lastYearTurnover', '60000');
   await fill('q-hh-age', '35');
   await page.getByTestId('q-de-nokids').check();
   await fill('q-otherIncome', '0');
@@ -476,4 +480,12 @@ test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the
   expect(vat).toBe(0);
   // The income tax is still provisional (household, insurance, trade not answered): nothing can be configured.
   await expect(page.getByTestId('create-vault')).toBeDisabled();
+  // 30,000 last year is above the 25,000 of § 19 (1) UStG: the statement is refuted, and no confirmation
+  // can back a 0 % VAT part any more.
+  await page.getByTestId('q-lastYearTurnover').fill('30000');
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+  // With the income tax still provisional nothing can be backed, and the plan says why, VAT first.
+  await expect(page.getByText(/small-business-exempt is refuted by the profile/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('confirm-vat-conditions')).toHaveCount(0);
 });
