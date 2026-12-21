@@ -457,6 +457,55 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   expect(shown.reserve).toBeGreaterThan(0);
 });
 
+test('Germany: joint assessment with the spouse’s income stated makes the splitting tax verified', async ({ page }) => {
+  page.on('dialog', (d) => void d.dismiss());
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByLabel('País').selectOption('de');
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  const answer = async (spouseIncome: string) => {
+    const fill = async (id: string, v: string) => {
+      if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
+    };
+    const pick = async (id: string, v: string) => {
+      if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
+    };
+    await fill('q-expenses', '6000');
+    await pick('q-vatScope', 'domestic');
+    await pick('q-region', 'none');
+    await pick('q-vatSmallEnterprise', 'outside');
+    await fill('q-lastYearTurnover', '60000');
+    await fill('q-hh-age', '35');
+    if (await page.getByTestId('q-de-nokids').count()) await page.getByTestId('q-de-nokids').check();
+    // Joint assessment is stated, never assumed: the box and the spouse's income.
+    await page.getByTestId('q-de-joint').check();
+    await page.getByTestId('q-de-spouse-income').fill(spouseIncome);
+    // Not a member of a church that levies church tax: no church tax on her share and no special Kirchgeld.
+    await page.getByTestId('q-de-spouse-church').selectOption('no');
+    await fill('q-otherIncome', '0');
+    await pick('q-de-trade', 'no');
+    await pick('q-de-health', 'statutory');
+    await fill('q-de-addon', '2,5');
+    await pick('q-de-pension', 'none');
+    await page.getByTestId('profile-apply').click();
+    await settle(page);
+  };
+  // The spouse has no income: splitting (§ 32a (5) EStG) on the activity alone, verified.
+  await answer('0');
+  await expect(page.getByTestId('create-vault')).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
+  const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
+  expect(await num('plan-vat')).toBeCloseTo(190, 2);
+  expect(await num('plan-reserve')).toBeGreaterThan(0);
+});
+
 test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the owner to confirm the scheme’s conditions', async ({ page }) => {
   await virtualFaceId(page);
   await page.goto('./');

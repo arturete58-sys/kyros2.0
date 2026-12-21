@@ -32,6 +32,7 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
   const [noFamily, setNoFamily] = useState(false);
   const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
   const [deNoKids, setDeNoKids] = useState(false);
+  const [deJoint, setDeJoint] = useState(false);
   useEffect(() => {
     setText({});
     setNoFamily(false);
@@ -71,7 +72,12 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         // Germany: the age (childless care surcharge) and the children; with none, an individual return.
         const age = amount(text.hhAge ?? '');
         const kids = ages(text.hhChildren ?? '');
-        if (age !== undefined && (kids.length || deNoKids)) out.household = { age: Math.floor(age), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : { children: [] }) };
+        // Joint assessment (§§ 26, 26b EStG): only with the spouse's income stated, never assumed zero.
+        const spouseIncome = amount(text.deSpouseIncome ?? '');
+        // The spouse's church (church tax on their share, special Kirchgeld): only as stated; unknown stays absent.
+        const spouseChurch = text.deSpouseChurch === 'yes' ? true : text.deSpouseChurch === 'no' ? false : undefined;
+        if (age !== undefined && (kids.length || deNoKids) && (!deJoint || spouseIncome !== undefined))
+          out.household = { age: Math.floor(age), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : { children: [] }), ...(deJoint ? { spouse: { income: spouseIncome, ...(spouseChurch === undefined ? {} : { church: spouseChurch }) } } : {}) };
       } else if (q.kind === 'activity-de') {
         // Only a complete answer is sent: the service refuses a health or pension kind without its amounts.
         const trade = text.deTrade;
@@ -159,6 +165,18 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
                 <input type="checkbox" data-testid="q-de-nokids" checked={deNoKids} onChange={(e) => setDeNoKids(e.target.checked)} />
                 <span className="grow">{t('deNoChildren')}</span>
               </label>
+              <label className="row tiny">
+                <input type="checkbox" data-testid="q-de-joint" checked={deJoint} onChange={(e) => setDeJoint(e.target.checked)} />
+                <span className="grow">{t('deJoint')}</span>
+              </label>
+              {deJoint && <input inputMode="decimal" data-testid="q-de-spouse-income" placeholder={t('deSpouseIncome')} value={text.deSpouseIncome ?? ''} onChange={(e) => set('deSpouseIncome', e.target.value)} />}
+              {deJoint && (
+                <select data-testid="q-de-spouse-church" aria-label={t('deSpouseChurch')} value={text.deSpouseChurch ?? ''} onChange={(e) => set('deSpouseChurch', e.target.value)}>
+                  <option value="">{t('deSpouseChurch')}</option>
+                  <option value="no">{t('deSpouseChurchNo')}</option>
+                  <option value="yes">{t('deSpouseChurchYes')}</option>
+                </select>
+              )}
             </>
           )}
           {q.kind === 'activity-de' && (
