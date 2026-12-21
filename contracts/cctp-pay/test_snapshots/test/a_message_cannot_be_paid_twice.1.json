@@ -275,6 +275,33 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "90dc31f563d9d1ea6a5fc04881c82d048582e307831f035138657ca5398f4fdd"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 17280
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "Period"
                   },
                   {

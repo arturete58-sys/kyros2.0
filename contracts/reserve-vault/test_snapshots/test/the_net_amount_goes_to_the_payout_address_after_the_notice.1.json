@@ -88,6 +88,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "6f0f5066557ff89f462d203a4c032d82d167a7cf2f18eba29a784ffdd458d884"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -159,6 +165,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "39ea2ddc0675d3620b7453924c30a37a426068315aeef21940f4ebb28ce8330a"
+                },
+                {
+                  "u64": "1802869200"
                 }
               ]
             }
@@ -439,6 +451,60 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "39ea2ddc0675d3620b7453924c30a37a426068315aeef21940f4ebb28ce8330a"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "6f0f5066557ff89f462d203a4c032d82d167a7cf2f18eba29a784ffdd458d884"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {

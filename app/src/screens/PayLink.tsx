@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
-import { EVM_CHAINS, formatAmount } from 'kyros';
+import { EVM_CHAINS, formatAmount, newPaymentId, paymentDeadline } from 'kyros';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
 import { evmWallets, EvmWallet, type EvmWalletInfo } from '../wallet/evm';
 import { Button, LangPicker, TxLink, useApp } from '../ui';
@@ -15,6 +15,8 @@ import { Logo } from '../brand';
 export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
   const { chain, run } = useApp();
   const [hash, setHash] = useState<string | null>(null);
+  // One payment operation for this page: a second press after a payment that went through is refused by the vault.
+  const [operation] = useState(() => ({ payment: newPaymentId(), validUntil: paymentDeadline(86_400) }));
   const [source, setSource] = useState<{ chain: string; url: string } | null>(null);
   const chains = EVM_CHAINS[chain.cfg.network];
   const [evmChain, setEvmChain] = useState(chains[0].id);
@@ -127,7 +129,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
                   await chain.classicAs(issuer, [Operation.payment({ destination: w.address, asset: chain.asset('usd'), amount: formatAmount(p.amount + 10_000_000n) })]);
                 }
                 step(t('confirmPayment'));
-                setHash(await w.signAndSend(chain.client.payOp(chain.cfg.router, { from: w.address, vault: p.vault, token: chain.cfg.tokens.usd.contract, amount: p.amount, reference })));
+                setHash(await w.signAndSend(chain.client.payOp(chain.cfg.router, { from: w.address, vault: p.vault, token: chain.cfg.tokens.usd.contract, amount: p.amount, reference, ...operation })));
               })
             }
           >

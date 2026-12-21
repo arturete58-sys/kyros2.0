@@ -2,7 +2,7 @@
 import { Asset, Keypair, Operation, scValToNative } from '@stellar/stellar-sdk';
 import { fmtNumber, t } from './i18n';
 import { taxDestinationFor } from './config';
-import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, type EvmChain } from 'kyros';
+import { allowanceData, balanceOfData, burnCalls, fastFeeBps, fetchAttestation, mintAndPayOp, newPaymentId, paymentDeadline, type EvmChain } from 'kyros';
 import {
   abroadTerms,
   daysFromCivil,
@@ -535,7 +535,7 @@ export async function simulateClientPayment(chain: Chain, vault: string, gross: 
   }
   if (balance < gross) await chain.faucet(client, '20000');
   const ref = reference ?? globalThis.crypto.getRandomValues(new Uint8Array(32));
-  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault, token: usd, amount: gross, reference: ref }));
+  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault, token: usd, amount: gross, reference: ref, payment: newPaymentId(), validUntil: paymentDeadline() }));
 }
 
 /** Registers an expected payment in the vault (owner-signed) and returns its reference. */
@@ -1857,7 +1857,7 @@ export async function simulatePublicPayment(chain: Chain, v: VaultInfo, gross: b
   }
   if (balance < gross) await chain.classicAs(issuerKey, [Operation.payment({ destination: client.publicKey(), asset, amount: '20000' })]);
   const ref = globalThis.crypto.getRandomValues(new Uint8Array(32));
-  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault: v.vault, token: pm.contract, amount: gross, reference: ref }));
+  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault: v.vault, token: pm.contract, amount: gross, reference: ref, payment: newPaymentId(), validUntil: paymentDeadline() }));
 }
 
 /** Owner: tax payments go straight to the tax office's own Stellar account, after the notice. */

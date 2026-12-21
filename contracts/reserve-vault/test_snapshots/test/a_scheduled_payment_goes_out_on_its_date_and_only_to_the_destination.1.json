@@ -69,6 +69,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "9db72dac95df2d94f24f74dde4e21fb77ee6b4ff1bfc5d3918e2a6d6dee95d5c"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -747,6 +753,33 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "9db72dac95df2d94f24f74dde4e21fb77ee6b4ff1bfc5d3918e2a6d6dee95d5c"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {

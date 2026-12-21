@@ -69,6 +69,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "b15f4556174f29778712c118f7f6a178eebd20e9e0ebf2460febacfa7f3c7c42"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -172,6 +178,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "0a86c395327c0842340a6fb6eb31ceea31198d4eba0cdfffb226fd7013878d80"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -754,6 +766,33 @@
               "key": {
                 "vec": [
                   {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "b15f4556174f29778712c118f7f6a178eebd20e9e0ebf2460febacfa7f3c7c42"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
+              "key": {
+                "vec": [
+                  {
                     "symbol": "Period"
                   },
                   {
@@ -1231,6 +1270,33 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARQG5",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "0a86c395327c0842340a6fb6eb31ceea31198d4eba0cdfffb226fd7013878d80"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {

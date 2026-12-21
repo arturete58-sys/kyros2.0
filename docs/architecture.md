@@ -24,8 +24,9 @@ sequenceDiagram
   participant V as Reserve Vault
   participant T as Token (USDC SAC)
   participant O as Owner wallet
-  P->>R: pay(from, vault, token, 1210, ref)
-  R->>V: receive(from, token, 1210, ref)
+  P->>R: pay(from, vault, token, 1210, ref, payment, valid_until)
+  R->>V: receive(from, token, 1210, ref, payment, valid_until)
+  V->>V: refuse a payment already processed or past its deadline
   V->>V: split: net 800, VAT 210, income tax 200
   V->>T: transfer(from, owner, 800)
   T-->>O: +800
@@ -48,7 +49,7 @@ sequenceDiagram
   K->>I: sweep(token)
   I->>V: payout(), quote_in(inbox, token, 0x00.., 121)
   I->>I: authorize exactly two transfers for the vault
-  I->>V: receive(inbox, token, 121, 0x00..)
+  I->>V: receive(inbox, token, 121, 0x00.., sweep id, now)
   V-->>I: net 80 to the payout address, reserve 41 in the vault
 ```
 

@@ -282,7 +282,16 @@ impl CctpPay {
             }));
         }
         e.authorize_as_current_contract(auths);
-        let done = v.receive(&me, &token, &gross, &p.reference);
+        // The payment operation is the message itself: the transmitter accepts each message once.
+        let payment: BytesN<32> = e.crypto().sha256(&message).to_bytes();
+        let done = v.receive(
+            &me,
+            &token,
+            &gross,
+            &p.reference,
+            &payment,
+            &e.ledger().timestamp(),
+        );
         if t.balance(&me) < before {
             panic_with_error!(&e, CctpPayError::BadSplit);
         }

@@ -10,7 +10,7 @@ import { listRulePacks, loadRulePack, termsFromPack, vatRatesOn, presetVatBps, c
 import { ruleToScVal, periodKindToScVal, splitFromScVal } from '../scval.js';
 import { sep7TxUri } from '../sep7.js';
 import { toCsv } from '../events.js';
-import { invoiceReference } from '../client.js';
+import { invoiceReference, KyrosClient, newPaymentId, paymentDeadline, payoutPaymentId, MAX_PAYMENT_WINDOW_SECS } from '../client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(readFileSync(join(here, '..', '..', '..', 'test-vectors', 'vectors.json'), 'utf8'));
@@ -191,3 +191,47 @@ test('brief RPC failures are retried; contract errors are not', async () => {
   assert.equal(await retrying(async () => (++n < 2 ? Promise.reject(new Error('Account not found: G...')) : 'ok'), { alsoIf: (e) => /Account not found/.test(e.message) }), 'ok');
 });
 
+
+test('a payment carries its own operation id and deadline; the id is random, a run line id is stable', () => {
+  const c = new KyrosClient({ rpcUrl: 'https://soroban-testnet.stellar.org', networkPassphrase: Networks.TESTNET });
+  const router = StrKey.encodeContract(Buffer.alloc(32, 1));
+  const vault = StrKey.encodeContract(Buffer.alloc(32, 2));
+  const token = StrKey.encodeContract(Buffer.alloc(32, 3));
+  const payment = new Uint8Array(32).fill(5);
+  const op = c.payOp(router, { from: Keypair.random().publicKey(), vault, token, amount: 121n, reference: invoiceReference('F-1'), payment, validUntil: 1_900_000_000n });
+  const call = op.body().invokeHostFunctionOp().hostFunction().invokeContract();
+  assert.equal(call.functionName().toString(), 'pay');
+  const args = call.args().map((a) => scValToNative(a));
+  assert.equal(args.length, 7);
+  assert.deepEqual([...(args[5] as Buffer)], [...payment]);
+  assert.equal(args[6], 1_900_000_000n);
+  assert.equal(call.args()[6].switch().name, 'scvU64');
+  // Fresh ids differ; 32 bytes each.
+  const a = newPaymentId(), b = newPaymentId();
+  assert.equal(a.length, 32);
+  assert.notDeepEqual(a, b);
+  // Deadline: seconds from now, refused beyond the vault's 7 days.
+  assert.equal(paymentDeadline(3_600, 1_700_000_000_000), 1_700_003_600n);
+  assert.equal(paymentDeadline(MAX_PAYMENT_WINDOW_SECS, 0), 604_800n);
+  assert.throws(() => paymentDeadline(MAX_PAYMENT_WINDOW_SECS + 1), /window/);
+  assert.throws(() => paymentDeadline(-1), /window/);
+  // A payout line's id: same run, line and reference give the same id; any change gives another.
+  const run = new Uint8Array(32).fill(1);
+  const ref = invoiceReference('NOM-1');
+  assert.deepEqual(payoutPaymentId(run, 2, ref), payoutPaymentId(run, 2, ref));
+  assert.notDeepEqual(payoutPaymentId(run, 2, ref), payoutPaymentId(run, 3, ref));
+  assert.notDeepEqual(payoutPaymentId(run, 2, ref), payoutPaymentId(new Uint8Array(32).fill(2), 2, ref));
+  assert.throws(() => payoutPaymentId(new Uint8Array(31), 2, ref), /32 bytes/);
+});
+
+test('invoice authorization: the owner operation carries the reference, token, amount and deadline', () => {
+  const c = new KyrosClient({ rpcUrl: 'https://soroban-testnet.stellar.org', networkPassphrase: Networks.TESTNET });
+  const vault = StrKey.encodeContract(Buffer.alloc(32, 2));
+  const token = StrKey.encodeContract(Buffer.alloc(32, 3));
+  const op = c.authorizeInvoiceOp(vault, invoiceReference('F-2'), { token, outstanding: 220n, validUntil: 1_900_000_000n });
+  const call = op.body().invokeHostFunctionOp().hostFunction().invokeContract();
+  assert.equal(call.functionName().toString(), 'authorize_invoice');
+  const args = call.args().map((a) => scValToNative(a));
+  assert.deepEqual([Buffer.from(args[0] as Buffer).toString('hex'), args[1], args[2], args[3]], [Buffer.from(invoiceReference('F-2')).toString('hex'), token, 220n, 1_900_000_000n]);
+  assert.equal(c.forgetInvoiceDueOp(vault, invoiceReference('F-2')).body().invokeHostFunctionOp().hostFunction().invokeContract().functionName().toString(), 'forget_invoice_due');
+});

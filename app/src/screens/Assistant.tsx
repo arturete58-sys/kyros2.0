@@ -15,6 +15,8 @@ import {
   guardStopOp,
   periodStart,
   invoiceReference,
+  newPaymentId,
+  paymentDeadline,
   payoutsOf,
   readTreasury,
   verifyPayoutVaults,
@@ -28,6 +30,14 @@ import { countryName } from '../packs';
 import { getLang, t } from '../i18n';
 import { prefill, Tabs, TxLink, useApp } from '../ui';
 import { applyNoticeAndSchedule } from './Taxes';
+
+/** One id per payout file: pressing again after a run went through pays none of its lines twice. */
+const runs = new WeakMap<object, { run: Uint8Array; validUntil: bigint }>();
+function runOf(check: object): { run: Uint8Array; validUntil: bigint } {
+  let r = runs.get(check);
+  if (!r) runs.set(check, (r = { run: newPaymentId(), validUntil: paymentDeadline(86_400) }));
+  return r;
+}
 
 interface Message {
   id: number;
@@ -220,7 +230,7 @@ export function Assistant() {
         const hs: string[] = [];
         for (const [i, r] of a.check.runs.entries()) {
           step(t('assistantRun', { n: i + 1, of: a.check.runs.length }));
-          hs.push(await wallet.signAndSend(chain.client.payManyOp(chain.cfg.router, { from: wallet.address, token: chain.cfg.tokens.usd.contract, payouts: payoutsOf(r) })));
+          hs.push(await wallet.signAndSend(chain.client.payManyOp(chain.cfg.router, { from: wallet.address, token: chain.cfg.tokens.usd.contract, payouts: payoutsOf(r, runOf(a.check)) })));
         }
         done(hs);
       });

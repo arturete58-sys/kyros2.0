@@ -26,14 +26,25 @@ fn the_payer_signs_exact_transfers_and_nothing_else() {
     w.e.set_auths(&[]);
     let gross = 1_210 * UNIT;
     let reference = w.reference(1);
+    let payment = w.reference(9);
+    let until = w.e.ledger().timestamp() + 3600;
     let pay_args = (
         w.payer.clone(),
         w.v.address.clone(),
         w.token.clone(),
         gross,
         reference.clone(),
+        payment.clone(),
+        until,
     );
-    let receive_args = (w.payer.clone(), w.token.clone(), gross, reference.clone());
+    let receive_args = (
+        w.payer.clone(),
+        w.token.clone(),
+        gross,
+        reference.clone(),
+        payment.clone(),
+        until,
+    );
     let net = (w.payer.clone(), w.owner.clone(), 800 * UNIT);
     let reserve = (w.payer.clone(), w.v.address.clone(), 410 * UNIT);
     let transfers = [
@@ -68,11 +79,27 @@ fn the_payer_signs_exact_transfers_and_nothing_else() {
     // A different amount is not what was signed.
     w.e.mock_auths(std::slice::from_ref(&tree));
     assert!(r
-        .try_pay(&w.payer, &w.v.address, &w.token, &(gross + 1), &reference)
+        .try_pay(
+            &w.payer,
+            &w.v.address,
+            &w.token,
+            &(gross + 1),
+            &reference,
+            &payment,
+            &until
+        )
         .is_err());
     // The exact payment goes through.
     w.e.mock_auths(&[tree]);
-    let s = r.pay(&w.payer, &w.v.address, &w.token, &gross, &reference);
+    let s = r.pay(
+        &w.payer,
+        &w.v.address,
+        &w.token,
+        &gross,
+        &reference,
+        &payment,
+        &until,
+    );
     assert_eq!((s.net, s.reserve), (800 * UNIT, 410 * UNIT));
     assert_eq!(w.balance(&w.payer), 10_000 * UNIT - gross);
 }
@@ -117,7 +144,15 @@ fn a_fake_vault_cannot_pull_more_than_the_payer_signed() {
     }]);
     let before = w.balance(&w.payer);
     assert!(r
-        .try_pay(&w.payer, &greedy, &w.token, &gross, &reference)
+        .try_pay(
+            &w.payer,
+            &greedy,
+            &w.token,
+            &gross,
+            &reference,
+            &kyros_test_suites::next_payment(&r.env),
+            &(r.env.ledger().timestamp() + 3600)
+        )
         .is_err());
     assert_eq!(w.balance(&w.payer), before);
     assert_eq!(w.balance(&greedy), 0);
@@ -136,11 +171,15 @@ fn a_run_to_a_non_vault_moves_nothing() {
             vault: w.v.address.clone(),
             gross: 121 * UNIT,
             reference: w.reference(1),
+            payment: kyros_test_suites::next_payment(&w.e),
+            valid_until: w.e.ledger().timestamp() + 3600,
         },
         Payout {
             vault: stranger,
             gross: 121 * UNIT,
             reference: w.reference(2),
+            payment: kyros_test_suites::next_payment(&w.e),
+            valid_until: w.e.ledger().timestamp() + 3600,
         },
     ];
     let before = (

@@ -16,6 +16,7 @@
 //! No admin.
 #![no_std]
 use kyros_types::{Split, VaultClient, TTL_EXTEND_TO, TTL_THRESHOLD};
+use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype, token, vec, Address,
@@ -232,7 +233,24 @@ impl Inbox {
             }));
         }
         e.authorize_as_current_contract(auths);
-        let done = v.receive(&me, &token, &gross, &reference);
+        // Each sweep is its own payment operation: the inbox, its sweep count and the ledger.
+        let count: u32 = e
+            .storage()
+            .instance()
+            .get::<Key, u32>(&Key::Swept)
+            .unwrap_or(0);
+        let mut id = me.clone().to_xdr(&e);
+        id.extend_from_array(&count.to_be_bytes());
+        id.extend_from_array(&e.ledger().sequence().to_be_bytes());
+        let payment: BytesN<32> = e.crypto().sha256(&id).to_bytes();
+        let done = v.receive(
+            &me,
+            &token,
+            &gross,
+            &reference,
+            &payment,
+            &e.ledger().timestamp(),
+        );
         // A progress counter only: it wraps rather than ever blocking a sweep.
         let n: u32 = e
             .storage()

@@ -89,9 +89,15 @@ test('payout agent: checks every line, catches wallets, duplicates and ambiguous
   assert.deepEqual(byLine, { 5: 'not-a-vault', 6: 'duplicate', 7: 'ambiguous-amount', 8: 'too-many-decimals', 9: 'not-an-address' });
   assert.equal(check.total, 1500n * U + 2505n * U / 10n + 125075n * U / 100n);
   assert.deepEqual(check.runs.map((r) => r.length), [2, 1]);
-  const payouts = payoutsOf(check.runs[0]);
+  const run = new Uint8Array(32).fill(7);
+  const payouts = payoutsOf(check.runs[0], { run, validUntil: 1_900_000_000n });
   assert.equal(payouts[0].vault, a);
   assert.deepEqual(payouts[0].reference, invoiceReference('NOM-10'));
+  assert.equal(payouts[0].validUntil, 1_900_000_000n);
+  // The same run retried gets the same operation ids (the vault pays each once); another run, other ids.
+  assert.deepEqual(payoutsOf(check.runs[0], { run, validUntil: 1_900_000_000n }).map((p) => p.payment), payouts.map((p) => p.payment));
+  assert.notDeepEqual(payouts[0].payment, payouts[1].payment);
+  assert.notDeepEqual(payoutsOf(check.runs[0], { run: new Uint8Array(32).fill(8), validUntil: 1_900_000_000n })[0].payment, payouts[0].payment);
   assert.throws(() => parsePayouts('nombre,referencia\nx,y'), /address/);
 });
 

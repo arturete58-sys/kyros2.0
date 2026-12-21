@@ -80,10 +80,26 @@
                         },
                         {
                           "key": {
+                            "symbol": "payment"
+                          },
+                          "val": {
+                            "bytes": "4744c3c266187785551e911e7f752aa095cdac8bf1cd03a994ef2ea71cab5c80"
+                          }
+                        },
+                        {
+                          "key": {
                             "symbol": "reference"
                           },
                           "val": {
                             "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
+                          }
+                        },
+                        {
+                          "key": {
+                            "symbol": "valid_until"
+                          },
+                          "val": {
+                            "u64": "1802264400"
                           }
                         },
                         {
@@ -108,10 +124,26 @@
                         },
                         {
                           "key": {
+                            "symbol": "payment"
+                          },
+                          "val": {
+                            "bytes": "228c4455226f3477edf209d244f626f8c0d0947f74e504269bcde0284db564d9"
+                          }
+                        },
+                        {
+                          "key": {
                             "symbol": "reference"
                           },
                           "val": {
                             "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
+                          }
+                        },
+                        {
+                          "key": {
+                            "symbol": "valid_until"
+                          },
+                          "val": {
+                            "u64": "1802264400"
                           }
                         },
                         {
@@ -147,6 +179,12 @@
                     },
                     {
                       "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
+                    },
+                    {
+                      "bytes": "4744c3c266187785551e911e7f752aa095cdac8bf1cd03a994ef2ea71cab5c80"
+                    },
+                    {
+                      "u64": "1802264400"
                     }
                   ]
                 }
@@ -211,6 +249,12 @@
                     },
                     {
                       "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
+                    },
+                    {
+                      "bytes": "228c4455226f3477edf209d244f626f8c0d0947f74e504269bcde0284db564d9"
+                    },
+                    {
+                      "u64": "1802264400"
                     }
                   ]
                 }
@@ -415,6 +459,33 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "4744c3c266187785551e911e7f752aa095cdac8bf1cd03a994ef2ea71cab5c80"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {
@@ -859,6 +930,33 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXI7N",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "bytes": "228c4455226f3477edf209d244f626f8c0d0947f74e504269bcde0284db564d9"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {

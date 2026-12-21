@@ -12,6 +12,8 @@ pub struct Received {
     pub period: u32,
     pub from: Address,
     pub reference: BytesN<32>,
+    /// The payment operation, counted once.
+    pub payment: BytesN<32>,
     pub gross: i128,
     pub net: i128,
     pub vat: i128,
@@ -319,4 +321,14 @@ pub struct StrategyStopping {
 pub struct StrategyStopped {
     /// What came back from the strategy.
     pub withdrawn: i128,
+}
+
+#[contractevent(topics = ["kyros_vault", "invoice_authorized"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InvoiceAuthorized {
+    #[topic]
+    pub reference: BytesN<32>,
+    pub token: Address,
+    pub outstanding: i128,
+    pub valid_until: u64,
 }
