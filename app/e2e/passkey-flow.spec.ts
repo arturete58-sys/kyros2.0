@@ -35,6 +35,8 @@ async function answerProfile(page: Page) {
   await pick('q-vatSmallEnterprise', 'outside');
   // Checked against the scheme's thresholds on last year's turnover: 60,000 is above them.
   if (await page.getByTestId('q-vatSmallEnterprise').count()) await fill('q-lastYearTurnover', '60000');
+  // The thresholds are checked on a whole previous year: this activity started long before it.
+  await fill('q-activityStart', '2020-01-15');
   await pick('q-socialBase', 'minimum');
   await pick('q-regime', 'simplified');
   if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
@@ -436,6 +438,7 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   await pick('q-vatSmallEnterprise', 'outside');
   // § 19 (1) UStG: 60,000 last year is above 25,000, so being outside the scheme is consistent.
   await fill('q-lastYearTurnover', '60000');
+  await fill('q-activityStart', '2020-01-15');
   await fill('q-hh-age', '35');
   await page.getByTestId('q-de-nokids').check();
   await fill('q-otherIncome', '0');

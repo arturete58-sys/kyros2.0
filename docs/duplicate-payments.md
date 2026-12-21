@@ -33,7 +33,7 @@ number and the reference).
 | A refund (devolución) | Made outside the vault, from the owner's payout address: the vault never sends money back to a payer. If the invoice is to be paid again, the owner authorizes the amount again. |
 | A payment in the wrong currency for an authorized invoice | Refused with `InvoiceTokenMismatch` (49). |
 | An authorized invoice past its date | Refused with `InvoiceExpired` (48). |
-| Inbox sweeps and CCTP mints | Each gets its own id: the Inbox hashes itself, its sweep count and the ledger; the CCTP receiver hashes Circle's message, which can only be minted once. |
+| Inbox sweeps and CCTP mints | Each gets its own id: the Inbox hashes itself and its sweep count, both stored values (never the ledger or the time, which a transaction can only read once it is applied, so an id built from them falls outside the footprint the simulation recorded and the sweep fails on chain: the first testnet run found it, unit tests could not); the CCTP receiver hashes Circle's message, which can only be minted once. |
 
 `quote_in` applies the same invoice checks, so an app sees an overpayment
 before it asks the payer to sign.

@@ -612,8 +612,10 @@ async function main(): Promise<void> {
 
   const due = await c.dueDate(vault.contractId, pid);
   const waitMs = Number(due) * 1000 - Date.now() + 15_000;
-  log(`waiting ${Math.ceil(waitMs / 1000)} s for the due date`);
-  if (waitMs > 0) await sleep(waitMs);
+  if (waitMs > 0) {
+    log(`waiting ${Math.ceil(waitMs / 1000)} s for the due date`);
+    await sleep(waitMs);
+  }
 
   log('release after the due date');
   const before = await c.balance(token, k.freelancer.publicKey());

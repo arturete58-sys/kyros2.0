@@ -53,6 +53,9 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         if (n !== undefined) out[q.field] = n;
       } else if (q.kind === 'choice') {
         if (text[q.field]) out[q.field] = text[q.field];
+      } else if (q.kind === 'date') {
+        const d = date(text[q.field] ?? '');
+        if (d) out[q.field] = d;
       } else if (q.kind === 'other-income-es' || q.kind === 'other-income-de') {
         const n = amount(text.otherIncome ?? '');
         if (n !== undefined) out.otherIncome = { general: n };
@@ -124,6 +127,9 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
           </label>
           {q.kind === 'amount' && (
             <input inputMode="decimal" data-testid={`q-${q.field}`} placeholder={t('profileUnknown')} value={text[q.field] ?? ''} onChange={(e) => set(q.field, e.target.value)} />
+          )}
+          {q.kind === 'date' && (
+            <input type="date" data-testid={`q-${q.field}`} aria-label={label(q)} value={text[q.field] ?? ''} onChange={(e) => set(q.field, e.target.value)} />
           )}
           {q.kind === 'choice' && (
             <select data-testid={`q-${q.field}`} value={text[q.field] ?? ''} onChange={(e) => set(q.field, e.target.value)}>
