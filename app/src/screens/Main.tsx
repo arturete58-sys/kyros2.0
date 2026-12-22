@@ -7,6 +7,7 @@ import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel }
 import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
+import { BooksLink } from './Books';
 import { ContributionsLink } from './Contributions';
 import { QuartersLink } from './Quarters';
 import { useEngine, useTaxEngine } from '../useEngine';
@@ -811,6 +812,7 @@ export function Settings() {
           </button>
         )}
         <QuartersLink />
+        <BooksLink />
         <ContributionsLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
