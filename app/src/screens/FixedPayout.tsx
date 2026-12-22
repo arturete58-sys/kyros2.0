@@ -5,7 +5,7 @@
  * - the payout address: where the net amount and whatever the vault returns
  *   go, if not the wallet that signs.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEngine } from '../useEngine';
 import { StrKey } from '@stellar/stellar-sdk';
 import { normalizeAmount, fixedFeeSuggestion, monthsIn, type PeriodKind } from 'kyros';
@@ -38,9 +38,11 @@ export function FixedFee() {
   ).data;
   const current = (snap?.fixed ?? []).find((f) => f.bucket === 'social');
   const [monthly, setMonthly] = useState(() => (current && kind ? String(units(current.amount) / monthsIn(kind)) : ''));
-  // The engine's suggestion arrives after the first render: it fills the field once, if still empty.
+  // The engine's suggestion arrives after the first render: it fills an empty field the user has not entered yet.
+  // Once they have, it stays theirs: a late suggestion would mix with what they type, or come back after they clear it.
+  const theirs = useRef(false);
   useEffect(() => {
-    if (!current && suggestion && sameCurrency) setMonthly((m) => m || String(suggestion.monthly));
+    if (!theirs.current && !current && suggestion && sameCurrency) setMonthly((m) => m || String(suggestion.monthly));
   }, [suggestion, sameCurrency, current]);
   const [hash, setHash] = useState<string | null>(null);
   if (!vault || !wallet || !snap) return null;
@@ -82,7 +84,7 @@ export function FixedFee() {
           )}
           <div className="field">
             <label htmlFor="fixed-monthly">{t('fixedMonthly', { cur: code })}</label>
-            <input id="fixed-monthly" data-testid="fixed-monthly" className="input" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^\d.,]/g, ''))} />
+            <input id="fixed-monthly" data-testid="fixed-monthly" className="input" inputMode="decimal" value={monthly} onFocus={() => (theirs.current = true)} onChange={(e) => setMonthly(e.target.value.replace(/[^\d.,]/g, ''))} />
             {!sameCurrency && pack && <span className="tiny muted">{t('fixedCurrency', { cur: code, local: pack.currency })}</span>}
             {value > 0 && kind && kind.kind !== 'Month' && <span className="tiny muted">{t('fixedPerPeriod', { amount: `${fmtNumber(perPeriod, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${code}`, period: word })}</span>}
           </div>

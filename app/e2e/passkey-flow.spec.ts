@@ -568,6 +568,37 @@ test('Spain 2027: with some of its rules not published, a provisional reserve ne
   await expect(page.getByTestId('provisional-reserve')).toContainText('2027');
 });
 
+test('the suggested fixed fee never mixes with what the owner is typing, however late it arrives', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route('**/v1/app/call', async (route) => {
+    if ((route.request().postDataJSON() as { fn: string }).fn === 'fixedFeeSuggestion') await held;
+    return route.fallback();
+  });
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  await answerProfile(page);
+  await page.getByTestId('confirm-upper-bound').check();
+  await page.getByTestId('create-vault').click();
+  await settle(page);
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByTestId('fixed-link').click();
+  // The owner is already in the field when the suggestion arrives.
+  await page.getByTestId('fixed-monthly').click();
+  release();
+  await expect(page.getByTestId('fixed-form')).toContainText(/\d+,\d\d EUR/);
+  await page.keyboard.type('300');
+  await expect(page.getByTestId('fixed-monthly')).toHaveValue('300');
+});
+
 test('Germany: the profile makes income tax and surcharge verified, and the plan needs no upper bound accepted', async ({ page }) => {
   page.on('dialog', (d) => void d.dismiss());
   await virtualFaceId(page);
