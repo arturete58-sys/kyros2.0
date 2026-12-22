@@ -148,7 +148,7 @@ export class Chain {
       status = await send().catch(() => 'ERROR');
       if (status === 'DUPLICATE') status = 'PENDING';
       // ...or that another transaction took its number: once the ledger proves it, there is nothing to wait for.
-      if (badSeqAt && (await neverApplied(() => this.server.getTransaction(hash), badSeqAt))) {
+      if (badSeqAt && (await neverApplied(() => this.server.getTransaction(hash), badSeqAt, maxTime))) {
         log('never applied: its sequence number was used by another transaction');
         console.warn(`[tx] ${hash} ${trace.join(' | ')}`);
         throw Object.assign(new Error(t('errRejected', { why: 'txBadSeq' })), { badSeq: true });

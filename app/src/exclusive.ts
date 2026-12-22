@@ -18,14 +18,18 @@ export function exclusive<T>(key: string, f: () => Promise<T>): Promise<T> {
 /**
  * Whether a transaction refused as txBadSeq can no longer land and never did: its number was used by another
  * one (a key shared by several sessions, such as the test issuer). The refusal alone does not say it, because a
- * transaction that was applied is refused the same way, and the RPC's history can be behind the ledger that
- * refused it: only a history read at that ledger or later, without the transaction in it, proves it.
+ * transaction that was applied is refused the same way. Nor does the RPC's history at the ledger it gave with the
+ * refusal: that number is the RPC's own, and the node behind it, which is the one that refused, can already have
+ * closed the next ledger. Proof is a history without the transaction LEDGER_MARGIN ledgers later, or one whose
+ * last ledger closed after `maxTime` (Unix seconds, 0 for none), when no ledger can take it any more.
  */
-export async function neverApplied(read: () => Promise<{ status: string; latestLedger?: number }>, refusedAt: number, waitMs = 1000): Promise<boolean> {
-  for (let i = 0; i < 15; i++) {
+export const LEDGER_MARGIN = 2;
+export async function neverApplied(read: () => Promise<{ status: string; latestLedger?: number; latestLedgerCloseTime?: number }>, refusedAt: number, maxTime = 0, waitMs = 1000): Promise<boolean> {
+  for (let i = 0; i < 25; i++) {
     const r = await read().catch(() => null);
     if (r && r.status !== 'NOT_FOUND') return false;
-    if (r && refusedAt > 0 && (r.latestLedger ?? 0) >= refusedAt) return true;
+    if (r && refusedAt > 0 && (r.latestLedger ?? 0) >= refusedAt + LEDGER_MARGIN) return true;
+    if (r && maxTime > 0 && Number(r.latestLedgerCloseTime ?? 0) > maxTime) return true;
     await new Promise((res) => setTimeout(res, waitMs));
   }
   return false;

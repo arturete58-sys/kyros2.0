@@ -660,18 +660,27 @@ test('two transactions from one account never take the same sequence number: the
 });
 
 test('a transaction whose number another session took is built again only once the ledger proves it never applied', async () => {
-  const history = (...answers: ({ status: string; latestLedger?: number } | Error)[]) => async () => {
+  const history = (...answers: ({ status: string; latestLedger?: number; latestLedgerCloseTime?: number } | Error)[]) => async () => {
     const a = answers.length > 1 ? answers.shift()! : answers[0];
     if (a instanceof Error) throw a;
     return a;
   };
-  // Not in the history at the ledger that refused it: it never applied.
-  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 100 }), 100, 1)).toBe(true);
+  // The RPC can be a ledger behind the node that refused it: its own answer at that ledger, or at the next one, still
+  // proves nothing. Building it again there would pay twice.
+  for (const behind of [100, 101]) {
+    expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: behind }, { status: 'SUCCESS', latestLedger: 102 }), 100, 0, 1)).toBe(false);
+    expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: behind }), 100, 0, 1)).toBe(false);
+  }
+  // Two ledgers past the refusal and not in the history: it never applied.
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 102 }), 100, 0, 1)).toBe(true);
+  // Or the ledger closed after the last moment it could enter one (maxTime): by the ledger's clock, never this device's.
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 100, latestLedgerCloseTime: 1001 }), 100, 1000, 1)).toBe(true);
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 100, latestLedgerCloseTime: 1000 }), 100, 1000, 1)).toBe(false);
   // The history is behind: it waits, and finds that it did apply. Building it again would pay twice.
-  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }, { status: 'SUCCESS', latestLedger: 100 }), 100, 1)).toBe(false);
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }, { status: 'SUCCESS', latestLedger: 100 }), 100, 0, 1)).toBe(false);
   // A history that never catches up, or does not answer, proves nothing.
-  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }), 100, 1)).toBe(false);
-  expect(await neverApplied(history(new Error('503')), 100, 1)).toBe(false);
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }), 100, 0, 1)).toBe(false);
+  expect(await neverApplied(history(new Error('503')), 100, 0, 1)).toBe(false);
 });
 
 test('a busy Stellar node (preflight queue full) does not stop the account being created', async ({ page }) => {
