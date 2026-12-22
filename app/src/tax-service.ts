@@ -135,6 +135,8 @@ export interface CalcEligibility {
   amount?: number;
   reason?: string;
   limitations: { what: string; effect: string; direction?: string }[];
+  /** What the owner stated and the figure rests on. */
+  conditions?: string[];
 }
 
 /** What an assessment is bound to: the figures given, tax year, currency and rule version. */
@@ -182,6 +184,17 @@ export interface TaxAssessment {
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
     vatReturns?: { form: '303' | '309'; extraBps: number; creditCents?: number; quarters: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
   };
+  /** Spain: the income tax of the activity with the family, and what each deduction takes off. */
+  incomeTax?: {
+    attributable: number;
+    withActivity: { base: number; minimum: { state: number; regional: number } };
+    joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
+    baseReductions?: { withActivity: { lines: { id: string; article: string; amount: number }[]; carried: { id: string; year: number; amount: number; until: number }[] }[] };
+    deductions?: { withActivity: { lines: { id: string; article: string; amount: number; applied: number }[]; carried: { id: string; year: number; amount: number; until: number }[] } };
+    donations?: { withActivity: { deduction: number; applied: number } };
+    stateDeductions?: { applied: { withActivity: number } };
+    regional?: { withActivity: { lines: { id: string; title: string; computed: number; applied: number; pending?: { year: number; amountEur: number; until: number }[] }[] } };
+  };
   /** Spain, with books: how each invoice, expense and asset was read, and the year by quarter. */
   books?: {
     quarters?: { quarter: number; revenueCents: number; expensesCents: number; inputVatCents: number; withheldCents: number }[];
@@ -190,6 +203,22 @@ export interface TaxAssessment {
   };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
 }
+
+/** A deduction of a Spanish community as the service describes it: its conditions, and the data it asks for. */
+export interface RegionalDeduction {
+  id: string;
+  title: string;
+  article: string;
+  requires: { id: string; text: string }[];
+  /** Conditions that lift or change its income limit. */
+  optional?: { id: string; text: string }[];
+  /** Circumstances that change its figures; `on: 'unit'` for one child or good. */
+  options?: { id: string; text: string; on?: 'claim' | 'unit' }[];
+  parts?: string[];
+  inputs: { claim: string[]; optional: string[]; units: boolean; unit: string[]; maxUnits?: number; household: string[] };
+}
+/** The deductions of a community and year. Their names are the official ones; the conditions, in Spanish or English. */
+export const regionalCatalogue = (region: string, year: number, lang: string) => call<{ modelled: RegionalDeduction[] }>('regionalCatalogue', region, year, lang === 'es' ? 'es' : 'en').then((c) => c.modelled);
 
 /** The tax profile the service computes on; only what the user gave. */
 export interface TaxProfile {

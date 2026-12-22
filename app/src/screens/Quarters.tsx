@@ -17,6 +17,31 @@ export const name = (k: string) => t(`qf_${k.replace(/^u_/, '').replace(/-/g, '_
 const option = (k: string, o: string) => (k === 'rateBps' ? pct(Number(o)) : t(`qo_${o.replace(/-/g, '_')}` as Key));
 export const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
+/** One field of a row, by its type. */
+export function Input({ id, field: f, value: v, onChange }: { id: string; field: Field; value: string | Row[] | undefined; onChange: (v: string) => void }) {
+  if (f.type === 'flag')
+    return (
+      <label className="row tiny" style={{ flexDirection: 'row' }}>
+        <input type="checkbox" data-testid={id} checked={v === 'yes'} onChange={(e) => onChange(e.target.checked ? 'yes' : 'no')} />
+        <span className="grow">{name(f.k)}</span>
+      </label>
+    );
+  return (
+    <label className="tiny">
+      <span>{name(f.k)}</span>
+      {f.type === 'choice' ? (
+        <select className="input" data-testid={id} value={String(v ?? '')} onChange={(e) => onChange(e.target.value)}>
+          {f.options!.map((o) => (
+            <option key={o} value={o}>{option(f.k, o)}</option>
+          ))}
+        </select>
+      ) : (
+        <input className="input" data-testid={id} type={f.type === 'date' ? 'date' : 'text'} inputMode={f.type === 'int' ? 'numeric' : f.type === 'money' ? 'decimal' : undefined} value={String(v ?? '')} onChange={(e) => onChange(e.target.value)} />
+      )}
+    </label>
+  );
+}
+
 export function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; onChange: (r: Row[]) => void }) {
   const put = (i: number, k: string, v: string | Row[]) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
@@ -28,27 +53,7 @@ export function Rows({ id, title, fields, rows, form, onChange }: { id: string; 
             const tid = `${id}-${i}-${f.k}`;
             const v = r[f.k];
             if (f.type === 'rows') return <Rows key={f.k} id={tid} title={name(f.k)} fields={f.rows!} rows={(v as Row[] | undefined) ?? []} form={form} onChange={(x) => put(i, f.k, x)} />;
-            if (f.type === 'flag')
-              return (
-                <label key={f.k} className="row tiny" style={{ flexDirection: 'row' }}>
-                  <input type="checkbox" data-testid={tid} checked={v === 'yes'} onChange={(e) => put(i, f.k, e.target.checked ? 'yes' : 'no')} />
-                  <span className="grow">{name(f.k)}</span>
-                </label>
-              );
-            return (
-              <label key={f.k} className="tiny">
-                <span>{name(f.k)}</span>
-                {f.type === 'choice' ? (
-                  <select className="input" data-testid={tid} value={String(v ?? '')} onChange={(e) => put(i, f.k, e.target.value)}>
-                    {f.options!.map((o) => (
-                      <option key={o} value={o}>{option(f.k, o)}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <input className="input" data-testid={tid} type={f.type === 'date' ? 'date' : 'text'} inputMode={f.type === 'int' ? 'numeric' : f.type === 'money' ? 'decimal' : undefined} value={String(v ?? '')} onChange={(e) => put(i, f.k, e.target.value)} />
-                )}
-              </label>
-            );
+            return <Input key={f.k} id={tid} field={f} value={v} onChange={(x) => put(i, f.k, x)} />;
           })}
           <button className="link tiny" data-testid={`${id}-${i}-remove`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>{t('qRemove')}</button>
         </div>

@@ -1,5 +1,6 @@
 import { TaxProfile } from './screens/TaxProfile';
 import { Books } from './screens/Books';
+import { Family } from './screens/Family';
 import { Contributions } from './screens/Contributions';
 import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -230,6 +231,7 @@ export default function App() {
   else if (screen === 'quarters') page = <Quarters />;
   else if (screen === 'contributions') page = <Contributions />;
   else if (screen === 'books') page = <Books />;
+  else if (screen === 'family') page = <Family />;
   else page = <Home />;
 
   return (

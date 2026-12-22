@@ -8,6 +8,7 @@ import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLin
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
 import { BooksLink } from './Books';
+import { FamilyLink } from './Family';
 import { ContributionsLink } from './Contributions';
 import { QuartersLink } from './Quarters';
 import { useEngine, useTaxEngine } from '../useEngine';
@@ -814,6 +815,7 @@ export function Settings() {
         <QuartersLink />
         <BooksLink />
         <ContributionsLink />
+        <FamilyLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
           <button className="card link-card" data-testid="sell-online" onClick={() => go('shop')}>
