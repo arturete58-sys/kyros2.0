@@ -8,7 +8,7 @@ import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
-const profile = { jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 45_000, expenses: 5_000, vatScope: 'domestic', socialBase: 'chosen', household: {}, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' } };
+const profile = { jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 45_000, expenses: 5_000, vatScope: 'domestic', socialBase: 'chosen', household: { you: { age: 40 } }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' } };
 
 async function open(page: Page) {
   const seen = await madeUpMainnet(page);
