@@ -21,7 +21,7 @@ import {
   reserveInstruction,
   verifyInstruction,
   validateRule,
-  type ReserveInstruction,
+  type InstructionPart, type ReserveInstruction,
   serviceClientTerms,
   checkVatNumber,
   type ViesCheck,
@@ -120,13 +120,36 @@ export interface Plan {
    */
   preview: ReserveInstruction | null;
   previewError?: string;
+  /** The owner chose to keep only the year's tax, not what the prepayments ask for: the rate, for the instruction. */
+  chosenReserveBps?: number;
+}
+
+const isUpper = (p: InstructionPart) => p.basis === 'upper-bound-confirmed' || !!p.provisional?.upperBound;
+export const provisionalPart = (i: ReserveInstruction | null | undefined) => i?.parts.find((p) => p.basis === 'provisional-confirmed')?.provisional ?? null;
+
+/** The year the service still waits for rules of, when it offers a provisional reserve for it (Spain). */
+const awaitingYear = (a: TaxAssessment) => (a.launch?.outside.some((o) => o.code === 'year' && o.effect === 'confirm') ? a.binding.taxYear : undefined);
+
+/** The rate of the owner who keeps only the year's tax: only where the prepayments are what raises it. */
+const lessBps = (i: ReserveInstruction, less: boolean | undefined) => (less && i.prepayments.drivesReserve ? i.prepayments.annualTaxBps : undefined);
+
+/** What the service could back, with every confirmation taken as given, to show it: nothing is used or signed. */
+async function lookAt(request: Record<string, unknown>, a: TaxAssessment, o: InstructionOptions, less?: boolean): Promise<{ instruction: ReserveInstruction; chosenReserveBps?: number }> {
+  const year = awaitingYear(a);
+  const opts: InstructionOptions = { ...o, confirmUpperBound: true, partial: true, ...(year ? { confirmProvisionalYear: year } : {}) };
+  const instruction = await reserveInstruction(request, a.token, opts);
+  const chosenReserveBps = lessBps(instruction, less);
+  if (chosenReserveBps === undefined) return { instruction };
+  return { instruction: await reserveInstruction(request, a.token, { ...opts, chosenReserveBps }), chosenReserveBps };
 }
 
 /** The parts of a plan: whether an upper bound needs the user's word, and what is left out. */
 export const planParts = (plan: Plan) => ({
-  upperBound: (plan.preview?.parts ?? []).some((p) => p.basis === 'upper-bound-confirmed'),
+  upperBound: (plan.preview?.parts ?? []).some((p) => isUpper(p)),
   /** No VAT charged (reverse charge, exemption, export...) on facts the owner has to confirm. */
   vatConditions: (plan.preview?.parts ?? []).find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed') ?? null,
+  /** Spain: part of the year's rules is not published. The reserve is provisional and needs the owner's word. */
+  provisional: provisionalPart(plan.preview),
   blocked: plan.preview?.blocked ?? [],
   rule: plan.preview?.rule ?? null,
 });
@@ -134,19 +157,20 @@ export const planParts = (plan: Plan) => ({
 const networkOf = (chain: Chain): TaxOperation['network'] => (chain.cfg.network === 'mainnet' ? 'mainnet' : 'testnet');
 const setupOp = (chain: Chain, owner: string): TaxOperation => ({ kind: 'vault-setup', network: chain.cfg.network === 'mainnet' ? 'mainnet' : 'testnet', owner });
 
-export async function makePlan(pack: RulePack, a: Answers, chain?: Chain, owner?: string): Promise<Plan> {
+export async function makePlan(pack: RulePack, a: Answers, chain?: Chain, owner?: string, less = false): Promise<Plan> {
   const { setup, assessment, request } = await taxSetup({ ...(a.profile ?? {}), jurisdiction: pack.id, activity: a.activity, client: a.client, revenue: a.revenue, region: a.region, presetId: a.regime });
   let preview: ReserveInstruction | null = null;
   let previewError: string | undefined;
+  let chosenReserveBps: number | undefined;
   if (chain && owner) {
     try {
       // A look at what could be backed: the owner still confirms an upper bound and VAT conditions before anything is created.
-      preview = await reserveInstruction(request, assessment.token, { operation: setupOp(chain, owner), confirmUpperBound: true, confirmVatConditions: true, partial: true });
+      ({ instruction: preview, chosenReserveBps } = await lookAt(request, assessment, { operation: setupOp(chain, owner), confirmVatConditions: true }, less));
     } catch (e) {
       previewError = e instanceof Error ? e.message : String(e);
     }
   }
-  return { setup, rule: setup.rule, pack, assessment, request, preview, ...(previewError ? { previewError } : {}) };
+  return { setup, rule: setup.rule, pack, assessment, request, preview, ...(previewError ? { previewError } : {}), ...(chosenReserveBps !== undefined ? { chosenReserveBps } : {}) };
 }
 
 /** The reserve bps a vault's tax basis set (0 when its reserve was left out). */
@@ -161,11 +185,15 @@ export async function taxBasisReview(v: VaultInfo): Promise<{ changed: false } |
   if (!v.taxBasis) return { changed: false };
   const now = await taxAssess(v.taxBasis.request);
   const b = v.taxBasis.binding;
-  const bps = now.result.recommendedBps;
+  // An owner who chose to keep only the year's tax is told when that figure changes, not that more is recommended.
+  const bps = v.taxBasis.less ? (now.result.annualTaxBps ?? now.result.recommendedBps) : now.result.recommendedBps;
   const changed = now.binding.pack.version !== b.pack.version || now.binding.knowledge !== b.knowledge || (bps !== undefined && bps !== basisReserveBps(v.taxBasis));
   if (!changed) return { changed: false };
   return { changed: true, reserveBps: bps, provisional: now.eligibility.reserve.provisional.some((c) => c !== 'vat' && c !== 'prepayment'), from: b, to: now.binding };
 }
+
+/** The provisional reserve a vault runs on, until the year's rules are published and the owner signs the new one. */
+export const provisionalOf = (v: VaultInfo) => v.taxBasis?.parts?.find((p) => p.basis === 'provisional-confirmed')?.provisional ?? null;
 
 /** Whether a vault was set up before tax profiles: its split was never backed by the service for the user's case. */
 export const needsProfile = (v: VaultInfo) => !v.profile && !v.taxBasis;
@@ -186,11 +214,11 @@ export function saveProfile(v: VaultInfo, profile: Record<string, unknown>): Vau
 }
 
 /** What the service could back for this vault now (nothing is used or signed): to compare with the current split. */
-export async function previewTaxRule(chain: Chain, v: VaultInfo, request: Record<string, unknown>): Promise<{ assessment: TaxAssessment; instruction: ReserveInstruction | null; error?: string }> {
+export async function previewTaxRule(chain: Chain, v: VaultInfo, request: Record<string, unknown>, less = false): Promise<{ assessment: TaxAssessment; instruction: ReserveInstruction | null; error?: string }> {
   const assessment = await taxAssess(request);
   const operation: TaxOperation = { kind: 'rule-update', network: networkOf(chain), owner: v.owner, vault: v.vault, current: v.rule };
   try {
-    return { assessment, instruction: await reserveInstruction(request, assessment.token, { operation, confirmUpperBound: true, partial: true }) };
+    return { assessment, instruction: (await lookAt(request, assessment, { operation }, less)).instruction };
   } catch (e) {
     return { assessment, instruction: null, error: e instanceof Error ? e.message : String(e) };
   }
@@ -199,6 +227,10 @@ export async function previewTaxRule(chain: Chain, v: VaultInfo, request: Record
 /** Asks the user to accept an upper bound (a reserve that can only be too high); false keeps things as they are. */
 export type ConfirmUpper = (pct: string) => Promise<boolean>;
 export const confirmUpperDialog: ConfirmUpper = async (pct) => window.confirm(`${t('planUpperBound')} (${pct})\n\n${t('planUpperBoundSub')}\n\n${t('planConfirmUpperBound')}?`);
+
+/** Spain: the owner accepts by name a reserve that is provisional because the year's rules are not all published. */
+export type ConfirmYear = (p: NonNullable<InstructionPart['provisional']>, pct: string) => Promise<boolean>;
+export const confirmYearDialog: ConfirmYear = async (p, pct) => window.confirm(`${t('provYearTitle', { year: String(p.year) })} (${pct})\n\n${t('provYearSub', { year: String(p.year), prev: String(p.rulesOf) })}\n\n${t('provYearConfirm', { year: String(p.year) })}?`);
 
 /** The owner confirms the facts a VAT treatment without VAT charged rests on. */
 export type ConfirmVat = (treatment: string, conditions: string[]) => Promise<boolean>;
@@ -215,6 +247,9 @@ export const decideBlockedDialog: DecideBlocked = async (part, pct, reason) => {
 
 export interface ChangeDecisions {
   confirmVat?: ConfirmVat;
+  confirmYear?: ConfirmYear;
+  /** Keep only the year's tax and its margin where the prepayments ask for more. */
+  less?: boolean;
   decide?: DecideBlocked;
 }
 
@@ -229,10 +264,12 @@ async function changeInstruction(request: Record<string, unknown>, operation: Ta
   const a = await taxAssess(request);
   // A look first, without using anything: what the service could back and how. Keeping the
   // current parts here only shows what is blocked; the owner decides below.
-  const look = await reserveInstruction(request, a.token, { operation, confirmUpperBound: true, confirmVatConditions: true, onBlocked: { vat: 'keep', reserve: 'keep' }, partial: true });
+  const { instruction: look, chosenReserveBps } = await lookAt(request, a, { operation, confirmVatConditions: true, onBlocked: { vat: 'keep', reserve: 'keep' } }, o.less);
   // Leaving parts out is only ever the user's explicit choice (a move with the verified parts only).
   if (look.blocked.length && !o.partial) throw new Error(`${t('planBlocked')}: ${look.blocked.map((b) => `${b.part === 'vat' ? t('vat') : t('incomeReserveShort')}: ${b.reason}`).join(' · ')}`);
-  const upper = look.parts.find((p) => p.basis === 'upper-bound-confirmed');
+  const upper = look.parts.find(isUpper);
+  const waits = look.parts.find((p) => p.basis === 'provisional-confirmed');
+  if (waits?.provisional && !(await (o.confirmYear ?? confirmYearDialog)(waits.provisional, `${(waits.bps / 100).toLocaleString()} %`))) throw new Error(t('provYearTitle', { year: String(waits.provisional.year) }));
   if (upper && !(await confirmUpper(`${(upper.bps / 100).toLocaleString()} %`))) throw new Error(t('planUpperBound'));
   const vatCond = look.parts.find((p) => p.part === 'vat' && p.basis === 'conditions-confirmed');
   if (vatCond && !(await (o.confirmVat ?? confirmVatDialog)(vatCond.vat?.treatment ?? '', vatCond.conditions ?? []))) throw new Error(t('vatConditionsTitle'));
@@ -247,6 +284,8 @@ async function changeInstruction(request: Record<string, unknown>, operation: Ta
     operation,
     ...(upper ? { confirmUpperBound: true } : {}),
     ...(vatCond ? { confirmVatConditions: true } : {}),
+    ...(waits?.provisional ? { confirmProvisionalYear: waits.provisional.year } : {}),
+    ...(chosenReserveBps !== undefined ? { chosenReserveBps } : {}),
     onBlocked,
     ...(o.partial && open ? { partial: true } : {}),
   });
@@ -258,17 +297,19 @@ async function changeInstruction(request: Record<string, unknown>, operation: Ta
  * part (a provisional one never), the instruction is checked once for this vault, owner and
  * network, and the owner signs exactly that rule. The vault applies it after its notice.
  */
-export async function proposeTaxRule(chain: Chain, wallet: Wallet, v: VaultInfo, changes: Record<string, unknown>, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { upgrade?: boolean } = {}): Promise<{ hash: string; instruction: ReserveInstruction; vault: VaultInfo }> {
+export async function proposeTaxRule(chain: Chain, wallet: Wallet, v: VaultInfo, changes: Record<string, unknown>, confirmUpper: ConfirmUpper = confirmUpperDialog, o: { upgrade?: boolean; less?: boolean } = {}): Promise<{ hash: string; instruction: ReserveInstruction; vault: VaultInfo }> {
   // A vault from before tax profiles changes only through its upgrade, where the user sees and compares the new split.
   const base = v.profile ?? v.taxBasis?.request ?? (o.upgrade ? vaultRequest(v) : undefined);
   if (!base) throw new Error(t('profileNeeded'));
   const request = { ...base, ...changes };
   const operation: TaxOperation = { kind: 'rule-update', network: networkOf(chain), owner: wallet.address, vault: v.vault, current: v.rule };
-  const instruction = await changeInstruction(request, operation, confirmUpper);
+  // The choice to keep only the year's tax stays with the vault until the owner changes it.
+  const less = o.less ?? v.taxBasis?.less ?? false;
+  const instruction = await changeInstruction(request, operation, confirmUpper, { less });
   validateRule(instruction.rule);
   await verifyInstruction(instruction.token, operation, instruction.rule);
   const hash = rememberMine(v, await wallet.signAndSend(chain.client.proposeRuleOp(v.vault, instruction.rule)));
-  const next: VaultInfo = { ...v, profile: request, taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: instruction.rule, request } };
+  const next: VaultInfo = { ...v, profile: request, taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: instruction.rule, request, ...(less ? { less } : {}) } };
   saveVault(next);
   return { hash, instruction, vault: next };
 }
@@ -312,6 +353,8 @@ export interface VaultInfo {
     binding: TaxBinding;
     /** The parts the service backed (VAT, reserve) and how; a vault from before parts has only `reserveBps`. */
     parts?: ReserveInstruction['parts'];
+    /** The owner keeps only the year's tax and its margin, not what the prepayments ask for. */
+    less?: boolean;
     blocked?: ReserveInstruction['blocked'];
     rule?: Rule;
     reserveBps?: number;
@@ -475,12 +518,12 @@ export function savedVault(owner: string, deployedAt: string): VaultInfo | null 
   return v.deployedAt === deployedAt ? v : null;
 }
 
-export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, o: { confirmUpperBound?: boolean; confirmVatConditions?: boolean; partial?: boolean } = {}): Promise<VaultInfo> {
+export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answers: Answers, onStep: (s: string) => void, o: { confirmUpperBound?: boolean; confirmVatConditions?: boolean; confirmProvisionalYear?: number; partial?: boolean } = {}): Promise<VaultInfo> {
   const cfg = chain.cfg;
   // The whole split (VAT and reserve) comes from the service's instruction for this assessment and
   // this owner: verified parts, an upper bound only if the user accepted it, never a provisional one.
   const operation = setupOp(chain, wallet.address);
-  const instruction = await reserveInstruction(plan.request, plan.assessment.token, { operation, ...o });
+  const instruction = await reserveInstruction(plan.request, plan.assessment.token, { operation, ...o, ...(plan.chosenReserveBps !== undefined ? { chosenReserveBps: plan.chosenReserveBps } : {}) });
   const confirmed = instruction.rule;
   validateRule(confirmed);
   const fp = chain.feePayer;
@@ -512,7 +555,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
     presetId: plan.setup.presetId,
     createdAt: new Date().toISOString(),
     deployedAt: cfg.deployedAt,
-    taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: confirmed, request: plan.request },
+    taxBasis: { binding: instruction.binding, parts: instruction.parts, blocked: instruction.blocked, rule: confirmed, request: plan.request, ...(plan.chosenReserveBps !== undefined ? { less: true } : {}) },
     profile: plan.request,
   };
   store.set(key(wallet.address), JSON.stringify(info));
@@ -538,9 +581,15 @@ export async function simulateClientPayment(chain: Chain, vault: string, gross: 
   return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault, token: usd, amount: gross, reference: ref, ...operation }));
 }
 
+/** Whether the vault's rate already takes off what clients withhold (the service says so): an invoice does not take it off again. */
+export const withholdingCounted = (v: VaultInfo) => (v.taxBasis?.parts ?? []).some((p) => p.obligation?.withholdingCounted === true);
+
+/** The reserve of one invoice: the vault's rate, less what this client withholds unless the rate already counts it. */
+export const invoiceReserveBps = (reserveBps: number, withholdingRate: number, counted: boolean) => (counted ? reserveBps : Math.max(0, reserveBps - Math.round(withholdingRate * 100)));
+
 /** Registers an expected payment in the vault (owner-signed) and returns its reference. */
-export async function expectPayment(chain: Chain, wallet: Wallet, vault: string, req: PaymentRequest, reserveBps: number, bucket: string): Promise<{ hash: string; reference: Uint8Array }> {
-  const reserve = Math.max(0, reserveBps - (req.withholding ? Math.round(Number(req.withholding.rate) * 100) : 0));
+export async function expectPayment(chain: Chain, wallet: Wallet, vault: string, req: PaymentRequest, reserveBps: number, bucket: string, counted = false): Promise<{ hash: string; reference: Uint8Array }> {
+  const reserve = invoiceReserveBps(reserveBps, req.withholding ? Number(req.withholding.rate) : 0, counted);
   const terms = requestTerms(req, reserve > 0 ? [{ name: bucket, bps: reserve }] : []);
   const reference = requestRef(req);
   const hash = await wallet.signAndSend(chain.client.expectInvoiceOp(vault, reference, terms));

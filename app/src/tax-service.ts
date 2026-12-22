@@ -167,8 +167,8 @@ export interface TaxAssessment {
   eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
   /** What the user can still answer; unknown stays unknown, never zero. */
   questions: ProfileQuestion[];
-  /** Spain: what of the case is outside the profile Kyros launches with; `blocked`: no split is set with it. */
-  launch?: { status: 'inside' | 'outside'; outside: { code: string; effect: 'blocked' | 'warned' }[] };
+  /** Spain: what of the case is outside the profile Kyros launches with; `blocked`: no split is set with it; `confirm`: only a provisional one the owner accepts. */
+  launch?: { status: 'inside' | 'outside'; outside: { code: string; effect: 'blocked' | 'confirm' | 'warned' }[] };
   /** What the estimate does not take into account at all. */
   notModelled: string[];
   binding: TaxBinding;
@@ -192,7 +192,7 @@ export interface TaxProfile {
 export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment: TaxAssessment; request: Record<string, unknown> }>('setup', profile);
 
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
-export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number } }>('assess', request);
+export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number; annualTaxBps?: number } }>('assess', request);
 
 /** What the split configures: a new vault or a new rule for one, for this owner on this network. */
 export interface TaxOperation {
@@ -220,10 +220,14 @@ export interface InstructionPart {
   bps: number;
   calcs: string[];
   /** `conditions-confirmed`: no VAT charged on facts the owner confirmed; `kept-current`: the vault's current figure, kept by the owner's decision, not backed by the service. */
-  basis: 'verified' | 'upper-bound-confirmed' | 'conditions-confirmed' | 'kept-current';
+  basis: 'verified' | 'upper-bound-confirmed' | 'conditions-confirmed' | 'provisional-confirmed' | 'kept-current';
+  /** `provisional-confirmed` (Spain): some rules of `year` are not published, those of `rulesOf` are used, and it is worked out again when they are. */
+  provisional?: { year: number; rulesOf: number; pending: string[]; recalculate: true; upperBound?: true };
+  /** What the service recommends, when the owner chose less. */
+  recommendedBps?: number;
   vat?: VatPartBasis;
   conditions?: string[];
-  obligation?: { owed: number; toReserve?: number; requiredBps?: number; marginBps?: number; state: 'positive' | 'legally-zero' | 'covered-by-payments' };
+  obligation?: { owed: number; toReserve?: number; requiredBps?: number; marginBps?: number; state: 'positive' | 'legally-zero' | 'covered-by-payments'; /** What clients withhold is already taken off this rate. */ withholdingCounted?: boolean };
 }
 
 export interface BlockedPart {
@@ -244,7 +248,9 @@ export interface ReserveInstruction {
   vat: { treatment: string; bps: number; base: 'net'; basis?: VatPartBasis };
   currency: string;
   calendar: { period: string };
-  prepayments: { coveredBy: 'reserve' | 'none'; separateReserve: false; reason?: string; shortfallBps?: number; status?: string };
+  prepayments: { coveredBy: 'reserve' | 'none'; separateReserve: false; reason?: string; shortfallBps?: number; status?: string;
+    /** Spain: what the modelo 130 asks for at its deadlines, what the year's tax and its margin ask for, and whether the first is the higher. */
+    requiredBps?: number; annualTaxBps?: number; drivesReserve?: boolean; assumed?: 'even-quarters' };
   issued: string;
   expires: string;
   nonce: string;
@@ -254,6 +260,10 @@ export interface ReserveInstruction {
 export interface InstructionOptions {
   operation: TaxOperation;
   confirmUpperBound?: boolean;
+  /** Spain: the year whose rules are not all published, accepted by the owner in the app (never assumed). */
+  confirmProvisionalYear?: number;
+  /** The owner keeps less than recommended, never less than the year's tax and its margin. */
+  chosenReserveBps?: number;
   /** The owner confirms the facts a VAT treatment without VAT charged rests on. */
   confirmVatConditions?: boolean;
   /** Rule update: for a part the service cannot back that the vault sets aside now, keep it or remove it. */
@@ -264,7 +274,7 @@ export interface InstructionOptions {
 /**
  * The split a vault may be configured with. The service checks the assessment again and backs
  * each part only with a verified figure, or an upper bound the user accepts; a provisional figure
- * never. With `partial`, the parts it cannot back are left out (listed in `blocked`).
+ * never, except the one the service allows for a year not fully published (`confirmProvisionalYear`). With `partial`, the parts it cannot back are left out (listed in `blocked`).
  */
 export const reserveInstruction = (request: Record<string, unknown>, assessment: string, o: InstructionOptions) =>
   call<ReserveInstruction>('reserveInstruction', {
@@ -273,6 +283,8 @@ export const reserveInstruction = (request: Record<string, unknown>, assessment:
     operation: o.operation,
     ...(o.confirmUpperBound ? { confirmUpperBound: true } : {}),
     ...(o.confirmVatConditions ? { confirmVatConditions: true } : {}),
+    ...(o.confirmProvisionalYear ? { confirmProvisionalYear: o.confirmProvisionalYear } : {}),
+    ...(o.chosenReserveBps !== undefined ? { chosenReserveBps: o.chosenReserveBps } : {}),
     ...(o.onBlocked && Object.keys(o.onBlocked).length ? { onBlocked: o.onBlocked } : {}),
     ...(o.partial ? { partial: true } : {}),
   });

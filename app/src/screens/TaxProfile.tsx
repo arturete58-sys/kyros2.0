@@ -17,9 +17,10 @@ const reserveOf = (r: { buckets: { bps: number }[] }) => r.buckets.reduce((a, b)
 export function TaxProfile() {
   const { vault, snap, chain, wallet, run, go, setVault } = useApp();
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
+  const [less, setLess] = useState(!!vault?.taxBasis?.less);
   const [hash, setHash] = useState<string | null>(null);
   const request = vault ? { ...vaultRequest(vault), ...(profile ?? {}) } : null;
-  const q = useEngine(() => (vault && request ? previewTaxRule(chain, vault, request) : null), [vault?.vault, JSON.stringify(request)]);
+  const q = useEngine(() => (vault && request ? previewTaxRule(chain, vault, request, less) : null), [vault?.vault, JSON.stringify(request), less]);
   if (!vault || !wallet) return null;
   const pack = snap?.pack ?? null;
   const old = needsProfile(vault);
@@ -37,7 +38,7 @@ export function TaxProfile() {
           </div>
         )}
         {q.error !== undefined && <EngineOff />}
-        {q.data && <LaunchNotice assessment={q.data.assessment} instruction={ins} />}
+        {q.data && <LaunchNotice assessment={q.data.assessment} instruction={ins} less={less} onLess={setLess} />}
         {q.data && pack && (
           <ProfileForm
             pack={pack}
@@ -61,7 +62,7 @@ export function TaxProfile() {
               <span className="grow small">{t('newSplit')}</span>
               <b data-testid="split-new">{ins ? `${t('vat')} ${pct(ins.rule.vatBps)} · ${t('incomeReserveShort')} ${pct(reserveOf(ins.rule))}` : '—'}</b>
             </div>
-            {ins?.parts.some((p) => p.basis === 'upper-bound-confirmed') && <p className="tiny muted">{t('planUpperBoundSub')}</p>}
+            {ins?.parts.some((p) => p.basis === 'upper-bound-confirmed' || p.provisional?.upperBound) && <p className="tiny muted">{t('planUpperBoundSub')}</p>}
             {(ins?.blocked ?? []).map((b) => (
               <p className="tiny" key={b.part} data-testid={`upgrade-blocked-${b.part}`}>
                 <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
@@ -78,7 +79,7 @@ export function TaxProfile() {
           disabled={!ins || (ins.blocked.length > 0) || !!same || !!vault.archivedOf}
           onClick={() =>
             run(t('signNewSplit'), async () => {
-              const r = await proposeTaxRule(chain, wallet, vault, profile ?? {}, undefined, { upgrade: true });
+              const r = await proposeTaxRule(chain, wallet, vault, profile ?? {}, undefined, { upgrade: true, less });
               setVault(r.vault);
               setHash(r.hash);
             })

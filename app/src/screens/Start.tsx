@@ -159,6 +159,8 @@ export function Onboarding() {
   const [upperOk, setUpperOk] = useState(false);
   const [partialOk, setPartialOk] = useState(false);
   const [vatOk, setVatOk] = useState(false);
+  const [yearOk, setYearOk] = useState(false);
+  const [less, setLess] = useState(false);
   const [profile, setProfile] = useState<Record<string, unknown>>({});
   const [regime, setRegime] = useState<string | undefined>(undefined);
   const regimesQ = useEngine(() => (pack ? regimeChoices(pack) : null), [pack]);
@@ -177,15 +179,19 @@ export function Onboarding() {
 
   const answers: Answers = { packId, region, resident, activity, client, revenue: Number(revenue) || 0, ...(regime ? { regime } : {}), profile };
   const [retry, setRetry] = useState(0);
-  const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers, chain, wallet?.address) : null), [pack, step, packId, region, activity, client, revenue, regime, profile, retry, wallet?.address]);
+  const planQ = useEngine(() => (pack && step === 4 ? makePlan(pack, answers, chain, wallet?.address, less) : null), [pack, step, packId, region, activity, client, revenue, regime, profile, less, retry, wallet?.address]);
   const plan = planQ.data;
   // A confirmation is for the figures shown: new figures need a new one.
   useEffect(() => {
     setUpperOk(false);
     setPartialOk(false);
+    setYearOk(false);
   }, [plan]);
   // A new country or regime asks its own questions: earlier answers may not apply.
-  useEffect(() => setProfile({}), [packId, regime]);
+  useEffect(() => {
+    setProfile({});
+    setLess(false);
+  }, [packId, regime]);
 
   if (step === 1)
     return (
@@ -308,7 +314,7 @@ export function Onboarding() {
   const [precLabel, precTone] = precisionText(s.precision);
   const canFollow = s.vat.treatment === 'standard';
   const blockedText = (part: string) => (part === 'vat' ? t('vat') : t('incomeReserveShort'));
-  const canCreate = !!r && (!parts.upperBound || upperOk) && (!parts.vatConditions || vatOk) && (parts.blocked.length === 0 || partialOk);
+  const canCreate = !!r && (!parts.upperBound || upperOk) && (!parts.vatConditions || vatOk) && (!parts.provisional || yearOk) && (parts.blocked.length === 0 || partialOk);
   return (
     <>
       <div className="content">
@@ -338,7 +344,7 @@ export function Onboarding() {
                 <span className="dot" style={{ background: 'var(--warn)' }} />
                 <span className="grow">
                   {t('incomeReserve', { pct: pct(reservePart.bps) })}{' '}
-                  {reservePart.basis === 'verified' ? <span className={`badge ${precTone}`}>{precLabel}</span> : <span className="badge warn">{t('basisUpperBound')}</span>}
+                  {reservePart.basis === 'verified' ? <span className={`badge ${precTone}`}>{precLabel}</span> : <span className="badge warn">{t(reservePart.basis === 'provisional-confirmed' ? 'basisProvisional' : 'basisUpperBound')}</span>}
                 </span>
                 <b data-testid="plan-reserve">{money(reserveOnly)}</b>
               </div>
@@ -425,7 +431,7 @@ export function Onboarding() {
             )}
           </div>
         )}
-        {r && parts.blocked.length === 0 && !parts.upperBound && <p className="tiny muted" data-testid="plan-verified">{t('planVerified')}</p>}
+        {r && parts.blocked.length === 0 && !parts.upperBound && !parts.provisional && <p className="tiny muted" data-testid="plan-verified">{t('planVerified')}</p>}
         {plan.assessment.missing.length > 0 && (
           <div className="card" data-testid="plan-missing">
             <p className="small" style={{ fontWeight: 600 }}>{t('planMissing')}</p>
@@ -436,7 +442,13 @@ export function Onboarding() {
             ))}
           </div>
         )}
-        <LaunchNotice assessment={plan.assessment} instruction={plan.preview} />
+        <LaunchNotice assessment={plan.assessment} instruction={plan.preview} less={less} onLess={setLess} />
+        {parts.provisional && (
+          <label className="card row small">
+            <input type="checkbox" data-testid="confirm-provisional-year" checked={yearOk} onChange={(e) => setYearOk(e.target.checked)} />
+            <span className="grow">{t('provYearConfirm', { year: String(parts.provisional.year) })}</span>
+          </label>
+        )}
         <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} onApply={setProfile} />
         {canFollow && (
           <div className="card">
@@ -456,7 +468,7 @@ export function Onboarding() {
           disabled={!canCreate}
           onClick={() =>
             run(t('creatingVault'), async (step) => {
-              const v = await createVault(chain, wallet!, plan, answers, step, { confirmUpperBound: parts.upperBound && upperOk, confirmVatConditions: !!parts.vatConditions && vatOk, partial: parts.blocked.length > 0 && partialOk });
+              const v = await createVault(chain, wallet!, plan, answers, step, { confirmUpperBound: parts.upperBound && upperOk, confirmVatConditions: !!parts.vatConditions && vatOk, ...(parts.provisional && yearOk ? { confirmProvisionalYear: parts.provisional.year } : {}), partial: parts.blocked.length > 0 && partialOk });
               if (follow && canFollow) {
                 step(t('stepFollow'));
                 try {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
 import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, guardStopOp, payLinkHash } from 'kyros';
-import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
+import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, provisionalOf, withholdingCounted, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
 import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
@@ -393,6 +393,12 @@ export function Home() {
             </Button>
           </div>
         )}
+        {provisionalOf(vault) && (
+          <div className="card warn" data-testid="provisional-reserve">
+            <p className="small" style={{ fontWeight: 600 }}>{t('provYearHome', { year: String(provisionalOf(vault)!.year) })}</p>
+            <p className="tiny">{t('provYearHomeSub', { prev: String(provisionalOf(vault)!.rulesOf) })}</p>
+          </div>
+        )}
         {basis.data?.changed && (
           <div className="card warn" data-testid="tax-basis-changed">
             <p className="small" style={{ fontWeight: 600 }}>{t('taxBasisChanged')}</p>
@@ -539,7 +545,7 @@ export function Request() {
             onClick={() =>
               run(t('registering'), async (step) => {
                 step(t('confirmWallet'));
-                const r = await expectPayment(chain, wallet, vault.vault, req, reserveBps, bucket);
+                const r = await expectPayment(chain, wallet, vault.vault, req, reserveBps, bucket, withholdingCounted(vault));
                 setDone({ ref: Buffer.from(r.reference).toString('hex'), hash: r.hash, payable: payableUnits(req) });
               })
             }

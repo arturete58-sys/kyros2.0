@@ -30,14 +30,14 @@ async function reopen(page: Page) {
 const amountOf = async (page: Page, testid: string) => Number(((await page.getByTestId(testid).locator('.big, .amount').first().textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
 
 /** Answers the tax-profile questions the service asks (only those shown), then recalculates. */
-async function answerProfile(page: Page) {
+async function answerProfile(page: Page, o: { expenses?: string } = {}) {
   const pick = async (id: string, v: string) => {
     if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
   };
   const fill = async (id: string, v: string) => {
     if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
   };
-  await fill('q-expenses', '6000');
+  await fill('q-expenses', o.expenses ?? '6000');
   await pick('q-vatScope', 'domestic');
   // EU countries other than Spain: the small-enterprise VAT scheme is not assumed; this freelancer is above it.
   await pick('q-vatSmallEnterprise', 'outside');
@@ -502,6 +502,72 @@ test('Spain: the plan counts the whole household, warns of what is outside the l
   await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
 
+test('Spain: the reserve covers the quarterly payments when they ask for more than the tax, and the owner can keep less', async ({ page }) => {
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-consumer-local').click();
+  await page.locator('#revenue').fill('15000');
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  await answerProfile(page, { expenses: '2250' });
+  // By hand: the modelo 130 asks for 453.06 at the first deadline and 1,716.88 in the year (12.09 % at its highest);
+  // the income tax with its margin, 5.76 %. On a base of 1,000: 120.90, not 57.60.
+  await expect(page.getByTestId('plan-reserve')).toContainText('120,90', { timeout: 30_000 });
+  await expect(page.getByTestId('prepayment-drives')).toContainText('12,09 %');
+  await expect(page.getByTestId('prepayment-drives')).toContainText('5,76 %');
+  await expect(page.getByTestId('prepayment-drives')).toContainText('declaración de la renta');
+  await expect(page.getByTestId('even-quarters')).toBeVisible();
+  // Less only because the owner says so, and then the app says what is not covered.
+  await page.getByTestId('choose-less').check();
+  await expect(page.getByTestId('plan-reserve')).toContainText('57,60', { timeout: 30_000 });
+  await expect(page.getByTestId('prepayment-short')).toContainText('6,33 %');
+  await page.getByTestId('choose-less').uncheck();
+  await expect(page.getByTestId('plan-reserve')).toContainText('120,90', { timeout: 30_000 });
+});
+
+test('Spain 2027: with some of its rules not published, a provisional reserve needs the owner to accept it, and says so', async ({ page }) => {
+  // The year is stated in the setup, so the test does not depend on today's date.
+  const asked: Record<string, unknown>[] = [];
+  await page.route('**/v1/app/call', async (route) => {
+    const body = route.request().postDataJSON() as { fn: string; args: Record<string, unknown>[] };
+    if (body.fn === 'reserveInstruction') asked.push(body.args[0]);
+    if (body.fn !== 'setup') return route.fallback();
+    return route.fallback({ postData: JSON.stringify({ ...body, args: [{ ...body.args[0], year: 2027 }] }) });
+  });
+  await virtualFaceId(page);
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.locator('#revenue').fill('40000');
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  await answerProfile(page);
+  await expect(page.getByTestId('provisional-year')).toContainText('2027', { timeout: 30_000 });
+  await expect(page.getByTestId('provisional-year')).toContainText('reglas de 2026');
+  await expect(page.getByTestId('plan-verified')).toHaveCount(0);
+  // By hand: 4,977.32 of income tax on 40,000, and a margin of 4 points: 16.45 %.
+  await expect(page.getByTestId('plan-reserve')).toContainText('164,50');
+  if (await page.getByTestId('confirm-upper-bound').count()) await page.getByTestId('confirm-upper-bound').check();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('confirm-provisional-year').check();
+  await expect(page.getByTestId('create-vault')).toBeEnabled();
+  asked.length = 0;
+  await page.getByTestId('create-vault').click();
+  await settle(page);
+  expect(asked.at(-1)?.confirmProvisionalYear).toBe(2027);
+  // The vault keeps saying it until it is worked out again.
+  await expect(page.getByTestId('provisional-reserve')).toContainText('2027');
+});
+
 test('Germany: the profile makes income tax and surcharge verified, and the plan needs no upper bound accepted', async ({ page }) => {
   page.on('dialog', (d) => void d.dismiss());
   await virtualFaceId(page);
@@ -522,7 +588,7 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   const fill = async (id: string, v: string) => {
     if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
   };
-  await fill('q-expenses', '6000');
+  await fill('q-expenses', o.expenses ?? '6000');
   await pick('q-vatScope', 'domestic');
   await pick('q-region', 'none');
   // Outside the Kleinunternehmer scheme (§ 19 UStG): unanswered, the 19 % VAT is not established.
@@ -572,7 +638,7 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
     const pick = async (id: string, v: string) => {
       if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
     };
-    await fill('q-expenses', '6000');
+    await fill('q-expenses', o.expenses ?? '6000');
     await pick('q-vatScope', 'domestic');
     await pick('q-region', 'none');
     await pick('q-vatSmallEnterprise', 'outside');

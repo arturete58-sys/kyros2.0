@@ -33,6 +33,8 @@ test('invoice agent: a Spanish invoice with VAT and IRPF withheld becomes exact 
   assert.equal(r.currency, 'EUR');
   // A 20% income-tax reserve becomes 5% on top of the 15% the client withholds.
   const p = invoicePlan(r, { vatBps: 2100, buckets: [{ name: 'irpf', bps: 2000 }] });
+  // The rate of a vault whose reserve already counts the year's withholdings: not taken off twice.
+  assert.deepEqual(invoicePlan(r, { vatBps: 2100, buckets: [{ name: 'irpf', bps: 946 }] }, true).terms.buckets, [{ name: 'irpf', bps: 946 }]);
   assert.deepEqual(p.terms, { vatBps: 2100, withholdingBps: 1500, buckets: [{ name: 'irpf', bps: 500 }] });
   assert.deepEqual(p.reference, invoiceReference('2026-041'));
   assert.equal(classifyDocument(text), 'invoice');
