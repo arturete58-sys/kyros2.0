@@ -121,3 +121,48 @@ test('an unpaid invoice: its VAT comes back with the corrective invoice, and a l
   await expect(page.getByTestId('quarters-error')).toBeVisible();
   await expect(page.getByTestId('quarter-forms')).toHaveCount(0);
 });
+
+test('cash accounting: each quarter is collected in the next, and its VAT with it', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('last-year-withheld').fill('0');
+  await page.getByTestId('vat-regime').selectOption('cash');
+  const months = ['02', '05', '08', '11'];
+  for (let i = 0; i < 4; i++) {
+    await page.getByTestId('cash-sales-add').click();
+    await fill(page, { [`cash-sales-${i}-operationOn`]: `2026-${months[i]}-10`, [`cash-sales-${i}-netCents`]: '10000' });
+    if (i < 3) {
+      await page.getByTestId(`cash-sales-${i}-payments-add`).click();
+      await fill(page, { [`cash-sales-${i}-payments-0-on`]: `2026-${months[i + 1]}-10`, [`cash-sales-${i}-payments-0-grossCents`]: '12100' });
+    }
+    await page.getByTestId('cash-purchases-add').click();
+    await page.getByTestId(`cash-purchases-${i}-payments-add`).click();
+    await fill(page, { [`cash-purchases-${i}-operationOn`]: `2026-${months[i]}-01`, [`cash-purchases-${i}-netCents`]: '1500', [`cash-purchases-${i}-vatCents`]: '315', [`cash-purchases-${i}-payments-0-on`]: `2026-${months[i]}-01`, [`cash-purchases-${i}-payments-0-grossCents`]: '1815' });
+    await quarter(page, i + 1);
+    await page.getByTestId('quarter-expenses').fill('1500');
+  }
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('form303-1')).toBeVisible();
+  // -315, set against the second: 2,100 - 315 - 315; then 1,785.
+  expect(await amounts(page, '303')).toEqual(['0,00', '1470,00', '1785,00', '1785,00']);
+  await expect(page.getByTestId('quarters-reserve')).toContainText('15,46');
+});
+
+test('capital goods: a machine deducted in full in 2024 gives back 420 when half of the sales are exempt', async ({ page }) => {
+  await open(page);
+  await page.getByTestId('last-year-withheld').fill('0');
+  await page.getByTestId('vat-deduct').selectOption('general');
+  await page.getByTestId('vat-provisional').fill('50');
+  await page.getByTestId('goods-add').click();
+  await fill(page, { 'goods-0-id': '1', 'goods-0-since': '2024', 'goods-0-vatCents': '4200', 'goods-0-deductedPct': '100' });
+  for (const n of [1, 2, 3, 4]) {
+    await quarter(page, n);
+    await sale(page, 0, '5000');
+    await sale(page, 1, '5000', 'exempt');
+    await page.getByTestId('quarter-expenses').fill('1500');
+  }
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('form303-1')).toBeVisible();
+  // A fifth of 4,200 x 50 points in the fourth quarter.
+  expect(await amounts(page, '303')).toEqual(['1050,00', '1050,00', '1050,00', '1470,00']);
+  await expect(page.getByTestId('quarters-reserve')).toContainText('16,51');
+});
