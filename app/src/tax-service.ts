@@ -195,6 +195,13 @@ export interface TaxAssessment {
     stateDeductions?: { applied: { withActivity: number } };
     regional?: { withActivity: { lines: { id: string; title: string; computed: number; applied: number; pending?: { year: number; amountEur: number; until: number }[] }[] } };
   };
+  /** Germany: what the work is, the trade tax and its credit against the income tax. */
+  germany?: {
+    attributable: number;
+    qualification?: { result: 'liberal' | 'trade' | 'undetermined'; code: string };
+    tradeTax?: { base: number; measure: number; amount: number; income?: { lossUsed: number; lossCarryForward: number }; shares?: { multiplierPct: number; measure: number; amount: number }[] };
+    withActivity: { incomeTax: number; soli: number; church: number; tradeCredit: number };
+  };
   /** Spain, with books: how each invoice, expense and asset was read, and the year by quarter. */
   books?: {
     quarters?: { quarter: number; revenueCents: number; expensesCents: number; inputVatCents: number; withheldCents: number }[];
@@ -219,6 +226,9 @@ export interface RegionalDeduction {
 }
 /** The deductions of a community and year. Their names are the official ones; the conditions, in Spanish or English. */
 export const regionalCatalogue = (region: string, year: number, lang: string) => call<{ modelled: RegionalDeduction[] }>('regionalCatalogue', region, year, lang === 'es' ? 'es' : 'en').then((c) => c.modelled);
+
+/** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
+export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
 
 /** The tax profile the service computes on; only what the user gave. */
 export interface TaxProfile {
