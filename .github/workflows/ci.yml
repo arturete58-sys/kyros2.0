@@ -166,3 +166,57 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  app:
+    name: App (browser tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: What is published, and when
+        run: node --test .github/scripts/*.test.mjs
+      - name: Install
+        run: |
+          (cd sdk && npm ci)
+          (cd app && npm ci && npx playwright install --with-deps chromium)
+      # Secrets are not given to pull requests from forks: there, and until the key exists, only what needs no engine runs.
+      - name: Tax engine's API on this runner (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
+      - name: A key that is set and an engine that does not start is a failure
+        if: steps.tax.outputs.checkout != '' && steps.tax.outputs.available != 'true'
+        run: |
+          echo "::error title=Tax engine not started::The private repository was checked out but its API does not answer on this runner."
+          exit 1
+      - name: Types
+        working-directory: app
+        run: npx tsc --noEmit
+      - name: Mainnet build, on a made-up configuration (nothing is sent)
+        working-directory: app
+        env:
+          VITE_KYROS_NETWORK: mainnet
+          VITE_KYROS_TAX_API: ${{ steps.tax.outputs.available == 'true' && steps.tax.outputs.api || '' }}
+          KYROS_TAX_API: ${{ steps.tax.outputs.available == 'true' && steps.tax.outputs.api || '' }}
+        run: npx vite build --outDir dist-mainnet && npx playwright test -c playwright.mainnet.config.ts
+      - name: Testnet flow (passkey, payments, taxes, Spain, Germany, Argentina)
+        if: steps.tax.outputs.available == 'true'
+        working-directory: app
+        env:
+          VITE_KYROS_E2E: '1'
+          VITE_KYROS_TAX_API: ${{ steps.tax.outputs.api }}
+        run: npm run build && npx playwright test
+      - name: The testnet flow is not skipped in silence
+        if: steps.tax.outputs.available != 'true'
+        run: echo "::warning title=Testnet browser tests not run::They need the tax engine (KYROS_TAX_REPOSITORY and KYROS_TAX_DEPLOY_KEY)."
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: app-e2e-report
+          path: |
+            app/e2e-report
+            app/test-results

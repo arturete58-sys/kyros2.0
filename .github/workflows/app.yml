@@ -3,6 +3,10 @@ name: App
 # Builds the web app, tests it end to end on Stellar testnet with a virtual
 # passkey (Face ID) authenticator, and publishes it on GitHub Pages together
 # with the website: kyrosfinance.com is the website, kyrosfinance.com/app the app.
+#
+# The website is always published. The app only when its build passed the leak check and the
+# tax service it calls (KYROS_TAX_API) answers; otherwise the app already published stays.
+# See .github/scripts/publish.mjs.
 
 on:
   workflow_dispatch:
@@ -13,7 +17,7 @@ on:
         default: true
   push:
     branches: [main]
-    paths: ['app/**', 'site/**', 'sdk/src/**', '.github/workflows/app.yml', '.github/actions/kyros-tax/**']
+    paths: ['app/**', 'site/**', 'sdk/src/**', '.github/workflows/app.yml', '.github/actions/kyros-tax/**', '.github/scripts/**']
   workflow_run:
     workflows: ['App on testnet']
     types: [completed]
@@ -26,9 +30,109 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      # Published only once the leak check ran and passed.
-      checked: ${{ steps.leak.outputs.checked }}
+    permissions:
+      contents: read
+      actions: read # the last published site, to keep its app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          (cd sdk && npm ci)
+          (cd app && npm ci)
+          (cd site && npm ci)
+      - name: Build the app
+        working-directory: app
+        env:
+          # Optional: a Reown (WalletConnect) project id, set as a repository variable. Without it the app leaves WalletConnect out.
+          VITE_WALLETCONNECT_PROJECT_ID: ${{ vars.WALLETCONNECT_PROJECT_ID }}
+          # The tax engine's API the app calls (repository variable KYROS_TAX_API). The app ships no
+          # tax engine and no rule pack; without the variable it says the engine is not available.
+          VITE_KYROS_TAX_API: ${{ vars.KYROS_TAX_API }}
+        # Once Kyros is deployed on mainnet (app/public/mainnet.json), kyrosfinance.com/app is the mainnet
+        # app and the testnet one moves to kyrosfinance.com/testnet. Before that, /app is the testnet app.
+        run: |
+          if [ -f public/mainnet.json ]; then
+            KYROS_BASE=/testnet/ npm run build && mv dist dist-testnet
+            KYROS_BASE=/app/ VITE_KYROS_NETWORK=mainnet npm run build
+          else
+            KYROS_BASE=/app/ npm run build
+          fi
+      - name: Private tax repository (read only), for the leak check
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
+          serve: 'false'
+      - name: Nothing of the tax engine in what is published
+        id: leak
+        if: steps.tax.outputs.checkout != ''
+        run: |
+          cd "${{ steps.tax.outputs.checkout }}"
+          node scripts/check-public.mjs "$GITHUB_WORKSPACE" --build "$GITHUB_WORKSPACE/app/dist"
+          if [ -d "$GITHUB_WORKSPACE/app/dist-testnet" ]; then node scripts/check-public.mjs "$GITHUB_WORKSPACE" --build "$GITHUB_WORKSPACE/app/dist-testnet"; fi
+          echo "checked=true" >> "$GITHUB_OUTPUT"
+      - name: Build the website
+        working-directory: site
+        run: npm run build
+      - name: Does the tax service answer the app?
+        id: service
+        if: steps.leak.outputs.checked == 'true'
+        env:
+          API: ${{ vars.KYROS_TAX_API }}
+        run: |
+          if why=$(node .github/scripts/publish.mjs service "$API" https://kyrosfinance.com 2>&1); then
+            echo "up=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=The app keeps its previous version::$why"
+          fi
+      - name: The app is not published without the leak check
+        if: steps.leak.outputs.checked != 'true'
+        run: echo "::warning title=The app keeps its previous version::The leak check did not run (KYROS_TAX_REPOSITORY / KYROS_TAX_DEPLOY_KEY)."
+      - name: The app already published
+        if: steps.service.outputs.up != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/publish.mjs previous "$GITHUB_REPOSITORY" "$RUNNER_TEMP/previous"
+      - name: Put the website and the app together
+        env:
+          APP: ${{ steps.service.outputs.up == 'true' && 'new' || 'previous' }}
+        run: |
+          node .github/scripts/publish.mjs assemble "$APP" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/previous" _site
+          echo "Website: new. App: $APP." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          # Kept so that a later run can keep this app. The daily counter update renews it.
+          retention-days: 90
+
+  e2e:
+        description: Run the end-to-end tests on testnet
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ['app/**', 'site/**', 'sdk/src/**', '.github/workflows/app.yml', '.github/actions/kyros-tax/**', '.github/scripts/**']
+  workflow_run:
+    workflows: ['App on testnet']
+    types: [completed]
+
+concurrency:
+  group: app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # the last published site, to keep its app
     steps:
       - uses: actions/checkout@v4
         with:
@@ -137,8 +241,6 @@ jobs:
 
   deploy:
     needs: build
-    # Only a build that passed the leak check is published; otherwise the site stays as it is.
-    if: ${{ needs.build.outputs.checked == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
