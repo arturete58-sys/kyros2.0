@@ -4,6 +4,7 @@ import { Family } from './screens/Family';
 import { Contributions } from './screens/Contributions';
 import { Trade } from './screens/Trade';
 import { Insurance } from './screens/Insurance';
+import { Household } from './screens/Household';
 import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
@@ -236,6 +237,7 @@ export default function App() {
   else if (screen === 'family') page = <Family />;
   else if (screen === 'trade') page = <Trade />;
   else if (screen === 'insurance') page = <Insurance />;
+  else if (screen === 'household-de') page = <Household />;
   else page = <Home />;
 
   return (

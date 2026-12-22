@@ -204,7 +204,9 @@ export interface TaxAssessment {
     /** Whether the pension insurance is compulsory for the work described (§ 2 SGB VI). */
     pensionDuty?: { result: 'compulsory' | 'none' | 'ksk' | 'undetermined'; mayApply?: string };
     tradeTax?: { base: number; measure: number; amount: number; income?: { lossUsed: number; lossCarryForward: number }; shares?: { multiplierPct: number; measure: number; amount: number }[] };
-    withActivity: { incomeTax: number; soli: number; church: number; tradeCredit: number };
+    withActivity: { taxable: number; childAllowances: boolean; incomeTax: number; soli: number; church: number; tradeCredit: number };
+    /** A couple: the whole household’s tax with a joint return and with separate ones, or what is missing to compare. */
+    filingComparison?: { currentJointEur: number | null; separateEur: number | null; pending: string[] };
   };
   /** Spain, with books: how each invoice, expense and asset was read, and the year by quarter. */
   books?: {

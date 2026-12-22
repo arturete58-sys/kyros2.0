@@ -1,0 +1,96 @@
+/**
+ * Germany, the household in the app: children, a couple, personal deductions and the church reach the tax service, and
+ * the tax and the reserve come back. The amounts are worked out by hand from the EStG, the same as in the whole cases of
+ * the engine.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
+
+test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
+
+const base = {
+  jurisdiction: 'de', region: 'none', year: 2026, activity: 'software', client: 'business-local', revenue: 60_000, expenses: 10_000, vatScope: 'domestic', vatSmallEnterprise: 'outside', lastYearTurnover: 100_000,
+  household: { age: 38, children: [] }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
+  de: { trade: false, pensionDuty: { work: 'other', oneClient: false, employee: false }, pension: { kind: 'none' }, health: { kind: 'statutory', addOnBps: 250 } },
+};
+async function open(page: Page, profile: object = base) {
+  await madeUpMainnet(page);
+  await ownerAccount(page);
+  await wallet(page, true, { ...savedVault, packId: 'de', answers: { ...(savedVault as { answers?: object }).answers, packId: 'de' }, profile });
+  await page.goto('./');
+  await connect(page);
+  await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByTestId('hd-link').click();
+  await expect(page.getByTestId('hd-form')).toBeVisible();
+}
+const fill = (page: Page, id: string, v: string) => page.getByTestId(`hd-${id}`).fill(v);
+const pick = (page: Page, id: string, v: string) => page.getByTestId(`hd-${id}`).selectOption(v);
+const add = (page: Page, id: string) => page.getByTestId(`hd-${id}-add`).click();
+const unfold = (page: Page, id: string) => page.getByTestId(`hd-${id}`).locator('summary').click();
+const work = (page: Page) => page.getByTestId('hd-calculate').click();
+const money = async (page: Page, id: string) => (await page.getByTestId(`hd-${id}`).innerText()).replace(/[\s€.]/g, '');
+
+test('a lone parent: the relief, childcare, a basis pension and help at home', async ({ page }) => {
+  await open(page);
+  // Membership of a church is asked, never assumed.
+  await work(page);
+  await expect(page.getByTestId('hd-gap')).toBeVisible();
+  await pick(page, 'member', 'no');
+  await page.getByTestId('hd-singleParent').check();
+  await add(page, 'children');
+  await fill(page, 'children-0-hdBorn', '2019-03-10');
+  await unfold(page, 'more');
+  await fill(page, 'basisPension', '5000');
+  await add(page, 'childcare');
+  await fill(page, 'childcare-0-hdPaid', '3000');
+  await unfold(page, 'credits');
+  await fill(page, 'services', '1000');
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('26,65');
+  expect(await money(page, 'taxable')).toBe('28290,00');
+  expect(await money(page, 'einkommensteuer')).toBe('3540,00');
+  await page.getByTestId('hd-split').click();
+  await expect(page.getByTestId('split-new')).toContainText('26,65');
+});
+
+test('a couple with two children: illness above the own burden, and the comparison with separate returns', async ({ page }) => {
+  await open(page, { ...base, revenue: 90_000, household: { age: 41, children: [] } });
+  await pick(page, 'filing', 'joint');
+  await fill(page, 'spouseIncome', '30000');
+  await fill(page, 'spouseDeductions', '5000');
+  await pick(page, 'member', 'no');
+  await pick(page, 'spouseChurch', 'no');
+  for (const [i, born] of [[0, '2017-05-01'], [1, '2014-05-01']] as const) {
+    await add(page, 'children');
+    await fill(page, `children-${i}-hdBorn`, born);
+  }
+  await unfold(page, 'burdens');
+  await fill(page, 'extraordinary', '9000');
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('37,49');
+  expect(await money(page, 'einkommensteuer')).toBe('16288,00');
+  await expect(page.getByTestId('hd-pending')).toContainText('borneBy');
+  await pick(page, 'borneBy', 'self');
+  await work(page);
+  await expect(page.getByTestId('hd-joint')).toBeVisible();
+  expect(await money(page, 'joint')).toBe('16288,00');
+  await expect(page.getByTestId('hd-better')).toContainText('conjunta no sale más cara');
+});
+
+test('a disability, a party and a child of twenty who works too many hours', async ({ page }) => {
+  await open(page, { ...base, revenue: 70_000, household: { age: 67, children: [] }, de: { ...base.de, health: { kind: 'private', premium: 8_000, basic: 6_500 } } });
+  await pick(page, 'member', 'no');
+  await unfold(page, 'burdens');
+  await add(page, 'disability');
+  await fill(page, 'disability-0-hdDegree', '60');
+  await unfold(page, 'more');
+  await fill(page, 'parties', '1000');
+  await add(page, 'children');
+  await fill(page, 'children-0-hdBorn', '2006-02-01');
+  await pick(page, 'children-0-hdAdult', 'hd-training');
+  await page.getByTestId('hd-children-0-hdFirstDone').check();
+  await fill(page, 'children-0-hdHours', '30');
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('30,48');
+  expect(await money(page, 'einkommensteuer')).toBe('10535,00');
+});
