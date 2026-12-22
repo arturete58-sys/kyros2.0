@@ -4,6 +4,7 @@
  * friendbot. It pays network fees and deploys contracts; it never owns the
  * user's money (the vault's owner is the user's wallet).
  */
+import { exclusive, neverApplied } from './exclusive';
 import { Asset, BASE_FEE, Keypair, Networks, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from './i18n';
 import { KyrosClient } from 'kyros';
@@ -95,11 +96,16 @@ export class Chain {
     const log = (x: string) => trace.push(`${new Date().toISOString().slice(11, 19)} ${x}`);
     const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
     const until = (maxTime > 0 ? Math.min(maxTime + 10, Math.floor(Date.now() / 1000) + 180) : Math.floor(Date.now() / 1000) + 40) * 1000;
+    let badSeqAt = 0;
+    // Once the network took it, a refusal no longer says it did not apply: only the ledger does.
+    let taken = false;
     const send = async () => {
       const r = await this.server.sendTransaction(tx);
       const why = r.status === 'ERROR' ? (r.errorResult?.result().switch().name ?? 'error') : '';
       log(`send ${r.status}${why ? ` ${why}` : ''}${r.latestLedger ? ` ledger ${r.latestLedger}` : ''}`);
-      if (r.status === 'ERROR') throw new Error(t('errRejected', { why }));
+      if (why === 'txBadSeq') badSeqAt = r.latestLedger;
+      if (r.status === 'ERROR') throw Object.assign(new Error(t('errRejected', { why })), { badSeq: why === 'txBadSeq' && !taken });
+      if (r.status !== 'TRY_AGAIN_LATER') taken = true;
       return r.status;
     };
     let status: string = await send().catch((e) => {
@@ -111,8 +117,11 @@ export class Chain {
       // Not accepted yet (busy RPC): the same transaction, a little later.
       if (status === 'TRY_AGAIN_LATER') {
         await new Promise((r) => setTimeout(r, 2000));
-        status = await send();
-        continue;
+        status = await send().catch((e) => {
+          if (!taken) throw e;
+          return 'ERROR';
+        });
+        if (status !== 'ERROR') continue;
       }
       const done = await this.server.pollTransaction(hash, { attempts: 15, sleepStrategy: () => 1000 });
       last = String(done.status);
@@ -126,6 +135,12 @@ export class Chain {
       // A rejection now (e.g. txBadSeq) can mean it was already applied: keep reading its status.
       status = await send().catch(() => 'ERROR');
       if (status === 'DUPLICATE') status = 'PENDING';
+      // ...or that another transaction took its number: once the ledger proves it, there is nothing to wait for.
+      if (badSeqAt && (await neverApplied(() => this.server.getTransaction(hash), badSeqAt))) {
+        log('never applied: its sequence number was used by another transaction');
+        console.warn(`[tx] ${hash} ${trace.join(' | ')}`);
+        throw Object.assign(new Error(t('errRejected', { why: 'txBadSeq' })), { badSeq: true });
+      }
     }
     // One last read: it may have been included while waiting.
     const final = await this.server.getTransaction(hash).catch(() => null);
@@ -143,58 +158,51 @@ export class Chain {
     throw new Error(t('errTxStatus', { tx: hash.slice(0, 8), status: last }));
   }
 
-  /** One operation signed and paid by a local keypair. */
-  async sendAs(kp: Keypair, op: xdr.Operation): Promise<string> {
+  /**
+   * Builds, signs and submits a transaction of a key kept in this browser: every one goes through here, one at
+   * a time by account. `submit` reports `badSeq` only for a transaction that never applied (refused at the
+   * door, or its number proven to be used by another), so building it again with the account's current number
+   * cannot do anything twice. It happens when the RPC still reports the number from before the account's last
+   * transaction, or when another session uses the same key (the test issuer).
+   */
+  async sendFrom(kp: Keypair, build: () => Promise<Transaction>): Promise<string> {
     await this.ensureAccount(kp.publicKey());
-    const tx = await this.client.prepare(kp.publicKey(), op);
-    tx.sign(kp);
-    return this.submit(tx);
+    return exclusive(kp.publicKey(), async () => {
+      for (let attempt = 0; ; attempt++) {
+        const tx = await build();
+        tx.sign(kp);
+        try {
+          return await this.submit(tx);
+        } catch (e) {
+          if (attempt >= 4 || !(e as { badSeq?: boolean }).badSeq) throw e;
+          await new Promise((res) => setTimeout(res, 3000));
+        }
+      }
+    });
   }
 
-  /**
-   * An idempotent operation (an authorization that can be granted twice with the same result) by
-   * a key other sessions may use at the same time, such as the shared test issuer: when another
-   * session took the sequence number, this transaction was never applied, so it is built again
-   * once with the account's current sequence. Only when the ledger shows it was not applied: the
-   * account's sequence moved past it and the transaction itself is not found.
-   */
-  async sendIdempotentAs(kp: Keypair, op: () => xdr.Operation): Promise<string> {
-    await this.ensureAccount(kp.publicKey());
-    const tx = await this.client.prepare(kp.publicKey(), op());
-    tx.sign(kp);
-    try {
-      return await this.submit(tx);
-    } catch (e) {
-      const applied = await this.server.getTransaction(tx.hash().toString('hex')).then((r) => r.status === 'SUCCESS' || r.status === 'FAILED').catch(() => true);
-      const seq = await this.server
-        .getAccount(kp.publicKey())
-        .then((a) => BigInt(a.sequenceNumber()))
-        .catch(() => -1n);
-      if (applied || seq < BigInt(tx.sequence)) throw e;
-      console.warn(`[tx] ${tx.hash().toString('hex')} not applied (sequence ${tx.sequence} taken, account at ${seq}): built again`);
-      const again = await this.client.prepare(kp.publicKey(), op());
-      again.sign(kp);
-      return this.submit(again);
-    }
+  /** One operation signed and paid by a local keypair. */
+  sendAs(kp: Keypair, op: xdr.Operation): Promise<string> {
+    return this.sendFrom(kp, () => this.client.prepare(kp.publicKey(), op));
+  }
+
+  /** A new inbox of a vault, paid by this browser's fee payer. */
+  deployInbox(vault: string) {
+    return exclusive(this.feePayer.publicKey(), () => this.client.deployInbox(this.feePayer, Buffer.from(this.cfg.wasm.inbox, 'hex'), vault));
+  }
+
+  /** A new vault, paid by this browser's fee payer. */
+  deployVault(o: Parameters<KyrosClient['deployVault']>[2]) {
+    return exclusive(this.feePayer.publicKey(), () => this.client.deployVault(this.feePayer, Buffer.from(this.cfg.wasm.vault, 'hex'), o));
   }
 
   /** Classic operations (trustlines, payments) signed by a local keypair. */
-  async classicAs(kp: Keypair, ops: xdr.Operation[]): Promise<string> {
-    await this.ensureAccount(kp.publicKey());
-    // The RPC can still report the sequence from before the account's last transaction: retry on txBadSeq.
-    for (let attempt = 0; ; attempt++) {
-      const account = await this.server.getAccount(kp.publicKey());
-      const b = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.cfg.networkPassphrase });
+  classicAs(kp: Keypair, ops: xdr.Operation[]): Promise<string> {
+    return this.sendFrom(kp, async () => {
+      const b = new TransactionBuilder(await this.server.getAccount(kp.publicKey()), { fee: BASE_FEE, networkPassphrase: this.cfg.networkPassphrase });
       ops.forEach((o) => b.addOperation(o));
-      const tx = b.setTimeout(60).build();
-      tx.sign(kp);
-      try {
-        return await this.submit(tx);
-      } catch (e) {
-        if (attempt >= 4 || !String((e as Error).message).includes('txBadSeq')) throw e;
-        await new Promise((res) => setTimeout(res, 3000));
-      }
-    }
+      return b.setTimeout(60).build();
+    });
   }
 
   asset(which: 'usd' | 'eur' | 'usdc'): Asset {

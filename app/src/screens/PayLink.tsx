@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
-import { EVM_CHAINS, formatAmount, newPaymentId, paymentDeadline } from 'kyros';
+import { EVM_CHAINS, formatAmount } from 'kyros';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
+import { linkOperation } from '../payment-op';
 import { evmWallets, EvmWallet, type EvmWalletInfo } from '../wallet/evm';
 import { Button, LangPicker, TxLink, useApp } from '../ui';
 import { t } from '../i18n';
@@ -15,8 +16,8 @@ import { Logo } from '../brand';
 export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
   const { chain, run } = useApp();
   const [hash, setHash] = useState<string | null>(null);
-  // One payment operation for this page: a second press after a payment that went through is refused by the vault.
-  const [operation] = useState(() => ({ payment: newPaymentId(), validUntil: paymentDeadline(86_400) }));
+  // One payment operation for this link, kept across reloads: a retry after a payment that went through is refused by the vault.
+  const [operation] = useState(() => linkOperation(p));
   const [source, setSource] = useState<{ chain: string; url: string } | null>(null);
   const chains = EVM_CHAINS[chain.cfg.network];
   const [evmChain, setEvmChain] = useState(chains[0].id);
@@ -135,7 +136,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
           >
             {t('stellarWallet')}
           </Button>
-          <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference)))}>
+          <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference, operation)))}>
             {t('simulatePayment')}
           </Button>
         </div>

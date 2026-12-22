@@ -491,7 +491,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
   onStep(t('stepVault'));
   // Once, right before signing: the rule deployed is exactly the one the service authorized.
   await verifyInstruction(instruction.token, operation, confirmed);
-  const vault = await chain.client.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
+  const vault = await chain.deployVault({
     owner: wallet.address,
     rule: confirmed,
     taxDestination: taxDestinationFor(cfg, wallet.address),
@@ -502,7 +502,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
     tokens: [...chain.dollarTokens, cfg.tokens.eur.contract],
   });
   onStep(t('stepInbox'));
-  const inbox = await chain.client.deployInbox(fp, Buffer.from(cfg.wasm.inbox, 'hex'), vault.contractId);
+  const inbox = await chain.deployInbox(vault.contractId);
   const info: VaultInfo = {
     vault: vault.contractId,
     inbox: inbox.contractId,
@@ -522,7 +522,7 @@ export async function createVault(chain: Chain, wallet: Wallet, plan: Plan, answ
 const UNIT = 10_000_000n;
 
 /** A client (a test account in this browser, with test money) pays `gross` through the Router. */
-export async function simulateClientPayment(chain: Chain, vault: string, gross: bigint, reference?: Uint8Array): Promise<string> {
+export async function simulateClientPayment(chain: Chain, vault: string, gross: bigint, reference?: Uint8Array, operation = { payment: newPaymentId(), validUntil: paymentDeadline() }): Promise<string> {
   if (chain.cfg.network === 'mainnet') throw new Error(t('testnetOnly'));
   const client = localKey('test-client');
   const usd = chain.cfg.tokens.usd.contract;
@@ -535,7 +535,7 @@ export async function simulateClientPayment(chain: Chain, vault: string, gross: 
   }
   if (balance < gross) await chain.faucet(client, '20000');
   const ref = reference ?? globalThis.crypto.getRandomValues(new Uint8Array(32));
-  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault, token: usd, amount: gross, reference: ref, payment: newPaymentId(), validUntil: paymentDeadline() }));
+  return chain.sendAs(client, chain.client.payOp(chain.cfg.router, { from: client.publicKey(), vault, token: usd, amount: gross, reference: ref, ...operation }));
 }
 
 /** Registers an expected payment in the vault (owner-signed) and returns its reference. */
@@ -1002,7 +1002,7 @@ export async function ensureAbroadInbox(chain: Chain, wallet: Wallet, v: VaultIn
   const cfg = chain.cfg;
   onStep(t('stepInbox'));
   await chain.ensureAccount(chain.feePayer.publicKey());
-  const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(cfg.wasm.inbox, 'hex'), v.vault);
+  const inbox = await chain.deployInbox(v.vault);
   onStep(t('abroadSigning'));
   await wallet.signAndSend(chain.client.expectPayerOp(v.vault, inbox.contractId, abroadTerms(v.rule)));
   const next = { ...v, abroadInbox: inbox.contractId };
@@ -1196,7 +1196,7 @@ export async function signMove(chain: Chain, wallet: Wallet, v: VaultInfo, move:
     await chain.fundFeePayer(wallet, onStep);
     onStep(t('moveStepVault'));
     const terms = termsFromPack(pack, m.presetId, new Date(`${m.date}T00:00:00Z`), { holidayRegistry: cfg.registry || undefined });
-    const nv = await c.deployVault(fp, Buffer.from(cfg.wasm.vault, 'hex'), {
+    const nv = await chain.deployVault({
       owner: wallet.address,
       rule: m.rule,
       taxDestination: taxDestinationFor(cfg, wallet.address),
@@ -1319,7 +1319,7 @@ export async function addShopInboxes(chain: Chain, wallet: Wallet, v: VaultInfo,
   await chain.ensureAccount(chain.feePayer.publicKey());
   for (const [i, bps] of rates.filter((r) => !next.shopInboxes![r]).entries()) {
     onStep(t('shopStep', { pct: fmtNumber(bps / 100), i: i + 1 }));
-    const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(chain.cfg.wasm.inbox, 'hex'), v.vault);
+    const inbox = await chain.deployInbox(v.vault);
     await wallet.signAndSend(shopInboxTermsOp(chain.client, v.vault, inbox.contractId, bps, v.rule));
     next.shopInboxes![bps] = inbox.contractId;
     saveVault(next);
@@ -1556,7 +1556,7 @@ export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack
   const terms = await clientTermsFor(pack, v.rule, v, c);
   await chain.ensureAccount(chain.feePayer.publicKey());
   onStep(t('stepInbox'));
-  const inbox = await chain.client.deployInbox(chain.feePayer, Buffer.from(chain.cfg.wasm.inbox, 'hex'), v.vault);
+  const inbox = await chain.deployInbox(v.vault);
   onStep(t('clientSigning'));
   await wallet.signAndSend(clientTermsOp(chain.client, v.vault, inbox.contractId, onChainTerms(terms)));
   const client: ClientAddress = { ...c, id: inbox.contractId, inbox: inbox.contractId, terms: onChainTerms(terms), ...checkOf(terms), createdAt: new Date().toISOString() };
@@ -1828,7 +1828,7 @@ export async function addPublicToken(chain: Chain, wallet: Wallet, v: VaultInfo,
   if (check.canAuthorizeHere && pm && check.toAuthorize.length) {
     onStep(t('pmAuthorizing'));
     const issuerKey = Keypair.fromSecret(pm.issuerSecret);
-    for (const holder of check.toAuthorize) await chain.sendIdempotentAs(issuerKey, () => c.authorizeHolderOp(check.contract, holder));
+    for (const holder of check.toAuthorize) await chain.sendAs(issuerKey, c.authorizeHolderOp(check.contract, holder));
   }
   onStep(t('pmSigning'));
   rememberMine(v, await wallet.signAndSend(c.proposeTokenOp(v.vault, check.contract)));

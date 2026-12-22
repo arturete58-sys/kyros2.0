@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { needsProfile, previewTaxRule, proposeTaxRule, saveProfile, vaultRequest } from '../kyros';
+import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -36,6 +37,7 @@ export function TaxProfile() {
           </div>
         )}
         {q.error !== undefined && <EngineOff />}
+        {q.data && <LaunchNotice assessment={q.data.assessment} instruction={ins} />}
         {q.data && pack && (
           <ProfileForm
             pack={pack}

@@ -5,6 +5,7 @@
  * holds no key and no funds. The fee payer only sources and pays the
  * transactions; the wallet signs its own authorizations.
  */
+import { retrying } from 'kyros';
 import { Address, BASE_FEE, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from '../i18n';
 import { MercuryIndexer, PasskeyKit, SignerKey } from 'passkey-kit';
@@ -24,15 +25,14 @@ function kitFor(chain: Chain): PasskeyKit {
 /** Wraps `func` + `auth` in a transaction sourced and paid by the fee payer, simulated and signed. */
 async function feePaid(chain: Chain, func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[]): Promise<string> {
   const fp = chain.feePayer;
-  await chain.ensureAccount(fp.publicKey());
-  const account = await chain.server.getAccount(fp.publicKey());
-  let tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: chain.cfg.networkPassphrase })
-    .addOperation(Operation.invokeHostFunction({ func, auth }))
-    .setTimeout(60)
-    .build();
-  tx = await chain.server.prepareTransaction(tx);
-  tx.sign(fp);
-  return chain.submit(tx);
+  return chain.sendFrom(fp, async () => {
+    const account = await chain.server.getAccount(fp.publicKey());
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: chain.cfg.networkPassphrase })
+      .addOperation(Operation.invokeHostFunction({ func, auth }))
+      .setTimeout(60)
+      .build();
+    return retrying(() => chain.server.prepareTransaction(tx));
+  });
 }
 
 function makeWallet(chain: Chain, kit: PasskeyKit, contractId: string): Wallet {
@@ -45,7 +45,7 @@ function makeWallet(chain: Chain, kit: PasskeyKit, contractId: string): Wallet {
       await chain.ensureAccount(fp.publicKey());
       const account = await chain.server.getAccount(fp.publicKey());
       const draft = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: chain.cfg.networkPassphrase }).addOperation(op).setTimeout(60).build();
-      const sim = await chain.server.simulateTransaction(draft);
+      const sim = await retrying(() => chain.server.simulateTransaction(draft));
       if (rpc.Api.isSimulationError(sim)) throw new Error(friendly(sim.error));
       const func = op.body().invokeHostFunctionOp().hostFunction();
       const auth: xdr.SorobanAuthorizationEntry[] = [];

@@ -5,8 +5,9 @@
  * day. Another calendar: a new vault, and the same payment address moves to
  * it; the earlier vault keeps its reserve for the earlier country's taxes.
  */
+import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RulePack } from 'kyros';
 import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, viewPrevious, type PendingMove, type Plan, type VaultInfo } from '../kyros';
 import { countries, countryName, loadPack } from '../packs';
@@ -52,10 +53,19 @@ export function Move() {
       (e) => setErr(String(e instanceof Error ? e.message : e)),
     );
   }, [packId]);
+  // The app reads the vault again every few seconds, each time into new objects. The plan (and with it the
+  // form being filled in and the box already ticked) starts over only when something it depends on changes.
+  const facts = useRef({ vault, snap });
+  facts.current = { vault, snap };
+  const basis = useMemo(
+    () => (vault && snap ? JSON.stringify([vault.vault, vault.owner, vault.answers, vault.profile ?? vault.taxBasis?.request, vault.rule, vault.abroadInbox, snap.periodKind, snap.dues, !!snap.feed], (_, x: unknown) => (typeof x === 'bigint' ? `${x}n` : x)) : null),
+    [vault, snap],
+  );
   useEffect(() => {
     setRes(null);
     setErr(null);
-    if (!vault || !snap || !pack || packId === current || !date) return;
+    const { vault, snap } = facts.current;
+    if (!basis || !vault || !snap || !pack || packId === current || !date) return;
     let live = true;
     planMove(chain, vault, snap, pack, region, date, there)
       .then(({ move, plan }) => {
@@ -73,7 +83,7 @@ export function Move() {
     return () => {
       live = false;
     };
-  }, [vault, snap, pack, packId, region, date, chain, current, there]);
+  }, [basis, pack, packId, region, date, chain, current, there]);
   if (!vault || !wallet) return null;
   const name = pack ? countryName(pack.country) : '';
   const cur = countryName(current.toUpperCase());
@@ -152,6 +162,7 @@ export function Move() {
             )}
           </div>
         )}
+        {res && <LaunchNotice assessment={res.plan.assessment} instruction={res.plan.preview} />}
         {res && pack && <ProfileForm pack={pack} assessment={res.plan.assessment} profile={there} onApply={setThere} />}
         <Button
           testid="move-sign"

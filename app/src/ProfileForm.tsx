@@ -30,12 +30,15 @@ const date = (s: string): string | undefined => (/^\d{4}-\d{2}-\d{2}$/.test(s.tr
 export function ProfileForm({ pack, assessment, profile, onApply }: { pack: RulePack; assessment: TaxAssessment; profile: Record<string, unknown>; onApply: (p: Record<string, unknown>) => void }) {
   const [text, setText] = useState<Record<string, string>>({});
   const [noFamily, setNoFamily] = useState(false);
+  // Spain: disability, help needed and children only the user claims, by person (`you`, `child-0`, `parent-0`).
+  const [people, setPeople] = useState<Record<string, { disability?: number; assistance?: boolean; alone?: boolean }>>({});
   const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
   const [deNoKids, setDeNoKids] = useState(false);
   const [deJoint, setDeJoint] = useState(false);
   useEffect(() => {
     setText({});
     setNoFamily(false);
+    setPeople({});
     setDeNoKids(false);
     setEsFlags({ reduced: false, noBonus: false });
   }, [assessment.token]);
@@ -63,11 +66,16 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         const age = amount(text.hhAge ?? '');
         const kids = ages(text.hhChildren ?? '');
         const parents = ages(text.hhParents ?? '');
-        if (age !== undefined || kids.length || parents.length)
+        const more = (k: string) => {
+          const p = people[k] ?? {};
+          return { ...(p.disability ? { disability: p.disability } : {}), ...(p.disability && p.assistance ? { assistance: true } : {}), ...(p.alone ? { shared: false } : {}) };
+        };
+        const you = { ...(age !== undefined ? { age: Math.floor(age) } : {}), ...more('you') };
+        if (Object.keys(you).length || kids.length || parents.length)
           out.household = {
-            ...(age !== undefined ? { you: { age: Math.floor(age) } } : {}),
-            ...(kids.length ? { descendants: kids.map((a) => ({ age: a })) } : {}),
-            ...(parents.length ? { ascendants: parents.map((a) => ({ age: a })) } : {}),
+            ...(Object.keys(you).length ? { you } : {}),
+            ...(kids.length ? { descendants: kids.map((a, i) => ({ age: a, ...more(`child-${i}`) })) } : {}),
+            ...(parents.length ? { ascendants: parents.map((a, i) => ({ age: a, ...more(`parent-${i}`) })) } : {}),
           };
         // Stated, not assumed: an individual return with nobody in the household to count.
         else if (noFamily) out.household = {};
@@ -226,6 +234,38 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
               <input inputMode="numeric" data-testid="q-hh-age" placeholder={t('hhAge')} value={text.hhAge ?? ''} onChange={(e) => set('hhAge', e.target.value)} />
               <input data-testid="q-hh-children" placeholder={t('hhChildren')} value={text.hhChildren ?? ''} onChange={(e) => set('hhChildren', e.target.value)} />
               <input data-testid="q-hh-parents" placeholder={t('hhParents')} value={text.hhParents ?? ''} onChange={(e) => set('hhParents', e.target.value)} />
+              {[
+                { k: 'you', name: t('hhYou') },
+                ...ages(text.hhChildren ?? '').map((a, i) => ({ k: `child-${i}`, name: t('hhChildOf', { age: String(a) }) })),
+                ...ages(text.hhParents ?? '').map((a, i) => ({ k: `parent-${i}`, name: t('hhParentOf', { age: String(a) }) })),
+              ].map(({ k, name }) => {
+                const p = people[k] ?? {};
+                const change = (x: typeof p) => setPeople((all) => ({ ...all, [k]: { ...p, ...x } }));
+                return (
+                  <div key={k}>
+                    <label className="row tiny">
+                      <span className="grow">{name}</span>
+                      <select data-testid={`q-hh-disability-${k}`} value={p.disability ?? 0} onChange={(e) => change({ disability: Number(e.target.value) })}>
+                        <option value={0}>{t('hhNoDisability')}</option>
+                        <option value={33}>{t('hhDisability33')}</option>
+                        <option value={65}>{t('hhDisability65')}</option>
+                      </select>
+                    </label>
+                    {!!p.disability && (
+                      <label className="row tiny">
+                        <input type="checkbox" data-testid={`q-hh-help-${k}`} checked={!!p.assistance} onChange={(e) => change({ assistance: e.target.checked })} />
+                        <span className="grow">{t('hhHelp')}</span>
+                      </label>
+                    )}
+                    {k !== 'you' && (
+                      <label className="row tiny">
+                        <input type="checkbox" data-testid={`q-hh-alone-${k}`} checked={!!p.alone} onChange={(e) => change({ alone: e.target.checked })} />
+                        <span className="grow">{t('hhAlone')}</span>
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
               <label className="row tiny">
                 <input type="checkbox" data-testid="q-hh-none" checked={noFamily} onChange={(e) => setNoFamily(e.target.checked)} />
                 <span className="grow">{t('hhNone')}</span>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { exclusive, neverApplied } from '../src/exclusive';
 
 /** A platform authenticator that answers every passkey prompt, as Face ID would. */
 async function virtualFaceId(page: Page) {
@@ -17,6 +18,13 @@ async function settle(page: Page) {
   const err = page.getByTestId('error');
   // The browser's errors go into the message, so CI shows them in the run's annotations.
   if (await err.count()) throw new Error(`app error: ${await err.textContent()} | ${await err.getAttribute('data-detail')}\n${consoleErrors.slice(-5).join('\n')}`);
+}
+
+/** Opens the app again and signs in with the same passkey, as the owner does. */
+async function reopen(page: Page) {
+  await page.reload();
+  await page.getByTestId('connect-passkey').click();
+  await settle(page);
 }
 
 const amountOf = async (page: Page, testid: string) => Number(((await page.getByTestId(testid).locator('.big, .amount').first().textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
@@ -95,6 +103,19 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   // The amounts executed on chain are the ones the plan showed (to the cent).
   expect(await amountOf(page, 'spendable')).toBeCloseTo(shown.net, 2);
   expect(reserved).toBeCloseTo(shown.vat + shown.reserve, 2);
+
+  // The tax service is down: money keeps arriving and splitting by the rule the vault already has (the
+  // chain does it, not the service), and the balances stay on screen, also after opening the app again.
+  await page.route('**/v1/**', (route) => (route.request().url().startsWith(process.env.KYROS_TAX_API ?? 'http://127.0.0.1:8402') ? route.abort() : route.fallback()));
+  await reopen(page);
+  await expect.poll(() => amountOf(page, 'reserved'), { timeout: 120_000 }).toBeCloseTo(reserved, 2);
+  await page.getByTestId('simulate-payment').click();
+  await settle(page);
+  await expect.poll(() => amountOf(page, 'reserved'), { timeout: 120_000 }).toBeCloseTo(2 * reserved, 1);
+  // A new split needs the service: none is offered from the app's own figures.
+  await page.unroute('**/v1/**');
+  await reopen(page);
+  await expect.poll(() => amountOf(page, 'reserved'), { timeout: 120_000 }).toBeCloseTo(2 * reserved, 1);
 
   // An expected payment with IRPF withheld: the passkey signs expect_invoice, then the client pays 1,060.
   await page.getByTestId('request').click();
@@ -250,6 +271,11 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('change-country').click();
   await page.getByTestId('move-country').selectOption('pt');
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
+  // Answers being typed survive the app's own refresh of the vault (every 15 s): the plan used to start
+  // over with each one and empty the form, so a slow user, or a slow test, never got a split.
+  await page.getByTestId('q-lastYearTurnover').fill('59999');
+  await page.waitForTimeout(20_000);
+  await expect(page.getByTestId('q-lastYearTurnover')).toHaveValue('59999', { timeout: 1_000 });
   // Portugal asks its own questions; until its split can be backed, nothing is signed.
   await answerProfile(page);
   // Portugal's income tax and contributions are provisional in the pack (quarterly bases, first-year
@@ -320,6 +346,25 @@ test('a client can pay a payment link from another chain with an EVM wallet', as
   // Circle's attestation service answers this page (CORS), so the browser can finish the payment itself.
   const status = await page.evaluate(async () => (await fetch('https://iris-api-sandbox.circle.com/v2/burn/USDC/fees/6/27')).status);
   expect(status).toBe(200);
+});
+
+test('a payment link keeps its payment operation across reloads, so a retry cannot pay twice', async ({ page }) => {
+  const cfg = await (await page.request.get('./testnet.json')).json();
+  const stored = () => page.evaluate(() => Object.entries({ ...localStorage }).filter(([k]) => k.startsWith('kyros.payop.')));
+  await page.goto(`./#pagar?v=${cfg.router}&r=${'11'.repeat(32)}&a=12100000000`);
+  await expect(page.getByText('1210')).toBeVisible();
+  const first = await stored();
+  expect(first).toHaveLength(1);
+  // The window the vault checks: about a day ahead, never already past.
+  const until = Number(JSON.parse(first[0][1] as string).validUntil);
+  expect(Math.abs(until - (Date.now() / 1000 + 86_400))).toBeLessThan(120);
+  await page.reload();
+  await expect(page.getByText('1210')).toBeVisible();
+  expect(await stored()).toEqual(first);
+  // Another invoice is another operation.
+  await page.goto(`./#pagar?v=${cfg.router}&r=${'22'.repeat(32)}&a=12100000000`);
+  await page.reload();
+  await expect.poll(async () => (await stored()).length).toBe(2);
 });
 
 test('a provisional figure never configures a split: only verified parts, with the user’s word, and the service enforces it', async ({ page }) => {
@@ -408,6 +453,53 @@ test('a provisional figure never configures a split: only verified parts, with t
   expect(kept.rule).toEqual({ vatBps: 2100, buckets: [{ name: 'irpf', bps: 1800 }] });
   const removed = await (await post({ ...withVat, assessment: b.token, operation: update, partial: true, onBlocked: { reserve: 'remove' } })).json();
   expect(removed.rule).toEqual({ vatBps: 2100, buckets: [] });
+});
+
+test('Spain: the plan counts the whole household, warns of what is outside the launch profile and sets no split where it is blocked', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (r) => r.method() === 'POST' && sent.push(r.postData() ?? ''));
+  await virtualFaceId(page);
+  await page.goto('./');
+  const plan = async (region?: string) => {
+    await page.getByTestId('create-passkey').click();
+    await settle(page);
+    if (region) await page.locator('#region').selectOption(region);
+    await page.getByTestId('next-1').click();
+    await page.getByTestId('activity-software').click();
+    await page.getByTestId('next-2').click();
+    await page.getByTestId('client-business-local').click();
+    await page.getByTestId('next-3').click();
+    await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  };
+  const reserve = async () => Number(((await page.getByTestId('plan-reserve').textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
+
+  // Nobody else in the household: inside the profile, nothing to warn about.
+  await plan();
+  await answerProfile(page);
+  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+  const alone = await reserve();
+  expect(alone).toBeGreaterThan(0);
+
+  // A child with a disability only this person claims, and their own disability: a lower tax, a lower reserve.
+  await page.reload();
+  await plan();
+  await page.getByTestId('q-hh-children').fill('7');
+  await page.getByTestId('q-hh-disability-you').selectOption('33');
+  await page.getByTestId('q-hh-disability-child-0').selectOption('65');
+  await page.getByTestId('q-hh-help-child-0').check();
+  await page.getByTestId('q-hh-alone-child-0').check();
+  await answerProfile(page);
+  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+  expect(sent.some((x) => x.includes('"household":{"you":{"disability":33},"descendants":[{"age":7,"disability":65,"assistance":true,"shared":false}]}'))).toBe(true);
+  expect(await reserve()).toBeLessThan(alone);
+
+  // The Canary Islands have the IGIC: told, and no split can be set.
+  await page.reload();
+  await plan('CN');
+  await answerProfile(page);
+  await expect(page.getByTestId('launch-region-canarias')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
 
 test('Germany: the profile makes income tax and surcharge verified, and the plan needs no upper bound accepted', async ({ page }) => {
@@ -540,4 +632,44 @@ test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the
   // With the income tax still provisional nothing can be backed, and the plan says why, VAT first.
   await expect(page.getByText(/small-business-exempt is refuted by the profile/)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('confirm-vat-conditions')).toHaveCount(0);
+});
+
+test('two transactions from one account never take the same sequence number: the automatic steps wait for the user’s, and the other way round', async ({ page }) => {
+  // An account as the network keeps it: a transaction lands only with the next number.
+  const account = () => {
+    let seq = 0;
+    return async () => {
+      const mine = seq + 1;
+      await new Promise((r) => setTimeout(r, 20));
+      if (mine !== seq + 1) throw new Error('txBadSeq');
+      seq = mine;
+      return mine;
+    };
+  };
+  // Without turns, as it was: one of the two is lost.
+  const loose = account();
+  expect((await Promise.allSettled([loose(), loose()])).map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+  // With them, all land, in order, and one that fails does not hold up the rest.
+  const send = account();
+  const failed = exclusive('GA', async () => Promise.reject(new Error('refused')));
+  await expect(failed).rejects.toThrow('refused');
+  expect(await Promise.all([1, 2, 3].map(() => exclusive('GA', send)))).toEqual([1, 2, 3]);
+  // The browser gives the turn across tabs too.
+  await page.goto('./');
+  expect(await page.evaluate(() => typeof navigator.locks?.request)).toBe('function');
+});
+
+test('a transaction whose number another session took is built again only once the ledger proves it never applied', async () => {
+  const history = (...answers: ({ status: string; latestLedger?: number } | Error)[]) => async () => {
+    const a = answers.length > 1 ? answers.shift()! : answers[0];
+    if (a instanceof Error) throw a;
+    return a;
+  };
+  // Not in the history at the ledger that refused it: it never applied.
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 100 }), 100, 1)).toBe(true);
+  // The history is behind: it waits, and finds that it did apply. Building it again would pay twice.
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }, { status: 'SUCCESS', latestLedger: 100 }), 100, 1)).toBe(false);
+  // A history that never catches up, or does not answer, proves nothing.
+  expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }), 100, 1)).toBe(false);
+  expect(await neverApplied(history(new Error('503')), 100, 1)).toBe(false);
 });

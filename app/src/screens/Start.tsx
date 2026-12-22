@@ -5,6 +5,7 @@ import { InstallCard } from '../install';
 import { regimeChoices, split, type ActivityId, type ClientKind, type RulePack } from 'kyros';
 import { countries, countryName, loadPack } from '../packs';
 import { createVault, followLaw, makePlan, money, planParts, type Answers } from '../kyros';
+import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
 import { fmtNumber, t, type Key } from '../i18n';
 import { Button, LangPicker, LegalLinks, Option, pct, Seg, Toggle, Top, useApp } from '../ui';
@@ -435,6 +436,7 @@ export function Onboarding() {
             ))}
           </div>
         )}
+        <LaunchNotice assessment={plan.assessment} instruction={plan.preview} />
         <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} onApply={setProfile} />
         {canFollow && (
           <div className="card">

@@ -10,7 +10,11 @@ export interface AppConfig {
   router: string;
   registry: string;
   tokens: { usd: Token; eur: Token };
-  /** Testnet only: the test tokens' issuer, so the app can give test money to a simulated client. */
+  /**
+   * Testnet only, and public on purpose: the key of the issuer of the test tokens, so the app can give test
+   * money to a simulated client. It is made anew at each deployment, holds nothing of value and controls
+   * nothing else; the mainnet configuration has none (see docs/threat-model.md).
+   */
   faucetSecret?: string;
   /** Testnet only: a test tax authority. On mainnet the tax is released to the owner's own wallet on its due date. */
   taxAccount?: string;

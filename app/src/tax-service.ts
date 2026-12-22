@@ -167,6 +167,8 @@ export interface TaxAssessment {
   eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
   /** What the user can still answer; unknown stays unknown, never zero. */
   questions: ProfileQuestion[];
+  /** Spain: what of the case is outside the profile Kyros launches with; `blocked`: no split is set with it. */
+  launch?: { status: 'inside' | 'outside'; outside: { code: string; effect: 'blocked' | 'warned' }[] };
   /** What the estimate does not take into account at all. */
   notModelled: string[];
   binding: TaxBinding;
