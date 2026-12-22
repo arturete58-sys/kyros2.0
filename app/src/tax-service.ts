@@ -173,6 +173,13 @@ export interface TaxAssessment {
   notModelled: string[];
   binding: TaxBinding;
   token: string;
+  /** The estimate itself; Spain: the forms of each quarter with it. */
+  result?: {
+    recommendedBps?: number;
+    annualTaxBps?: number;
+    prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[] };
+    vatReturns?: { form: '303' | '309'; extraBps: number; creditCents?: number; quarters: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
+  };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
 }
 
@@ -192,7 +199,7 @@ export interface TaxProfile {
 export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment: TaxAssessment; request: Record<string, unknown> }>('setup', profile);
 
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
-export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number; annualTaxBps?: number } }>('assess', request);
+export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & Required<Pick<TaxAssessment, 'result'>>>('assess', request);
 
 /** What the split configures: a new vault or a new rule for one, for this owner on this network. */
 export interface TaxOperation {

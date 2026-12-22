@@ -1,0 +1,276 @@
+/**
+ * Spain, the year by quarters: the owner writes the income, expenses and VAT of each quarter, and the tax
+ * service answers with the forms 130 and 303 (or 309) one by one and with the reserve that covers them. The figures
+ * stay in this browser and go only to the tax service. This screen files and pays nothing.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { saveProfile, vaultRequest } from '../kyros';
+import { taxAssess, type TaxAssessment } from '../tax-service';
+import { CASH_PURCHASE, CASH_SALE, CORRECTION, emptyYear, FormGap, GOOD, incomeOf, loadYear, newRow, PURCHASE, PURCHASE_309, SALE, saveYear, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
+import { useEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
+import { TaxEngineUnavailable } from '../tax-service';
+import { fmtNumber, t, type Key } from '../i18n';
+import { Button, pct, Seg, Top, useApp } from '../ui';
+
+const name = (k: string) => t(`qf_${k.replace(/^u_/, '').replace(/-/g, '_')}` as Key);
+const option = (k: string, o: string) => (k === 'rateBps' ? pct(Number(o)) : t(`qo_${o.replace(/-/g, '_')}` as Key));
+const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+
+function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; onChange: (r: Row[]) => void }) {
+  const put = (i: number, k: string, v: string | Row[]) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  return (
+    <div className="field" data-testid={id}>
+      <span className="small" style={{ fontWeight: 600 }}>{title}</span>
+      {rows.map((r, i) => (
+        <div className="panel" key={i} data-testid={`${id}-${i}`}>
+          {shown(fields, r, form).map((f) => {
+            const tid = `${id}-${i}-${f.k}`;
+            const v = r[f.k];
+            if (f.type === 'rows') return <Rows key={f.k} id={tid} title={name(f.k)} fields={f.rows!} rows={(v as Row[] | undefined) ?? []} form={form} onChange={(x) => put(i, f.k, x)} />;
+            if (f.type === 'flag')
+              return (
+                <label key={f.k} className="row tiny" style={{ flexDirection: 'row' }}>
+                  <input type="checkbox" data-testid={tid} checked={v === 'yes'} onChange={(e) => put(i, f.k, e.target.checked ? 'yes' : 'no')} />
+                  <span className="grow">{name(f.k)}</span>
+                </label>
+              );
+            return (
+              <label key={f.k} className="tiny">
+                <span>{name(f.k)}</span>
+                {f.type === 'choice' ? (
+                  <select className="input" data-testid={tid} value={String(v ?? '')} onChange={(e) => put(i, f.k, e.target.value)}>
+                    {f.options!.map((o) => (
+                      <option key={o} value={o}>{option(f.k, o)}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input className="input" data-testid={tid} type={f.type === 'date' ? 'date' : 'text'} inputMode={f.type === 'int' ? 'numeric' : f.type === 'money' ? 'decimal' : undefined} value={String(v ?? '')} onChange={(e) => put(i, f.k, e.target.value)} />
+                )}
+              </label>
+            );
+          })}
+          <button className="link tiny" data-testid={`${id}-${i}-remove`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>{t('qRemove')}</button>
+        </div>
+      ))}
+      <Button small kind="secondary" testid={`${id}-add`} onClick={() => onChange([...rows, newRow(fields)])}>{t('qAdd')}</Button>
+    </div>
+  );
+}
+
+function Money({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+  return (
+    <label className="tiny">
+      <span>{label}</span>
+      <input className="input" inputMode="decimal" data-testid={id} value={value} placeholder={hint} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function Check({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="row tiny" style={{ flexDirection: 'row' }}>
+      <input type="checkbox" data-testid={id} checked={on} onChange={(e) => onChange(e.target.checked)} />
+      <span className="grow">{label}</span>
+    </label>
+  );
+}
+
+/** The forms the service worked out, one quarter after another, and the split that covers them. */
+function Forms({ a }: { a: TaxAssessment }) {
+  const r = a.result;
+  const vat = r?.vatReturns;
+  return (
+    <section className="card" data-testid="quarter-forms">
+      <p style={{ fontWeight: 600 }}>{t('qForms')}</p>
+      {[0, 1, 2, 3].map((i) => {
+        const v = vat?.quarters[i];
+        const p = r?.prepayment?.quarters?.[i];
+        const boxes = Object.entries(v?.boxes ?? {});
+        return (
+          <div key={i} className="deadline" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 4 }} data-testid={`forms-${i + 1}`}>
+            <b className="small">{t('qQuarter', { n: i + 1 })}</b>
+            {p && (
+              <div className="row spread small">
+                <span>{t('qForm', { form: '130' })}</span>
+                <b className="num" data-testid={`form130-${i + 1}`}>{eur(p.payment)}</b>
+              </div>
+            )}
+            {v && (
+              <div className="row spread small">
+                <span>{t('qForm', { form: vat!.form })}</span>
+                <b className="num" data-testid={`form${vat!.form}-${i + 1}`}>{eur(v.toPayCents / 100)}</b>
+              </div>
+            )}
+            {!!v?.creditCents && <span className="tiny muted">{t('qCredit', { amount: eur(v.creditCents / 100) })}</span>}
+            {v?.recapitulative && <span className="tiny muted">{t('q349')}</span>}
+            {boxes.length > 0 && (
+              <details className="tiny">
+                <summary>{t('qBoxes')}</summary>
+                {boxes.map(([b, x]) => (
+                  <div className="row spread" key={b}>
+                    <span>{b}</span>
+                    <span className="num">{eur(x / 100)}</span>
+                  </div>
+                ))}
+              </details>
+            )}
+          </div>
+        );
+      })}
+      {vat && vat.extraBps > 0 && <p className="tiny" data-testid="vat-extra">{t('qExtra', { pct: pct(vat.extraBps) })}</p>}
+      {r?.recommendedBps !== undefined && (
+        <div className="row spread small">
+          <span>{t('qReserve')}</span>
+          <b data-testid="quarters-reserve">{pct(r.recommendedBps)}</b>
+        </div>
+      )}
+      <p className="tiny muted">{t('qNotFiled')}</p>
+    </section>
+  );
+}
+
+export function Quarters() {
+  const { vault, go, setVault } = useApp();
+  const [f, setForm] = useState<YearForm>(() => (vault ? loadYear(vault.vault) : emptyYear()));
+  const [q, setQ] = useState<'1' | '2' | '3' | '4'>('1');
+  const [facts, setFacts] = useState<Record<string, unknown> | null>(null);
+  const [gap, setGap] = useState<string | null>(null);
+  const answer = useEngine(() => (facts ? taxAssess(facts) : null), [facts]);
+  // The answer comes under a long form: it is brought into view.
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (gap || answer.data || answer.error !== undefined) end.current?.scrollIntoView({ block: 'start' });
+  }, [gap, answer.data, answer.error]);
+  if (!vault) return null;
+  const set = (x: Partial<YearForm>) => {
+    const next = { ...f, ...x };
+    setForm(next);
+    saveYear(vault.vault, next);
+    setFacts(null);
+    setGap(null);
+  };
+  const i = Number(q) - 1;
+  const now = f.quarters[i];
+  const setQuarter = (x: Partial<QuarterForm>) => set({ quarters: f.quarters.map((y, j) => (j === i ? { ...y, ...x } : y)) });
+  const money = (k: 'revenue' | 'expenses' | 'withheld' | 'casilla05' | 'lateNet' | 'lateVat', hint?: string) => <Money id={`quarter-${k}`} label={name(k)} value={now[k]} hint={hint} onChange={(v) => setQuarter({ [k]: v })} />;
+  const added = incomeOf(f, i);
+  const work = () => {
+    try {
+      setFacts(yearFacts(f, vaultRequest(vault)));
+      setGap(null);
+    } catch (e) {
+      if (!(e instanceof FormGap)) throw e;
+      setFacts(null);
+      setGap(e.quarter ? t('qGapIn', { field: name(e.field), n: e.quarter }) : t('qGap', { field: name(e.field) }));
+    }
+  };
+  const off = answer.error instanceof TaxEngineUnavailable;
+  return (
+    <>
+      <div className="content" style={{ paddingBottom: 90 }}>
+        <Top onBack={() => go('home')} />
+        <h1>{t('qTitle')}</h1>
+        <p className="muted small">{t('qIntro')}</p>
+
+        <section className="card" data-testid="quarters-year">
+          <p style={{ fontWeight: 600 }}>{t('qYear')}</p>
+          <label className="tiny">
+            <span>{t('qRegime')}</span>
+            <select className="input" data-testid="vat-regime" value={f.regime} onChange={(e) => set({ regime: e.target.value as YearForm['regime'] })}>
+              {(['general', 'cash', 'surcharge'] as const).map((o) => (
+                <option key={o} value={o}>{t(`qr_${o}`)}</option>
+              ))}
+            </select>
+          </label>
+          {f.regime !== 'surcharge' && (
+            <>
+              <label className="tiny">
+                <span>{t('qDeduct')}</span>
+                <select className="input" data-testid="vat-deduct" value={f.deduct} onChange={(e) => set({ deduct: e.target.value as YearForm['deduct'] })}>
+                  {(['full', 'general', 'special'] as const).map((o) => (
+                    <option key={o} value={o}>{t(`qd_${o}`)}</option>
+                  ))}
+                </select>
+              </label>
+              {f.deduct !== 'full' && <Money id="vat-provisional" label={name('provisionalPct')} value={f.provisionalPct} onChange={(v) => set({ provisionalPct: v })} />}
+              {f.deduct === 'general' && <Check id="vat-choose-special" label={t('qf_chooseSpecial')} on={f.chooseSpecial} onChange={(v) => set({ chooseSpecial: v })} />}
+              <Money id="vat-carried" label={name('carried')} value={f.carried} onChange={(v) => set({ carried: v })} />
+            </>
+          )}
+          <Money id="last-year-net" label={name('lastYearNet')} value={f.lastYearNet} onChange={(v) => set({ lastYearNet: v })} />
+          <Money id="last-year-withheld" label={name('lastYearWithheldPct')} value={f.lastYearWithheldPct} onChange={(v) => set({ lastYearWithheldPct: v })} />
+          <Check id="year-started" label={t('qf_started')} on={f.started} onChange={(v) => set({ started: v })} />
+          <Check id="year-home" label={t('qf_homeLoan')} on={f.homeLoan} onChange={(v) => set({ homeLoan: v })} />
+          <Check id="year-lapalma" label={t('qf_laPalma')} on={f.laPalma} onChange={(v) => set({ laPalma: v })} />
+          {f.regime !== 'surcharge' && f.deduct !== 'full' && <Rows id="goods" title={t('qGoods')} fields={GOOD} rows={f.goods} form={f} onChange={(goods) => set({ goods })} />}
+          {f.regime === 'cash' && (
+            <>
+              <Rows id="cash-sales" title={t('qCashSales')} fields={CASH_SALE} rows={f.cashSales} form={f} onChange={(cashSales) => set({ cashSales })} />
+              <Rows id="cash-purchases" title={t('qCashPurchases')} fields={CASH_PURCHASE} rows={f.cashPurchases} form={f} onChange={(cashPurchases) => set({ cashPurchases })} />
+            </>
+          )}
+        </section>
+
+        <Seg value={q} options={(['1', '2', '3', '4'] as const).map((n) => [n, t('qQuarter', { n })])} onChange={setQ} />
+        <section className="card" data-testid="quarter">
+          {money('revenue', now.revenue === '' && added !== undefined ? eur(added) : undefined)}
+          {money('expenses')}
+          {money('withheld')}
+          {i > 0 && money('casilla05')}
+          {f.regime === 'surcharge' ? (
+            <Rows id="purchases" title={t('qPurchases309')} fields={PURCHASE_309} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
+          ) : (
+            <>
+              <Rows id="sales" title={t('qSales')} fields={SALE} rows={now.sales} form={f} onChange={(sales) => setQuarter({ sales })} />
+              <Rows id="purchases" title={t('qPurchases')} fields={PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
+              <Rows id="corrections" title={t('qCorrections')} fields={CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />
+              {f.regime === 'general' && (
+                <>
+                  <span className="tiny muted">{t('qLate')}</span>
+                  {money('lateNet')}
+                  {money('lateVat')}
+                </>
+              )}
+            </>
+          )}
+        </section>
+
+        <div ref={end} />
+        {gap && <div className="card warn small" data-testid="quarters-gap">{gap}</div>}
+        {answer.error !== undefined && (off ? <EngineOff /> : <div className="card warn small" data-testid="quarters-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+        {answer.data && <Forms a={answer.data} />}
+      </div>
+      <div className="footer">
+        {answer.data && facts ? (
+          <Button
+            testid="quarters-split"
+            onClick={() => {
+              setVault(saveProfile(vault, facts));
+              go('profile');
+            }}
+          >
+            {t('qSplit')}
+          </Button>
+        ) : (
+          <Button testid="quarters-work" disabled={answer.loading} onClick={work}>{t('qWork')}</Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Settings: the way in, for a vault in Spain. */
+export function QuartersLink() {
+  const { vault, go } = useApp();
+  if (!vault || vault.archivedOf || vault.answers.packId !== 'es') return null;
+  return (
+    <button className="card link-card" data-testid="quarters-link" onClick={() => go('quarters')}>
+      <div className="row spread">
+        <b>{t('qTitle')}</b>
+        <span aria-hidden>›</span>
+      </div>
+      <span className="small muted">{t('qLink')}</span>
+    </button>
+  );
+}

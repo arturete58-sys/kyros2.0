@@ -117,7 +117,8 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         if (baja && Number(baja.slice(0, 4)) === year) reta.to = baja;
         if (esFlags.reduced && alta) reta.reduced = { alta, ...(monthly !== undefined ? { monthly } : {}) };
         const es = { ...(esFlags.noBonus ? { bonuses: 'none' } : {}), ...(Object.keys(reta).length ? { reta } : {}) };
-        if (Object.keys(es).length) out.es = es;
+        // The quarters and other facts already given for Spain stay.
+        if (Object.keys(es).length) out.es = { ...((profile.es as object | undefined) ?? {}), ...es };
       }
     }
     return out;

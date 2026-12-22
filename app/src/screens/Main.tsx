@@ -7,6 +7,7 @@ import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel }
 import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
+import { QuartersLink } from './Quarters';
 import { useEngine, useTaxEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { ArchivedBanner, MoveCard, PreviousVaults } from './Move';
@@ -808,6 +809,7 @@ export function Settings() {
             <span className="small muted">{t('payoutLink')}</span>
           </button>
         )}
+        <QuartersLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
           <button className="card link-card" data-testid="sell-online" onClick={() => go('shop')}>
