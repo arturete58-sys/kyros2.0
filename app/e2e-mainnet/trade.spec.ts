@@ -96,8 +96,8 @@ test('two establishments, land tax and an earlier loss: each one counts as the l
   expect([await money(page, 'trade-base'), await money(page, 'trade-loss-used'), await money(page, 'trade-share-0'), await money(page, 'trade-share-1')]).toEqual(['70500,00', '4000,00', '8389,48', '1110,39']);
 });
 
-test('a private health cover the service cannot back yet: the taxes are shown and nothing can be signed', async ({ page }) => {
-  await open(page, { ...base, de: { ...base.de, health: { kind: 'private', premium: 6_000, basic: 6_000 } } });
+test('a pension duty not said: the taxes are shown and nothing can be signed', async ({ page }) => {
+  await open(page, { ...base, de: { ...base.de, pension: undefined } });
   await pick(page, 'trade-decided', 'liberal');
   await page.getByTestId('trade-work').click();
   await expect(page.getByTestId('trade-social')).toBeVisible();
