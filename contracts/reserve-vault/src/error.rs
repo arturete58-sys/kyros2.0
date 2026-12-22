@@ -108,4 +108,8 @@ pub enum VaultError {
     InvoiceExpired = 48,
     /// The invoice's amount is authorized in another token.
     InvoiceTokenMismatch = 49,
+    /// The invoice's amount is authorized for another payer.
+    InvoicePayerMismatch = 50,
+    /// The all-zero reference names no invoice (inbox sweeps carry it): it takes no authorized amount.
+    InvalidReference = 51,
 }

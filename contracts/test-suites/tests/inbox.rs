@@ -125,10 +125,10 @@ fn a_sweep_operation_depends_only_on_stored_values() {
     w.e.ledger().set_timestamp(FEB_10_2027 + 777);
     w.mint(&i.address, 121 * UNIT);
     i.sweep(&w.token);
-    assert!(w.v.payment_processed(&id(0)));
+    assert!(w.v.payment_processed(&i.address, &id(0)));
     w.e.ledger().set_sequence_number(7_654_321);
     w.mint(&i.address, 121 * UNIT);
     i.sweep(&w.token);
-    assert!(w.v.payment_processed(&id(1)));
+    assert!(w.v.payment_processed(&i.address, &id(1)));
     assert_eq!(i.sweeps(), 2);
 }

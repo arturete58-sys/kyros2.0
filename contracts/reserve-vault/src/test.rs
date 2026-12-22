@@ -2430,7 +2430,7 @@ fn a_retried_payment_operation_books_and_moves_nothing() {
     let (owner, vault, payer) = (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer));
     let q = w.v.current_period();
     let before = w.v.period(&q, &w.token);
-    assert!(w.v.payment_processed(&op(&w, 1)));
+    assert!(w.v.payment_processed(&w.payer, &op(&w, 1)));
     // The app retries after a timeout: the same operation is refused, whatever the amount.
     for gross in [1_210 * UNIT, UNIT] {
         assert_eq!(
@@ -2487,7 +2487,7 @@ fn an_operation_is_refused_after_its_window_or_with_a_window_too_long() {
         &(t + MAX_PAYMENT_WINDOW_SECS),
     );
     w.v.receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 3), &t);
-    assert!(!w.v.payment_processed(&op(&w, 1)));
+    assert!(!w.v.payment_processed(&w.payer, &op(&w, 1)));
 }
 
 #[test]
@@ -2500,7 +2500,7 @@ fn the_record_of_an_operation_outlives_its_window_even_at_one_ledger_a_second() 
     let ttl = w.e.as_contract(&w.v.address, || {
         w.e.storage()
             .temporary()
-            .get_ttl(&Key::PaymentDone(op(&w, 1)))
+            .get_ttl(&Key::PaymentDone(w.payer.clone(), op(&w, 1)))
     });
     // At least one ledger per second of the window: ledgers never close faster than one a second.
     assert!(u64::from(ttl) >= MAX_PAYMENT_WINDOW_SECS, "ttl {ttl}");
@@ -2526,7 +2526,7 @@ fn an_invoice_with_an_authorized_amount_is_never_paid_beyond_it() {
     let w = world();
     let t = w.e.ledger().timestamp();
     let until = t + 3_600;
-    w.v.authorize_invoice(&r(&w), &w.token, &(1_210 * UNIT), &(t + 30 * 86_400));
+    w.v.authorize_invoice(&r(&w), &w.token, &(1_210 * UNIT), &(t + 30 * 86_400), &None);
     // Partial payments up to the amount.
     w.v.receive(
         &w.payer,
@@ -2555,7 +2555,7 @@ fn an_invoice_with_an_authorized_amount_is_never_paid_beyond_it() {
         Err(Ok(VaultError::InvoiceOverpaid))
     );
     assert_eq!(bal(&w, &w.v.address), vault);
-    assert!(!w.v.payment_processed(&op(&w, 2)));
+    assert!(!w.v.payment_processed(&w.payer, &op(&w, 2)));
     // The rest, exactly, is accepted; then nothing more.
     w.v.receive(
         &w.payer,
@@ -2571,8 +2571,8 @@ fn an_invoice_with_an_authorized_amount_is_never_paid_beyond_it() {
         Err(Ok(VaultError::InvoiceOverpaid))
     );
     // A refund to the payer of 100 lets 100 be paid again; a credit note of 50 lowers it to 50.
-    w.v.authorize_invoice(&r(&w), &w.token, &(100 * UNIT), &(t + 30 * 86_400));
-    w.v.authorize_invoice(&r(&w), &w.token, &(50 * UNIT), &(t + 30 * 86_400));
+    w.v.authorize_invoice(&r(&w), &w.token, &(100 * UNIT), &(t + 30 * 86_400), &None);
+    w.v.authorize_invoice(&r(&w), &w.token, &(50 * UNIT), &(t + 30 * 86_400), &None);
     w.v.receive(&w.payer, &w.token, &(50 * UNIT), &r(&w), &op(&w, 5), &until);
     // Another invoice is not limited by this one.
     w.v.receive(
@@ -2593,18 +2593,18 @@ fn an_invoice_amount_is_in_one_token_and_expires() {
         w.e.register_stellar_asset_contract_v2(Address::generate(&w.e))
             .address();
     assert_eq!(
-        w.v.try_authorize_invoice(&r(&w), &other, &UNIT, &(t + 60)),
+        w.v.try_authorize_invoice(&r(&w), &other, &UNIT, &(t + 60), &None),
         Err(Ok(VaultError::TokenNotAccepted))
     );
     assert_eq!(
-        w.v.try_authorize_invoice(&r(&w), &w.token, &-1, &(t + 60)),
+        w.v.try_authorize_invoice(&r(&w), &w.token, &-1, &(t + 60), &None),
         Err(Ok(VaultError::InvalidAmount))
     );
     assert_eq!(
-        w.v.try_authorize_invoice(&r(&w), &w.token, &UNIT, &t),
+        w.v.try_authorize_invoice(&r(&w), &w.token, &UNIT, &t, &None),
         Err(Ok(VaultError::InvoiceExpired))
     );
-    w.v.authorize_invoice(&r(&w), &w.token, &(10 * UNIT), &(t + 60));
+    w.v.authorize_invoice(&r(&w), &w.token, &(10 * UNIT), &(t + 60), &None);
     w.e.ledger().set_timestamp(t + 61);
     assert_eq!(
         w.v.try_receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &(t + 3_600)),
@@ -2628,7 +2628,13 @@ fn only_the_owner_authorizes_an_invoice_amount() {
     w.e.set_auths(&[]);
     assert!(w
         .v
-        .try_authorize_invoice(&r(&w), &w.token, &UNIT, &(w.e.ledger().timestamp() + 60))
+        .try_authorize_invoice(
+            &r(&w),
+            &w.token,
+            &UNIT,
+            &(w.e.ledger().timestamp() + 60),
+            &None
+        )
         .is_err());
     assert!(w.v.try_forget_invoice_due(&r(&w)).is_err());
 }

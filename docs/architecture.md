@@ -171,6 +171,18 @@ sequenceDiagram
 
 Ten agents in the SDK read, check and prepare without holding funds or keys: law, documents, treasury (euros and Blend yield), payouts, reconciliation, residence and moves, x402 billing, expenses, the guardian (pending changes and how to stop them) and settlement through an anchor. The app's Assistant tab answers questions with them on the user's device. See [agents.md](agents.md).
 
+## Transactions from the browser
+
+Each browser has one account that pays the network fees. It signs what the
+user approves with Face ID and the vault's automatic steps (inbox sweeps,
+scheduled payments), which run by themselves. A Stellar account's
+transactions carry consecutive numbers, so two built at once take the same
+one and only one lands. The app sends them one at a time by account
+(`app/src/exclusive.ts`), also across tabs. A transaction refused because its
+number was used is built again only when it certainly never applied: refused
+before the network took it, or missing from the history read at the ledger
+that refused it. Otherwise a retry could pay twice.
+
 ## Storage
 
 - Instance: config (owner, payout address, rule, fixed amounts, tax destination, notice, period kind, due rules per bucket, accepted tokens) and pending changes. Extended on every write.

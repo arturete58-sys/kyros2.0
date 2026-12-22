@@ -43,8 +43,8 @@ pub(crate) enum Key {
     /// The owner stopped the strategy while it could not pay everything out:
     /// `invest` brings the rest back and then removes it.
     Stopping,
-    /// A payment operation already counted (temporary storage, for its window).
-    PaymentDone(BytesN<32>),
+    /// A payment operation already counted, by payer (temporary storage, for its window).
+    PaymentDone(Address, BytesN<32>),
     /// What the owner authorized to be received for an invoice.
     InvoiceDue(BytesN<32>),
 }

@@ -756,9 +756,21 @@ async function main(): Promise<void> {
   const retried = await expectRefusal(() => c.send(k.client, c.payOp(router.contractId, retryArgs)), 'PaymentAlreadyProcessed');
   steps.push({
     step: 'The client retries a payment that already went through (same operation id): the vault refuses it and nothing moves',
-    ok: afterFirst - retryHeld === retryQuote.reserve && (await c.balance(token, thVault.contractId)) === afterFirst && retried.includes('#44') && (await c.paymentProcessed(thVault.contractId, opId)),
+    ok: afterFirst - retryHeld === retryQuote.reserve && (await c.balance(token, thVault.contractId)) === afterFirst && retried.includes('#44') && (await c.paymentProcessed(thVault.contractId, k.client.publicKey(), opId)),
     tx: firstTry.hash,
     detail: `first payment reserve ${formatAmount(retryQuote.reserve)}; retry refused: ${retried}`,
+  });
+  // Someone else uses the id of the client's next payment first: it is theirs, not the client's.
+  const taken = newPaymentId();
+  const takenUntil = paymentDeadline();
+  const line = { vault: thVault.contractId, token, payment: taken, validUntil: takenUntil };
+  await c.send(k.freelancer, c.payOp(router.contractId, { ...line, from: k.freelancer.publicKey(), amount: 1n, reference: invoiceReference('DUST') }));
+  const notBlocked = await c.send(k.client, c.payOp(router.contractId, { ...line, from: k.client.publicKey(), amount: parseAmount('110'), reference: invoiceReference('INV-TH-004') }));
+  steps.push({
+    step: 'Another wallet uses the operation id of the client first: the client still pays (an operation belongs to its payer)',
+    ok: await c.paymentProcessed(thVault.contractId, k.client.publicKey(), taken),
+    tx: notBlocked.hash,
+    detail: 'one unit from another wallet with the same id, then 110 KUSD from the client',
   });
   const partsRef = invoiceReference('INV-TH-003');
   const authorized = await c.send(k.freelancer, c.authorizeInvoiceOp(thVault.contractId, partsRef, { token, outstanding: parseAmount('220'), validUntil: paymentDeadline(86_400) }));

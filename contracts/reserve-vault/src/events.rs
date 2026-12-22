@@ -330,5 +330,6 @@ pub struct InvoiceAuthorized {
     pub reference: BytesN<32>,
     pub token: Address,
     pub outstanding: i128,
+    pub payer: Option<Address>,
     pub valid_until: u64,
 }

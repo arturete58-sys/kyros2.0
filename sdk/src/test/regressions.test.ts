@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Keypair, Networks, xdr, Account, TransactionBuilder, Operation, Asset, BASE_FEE } from '@stellar/stellar-sdk';
-import { KyrosClient } from '../client.js';
+import { KyrosClient, retrying } from '../client.js';
 
 const client = () => new KyrosClient({ rpcUrl: 'http://127.0.0.1:1', networkPassphrase: Networks.TESTNET, retryDelayMs: 1 });
 
@@ -62,6 +62,15 @@ test('a transaction that failed when applied is simulated and sent once more, no
   };
   await assert.rejects(c.send(Keypair.random(), xdr.Operation.fromXDR(fakeOp())), /FAILED/);
   assert.equal(n, 2);
+});
+
+test('an overloaded RPC (preflight queue full, thrown as a plain object) is asked again; a refusal is not', async () => {
+  let n = 0;
+  assert.equal(await retrying(async () => { if (++n < 2) throw { code: -32004, message: 'preflight queue full; retry later' }; return 'ok'; }), 'ok');
+  assert.equal(n, 2);
+  n = 0;
+  await assert.rejects(retrying(async () => { n++; throw new Error('HostError: Error(Contract, #47)'); }));
+  assert.equal(n, 1);
 });
 
 test('a transaction the network dropped (NOT_FOUND) is sent again until it lands', async () => {

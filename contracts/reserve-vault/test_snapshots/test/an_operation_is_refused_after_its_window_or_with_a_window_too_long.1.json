@@ -384,6 +384,9 @@
                     "symbol": "PaymentDone"
                   },
                   {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  },
+                  {
                     "bytes": "0202020202020202020202020202020202020202020202020202020202020202"
                   }
                 ]
@@ -409,6 +412,9 @@
                 "vec": [
                   {
                     "symbol": "PaymentDone"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
                   },
                   {
                     "bytes": "0303030303030303030303030303030303030303030303030303030303030303"

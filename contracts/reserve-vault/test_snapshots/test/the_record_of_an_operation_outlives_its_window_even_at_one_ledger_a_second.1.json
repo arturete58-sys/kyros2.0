@@ -289,6 +289,9 @@
                     "symbol": "PaymentDone"
                   },
                   {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  },
+                  {
                     "bytes": "0101010101010101010101010101010101010101010101010101010101010101"
                   }
                 ]

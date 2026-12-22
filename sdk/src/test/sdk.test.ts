@@ -233,5 +233,11 @@ test('invoice authorization: the owner operation carries the reference, token, a
   assert.equal(call.functionName().toString(), 'authorize_invoice');
   const args = call.args().map((a) => scValToNative(a));
   assert.deepEqual([Buffer.from(args[0] as Buffer).toString('hex'), args[1], args[2], args[3]], [Buffer.from(invoiceReference('F-2')).toString('hex'), token, 220n, 1_900_000_000n]);
+  // Without a payer anyone may pay it; with one, the operation names it.
+  assert.equal(args.length, 5);
+  assert.ok(args[4] === null || args[4] === undefined);
+  const payer = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 4));
+  const named = c.authorizeInvoiceOp(vault, invoiceReference('F-2'), { token, outstanding: 220n, validUntil: 1_900_000_000n, payer });
+  assert.equal(scValToNative(named.body().invokeHostFunctionOp().hostFunction().invokeContract().args()[4]), payer);
   assert.equal(c.forgetInvoiceDueOp(vault, invoiceReference('F-2')).body().invokeHostFunctionOp().hostFunction().invokeContract().functionName().toString(), 'forget_invoice_due');
 });

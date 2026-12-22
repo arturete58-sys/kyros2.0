@@ -91,7 +91,8 @@
                 },
                 {
                   "u64": "1802260860"
-                }
+                },
+                "void"
               ]
             }
           },
@@ -436,6 +437,9 @@
                 "vec": [
                   {
                     "symbol": "PaymentDone"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
                   },
                   {
                     "bytes": "0101010101010101010101010101010101010101010101010101010101010101"

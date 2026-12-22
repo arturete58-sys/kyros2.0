@@ -137,7 +137,7 @@ export interface Sent {
 export class KyrosError extends Error {}
 
 /** Network failures worth trying again: the RPC was briefly unreachable or overloaded. */
-const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|status code (429|502|503|504)|Bad Gateway|Service Unavailable|Gateway Time-?out|TRY_AGAIN_LATER/i;
+const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|status code (429|502|503|504)|Bad Gateway|Service Unavailable|Gateway Time-?out|TRY_AGAIN_LATER|queue full/i;
 
 /**
  * Runs `f`, retrying transient network failures (and, when `alsoIf` says so,
@@ -503,10 +503,11 @@ export class KyrosClient {
   /**
    * Owner: what can still be received for an invoice, in one token, until `validUntil`; payments above it
    * are refused (partial payments add up to it). Authorizing again replaces it: lower it for a credit note,
-   * raise it after a refund. 0 accepts no further payment.
+   * raise it after a refund. 0 accepts no further payment. `payer`: the only one accepted; name it when it
+   * is known, or anyone who knows the reference can pay a part and leave the full payment above what is due.
    */
-  authorizeInvoiceOp(vault: string, reference: Uint8Array, p: { token: string; outstanding: bigint; validUntil: bigint }): xdr.Operation {
-    return new Contract(vault).call('authorize_invoice', bytes32(reference), addr(p.token), i128(p.outstanding), u64(p.validUntil));
+  authorizeInvoiceOp(vault: string, reference: Uint8Array, p: { token: string; outstanding: bigint; validUntil: bigint; payer?: string }): xdr.Operation {
+    return new Contract(vault).call('authorize_invoice', bytes32(reference), addr(p.token), i128(p.outstanding), u64(p.validUntil), p.payer ? addr(p.payer) : xdr.ScVal.scvVoid());
   }
 
   /** Owner: removes an invoice's authorized amount, so its payments are no longer limited. */
@@ -609,14 +610,14 @@ export class KyrosClient {
   }
 
   /** What can still be received for an invoice, if its owner authorized an amount. */
-  async invoiceDue(vault: string, reference: Uint8Array): Promise<{ token: string; outstanding: bigint; validUntil: bigint } | undefined> {
-    const v = scValToNative(await this.read(vault, 'invoice_due', bytes32(reference))) as { token: string; outstanding: bigint; valid_until: bigint } | null | undefined;
-    return v ? { token: v.token, outstanding: BigInt(v.outstanding), validUntil: BigInt(v.valid_until) } : undefined;
+  async invoiceDue(vault: string, reference: Uint8Array): Promise<{ token: string; outstanding: bigint; validUntil: bigint; payer?: string } | undefined> {
+    const v = scValToNative(await this.read(vault, 'invoice_due', bytes32(reference))) as { token: string; outstanding: bigint; valid_until: bigint; payer?: string | null } | null | undefined;
+    return v ? { token: v.token, outstanding: BigInt(v.outstanding), validUntil: BigInt(v.valid_until), ...(v.payer ? { payer: v.payer } : {}) } : undefined;
   }
 
-  /** Whether the vault already counted a payment operation (while its window lasts). */
-  async paymentProcessed(vault: string, payment: Uint8Array): Promise<boolean> {
-    return scValToNative(await this.read(vault, 'payment_processed', bytes32(payment))) === true;
+  /** Whether the vault already counted this payer's operation (while its window lasts). */
+  async paymentProcessed(vault: string, payer: string, payment: Uint8Array): Promise<boolean> {
+    return scValToNative(await this.read(vault, 'payment_processed', addr(payer), bytes32(payment))) === true;
   }
 
   /** Exactly what `receive` will do now for a payment from `from` in `token` (fixed amounts included). */

@@ -21,12 +21,12 @@ impl ReserveVault {
             return Err(VaultError::InvalidAmount);
         }
         // The same operation twice, or an expired one, is refused before anything is read or moved.
-        let ttl = check_payment(&e, &payment, valid_until)?;
+        let ttl = check_payment(&e, &from, &payment, valid_until)?;
         let mut c = effective(&e);
         if !c.tokens.contains(&token) {
             return Err(VaultError::TokenNotAccepted);
         }
-        let due = charge_invoice(&e, &reference, &token, gross)?;
+        let due = charge_invoice(&e, &from, &reference, &token, gross)?;
         let (rule, mut s) = split_for(&e, &c.rule, &from, &reference, gross)?;
         c.rule = rule;
         let id = period_of(&c.period, now(&e));
@@ -54,7 +54,7 @@ impl ReserveVault {
         if let Some(d) = due {
             save_invoice_due(&e, &reference, &d);
         }
-        record_payment(&e, &payment, ttl);
+        record_payment(&e, &from, &payment, ttl);
         bump_instance(&e);
         let t = token::Client::new(&e, &token);
         if s.net > 0 {
