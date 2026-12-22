@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { germanMunicipalities, taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
-import { ACTIVITIES, ADJUSTMENT, COST, emptyTrade, ESTABLISHMENT, loadTrade, saveTrade, tradeFacts, type Municipality, type TradeForm } from '../trade';
+import { isFreeActivity, isTrade, ACTIVITIES, ADJUSTMENT, COST, emptyTrade, ESTABLISHMENT, loadTrade, saveTrade, tradeFacts, type Municipality, type TradeForm } from '../trade';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -17,7 +17,7 @@ import { Line } from './Contributions';
 
 const FORM = emptyYear();
 const word = (k: string, v: string) => t(`${k}_${v.replace(/-/g, '_')}` as Key);
-const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true;
+const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true && a.eligibility.reserve.provisional.length === 0;
 
 function Place({ place, onPick }: { place: Municipality | null; onPick: (m: Municipality | null) => void }) {
   const [q, setQ] = useState('');
@@ -77,6 +77,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       {!backed && (
         <div className="card warn small" data-testid="trade-unbacked">
           <p>{t('trUnbacked')}</p>
+          {a.eligibility.reserve.provisional.includes('social') && <p data-testid="trade-social">{t('trSocial')}</p>}
           <ul>{open.filter((l) => l.direction !== 'overestimates' && l.direction !== 'stated').map((l, i) => <li key={i} className="tiny">{l.what}</li>)}</ul>
         </div>
       )}
@@ -134,8 +135,8 @@ export function Trade() {
           {!f.decided && (
             <>
               {choose('activity', [['', t('trUnsaid')], ...ACTIVITIES.map((a): [string, string] => [a, word('jb', a)])])}
-              {choose('personal', YES)}
-              {choose('qualified', YES)}
+              {!isTrade(f.activity) && choose('personal', YES)}
+              {!isTrade(f.activity) && !isFreeActivity(f.activity) && choose('qualified', YES)}
               {f.activity === 'similar-profession' && choose('comparableWork', YES)}
               {choose('mixed', [['', t('trUnsaid')], ['none', t('trMixedNone')], ['separate', t('trMixedSeparate')], ['inseparable', t('trMixedWhole')]])}
             </>

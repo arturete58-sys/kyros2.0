@@ -102,3 +102,6 @@ export function saveTrade(vault: string, f: TradeForm): void {
     // Without storage the form lives only while the screen is open.
   }
 }
+/** The activities § 18 EStG does not name are a trade whatever the training; those it names by their nature ask for none. */
+export const isTrade = (a: string) => ['commerce', 'craft', 'brokerage', 'hospitality', 'transport', 'other'].includes(a);
+export const isFreeActivity = (a: string) => ['scientific', 'artistic', 'writing', 'teaching', 'educational', 'executor-or-manager'].includes(a);
