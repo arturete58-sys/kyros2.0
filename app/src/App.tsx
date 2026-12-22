@@ -1,4 +1,5 @@
 import { TaxProfile } from './screens/TaxProfile';
+import { Contributions } from './screens/Contributions';
 import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
@@ -226,6 +227,7 @@ export default function App() {
   else if (screen === 'public') page = <PublicMoney />;
   else if (screen === 'profile') page = <TaxProfile />;
   else if (screen === 'quarters') page = <Quarters />;
+  else if (screen === 'contributions') page = <Contributions />;
   else page = <Home />;
 
   return (

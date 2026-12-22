@@ -13,11 +13,11 @@ import { TaxEngineUnavailable } from '../tax-service';
 import { fmtNumber, t, type Key } from '../i18n';
 import { Button, pct, Seg, Top, useApp } from '../ui';
 
-const name = (k: string) => t(`qf_${k.replace(/^u_/, '').replace(/-/g, '_')}` as Key);
+export const name = (k: string) => t(`qf_${k.replace(/^u_/, '').replace(/-/g, '_')}` as Key);
 const option = (k: string, o: string) => (k === 'rateBps' ? pct(Number(o)) : t(`qo_${o.replace(/-/g, '_')}` as Key));
-const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+export const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
-function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; onChange: (r: Row[]) => void }) {
+export function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; onChange: (r: Row[]) => void }) {
   const put = (i: number, k: string, v: string | Row[]) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
     <div className="field" data-testid={id}>
@@ -58,7 +58,7 @@ function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: 
   );
 }
 
-function Money({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+export function Money({ id, label, value, onChange, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; hint?: string }) {
   return (
     <label className="tiny">
       <span>{label}</span>
@@ -67,7 +67,7 @@ function Money({ id, label, value, onChange, hint }: { id: string; label: string
   );
 }
 
-function Check({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Check({ id, label, on, onChange }: { id: string; label: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="row tiny" style={{ flexDirection: 'row' }}>
       <input type="checkbox" data-testid={id} checked={on} onChange={(e) => onChange(e.target.checked)} />
