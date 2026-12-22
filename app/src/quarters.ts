@@ -5,7 +5,7 @@
 import { normalizeAmount } from 'kyros';
 
 export type Row = { [k: string]: string | Row[] };
-export type FieldType = 'money' | 'int' | 'date' | 'choice' | 'flag' | 'rows';
+export type FieldType = 'text' | 'money' | 'int' | 'date' | 'choice' | 'flag' | 'rows';
 export interface Field {
   k: string;
   type: FieldType;
@@ -162,7 +162,7 @@ export function send(fields: Field[], r: Row, f: YearForm, q?: number): Record<s
     else if (x.type === 'choice') out[x.k] = x.k === 'rateBps' || x.k === 'u_months' ? Number(v) : v;
     else {
       const s = String(v ?? '').trim();
-      const y = x.type === 'money' ? toCents(s) : x.type === 'int' ? (/^\d+$/.test(s) ? Number(s) : undefined) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined;
+      const y = x.type === 'text' ? s || undefined : x.type === 'money' ? toCents(s) : x.type === 'int' ? (/^\d+$/.test(s) ? Number(s) : undefined) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined;
       if (y !== undefined) out[x.k] = y;
       else if (!x.optional || s) throw new FormGap(x.k, q);
     }
@@ -235,7 +235,8 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
             ? { cash: { sales: f.cashSales.map((r, i) => ({ id: `s${i + 1}`, ...send(CASH_SALE, r, f) })), purchases: f.cashPurchases.map((r, i) => ({ id: `c${i + 1}`, ...send(CASH_PURCHASE, r, f) })) } }
             : {}),
         });
-  const { withheld: _w, ...rest } = base;
+  // Figures typed by quarter take the place of the books.
+  const { withheld: _w, incomeBook: _i, expenseBook: _x, ...rest } = base;
   return { ...rest, revenue: sum('revenue'), expenses: sum('expenses'), ...(anyWithheld ? { withheld: sum('withheld') } : base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...((base.es as object | undefined) ?? {}), prepayment, vat } };
 }
 

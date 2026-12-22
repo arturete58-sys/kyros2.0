@@ -16,7 +16,7 @@ import { Check, eur, Money, name, Rows } from './Quarters';
 
 const FORM = emptyYear();
 
-function Day({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
+export function Day({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="tiny">
       <span>{label}</span>
@@ -25,7 +25,7 @@ function Day({ id, label, value, onChange }: { id: string; label: string; value:
   );
 }
 
-function Line({ id, label, value }: { id: string; label: string; value: string }) {
+export function Line({ id, label, value }: { id: string; label: string; value: string }) {
   return (
     <div className="row spread small">
       <span>{label}</span>

@@ -182,6 +182,12 @@ export interface TaxAssessment {
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
     vatReturns?: { form: '303' | '309'; extraBps: number; creditCents?: number; quarters: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
   };
+  /** Spain, with books: how each invoice, expense and asset was read, and the year by quarter. */
+  books?: {
+    quarters?: { quarter: number; revenueCents: number; expensesCents: number; inputVatCents: number; withheldCents: number }[];
+    income?: { clients: { client: string; cents: number; withheldCents: number; legalCents: number; creditCents: number }[]; revenueCents: number };
+    expenses?: { items: { id: string; bookCents: number; deductibleCents: number; notes?: string[] }[]; deductibleCents: number; depreciation?: { items: { id: string; amount: number }[] } };
+  };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
 }
 

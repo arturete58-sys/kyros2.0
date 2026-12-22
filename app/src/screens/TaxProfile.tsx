@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { needsProfile, previewTaxRule, proposeTaxRule, saveProfile, vaultRequest } from '../kyros';
+import { changeProfile, needsProfile, previewTaxRule, proposeTaxRule, saveProfile, vaultRequest } from '../kyros';
 import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
 import { useEngine } from '../useEngine';
@@ -19,7 +19,7 @@ export function TaxProfile() {
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
   const [less, setLess] = useState(!!vault?.taxBasis?.less);
   const [hash, setHash] = useState<string | null>(null);
-  const request = vault ? { ...vaultRequest(vault), ...(profile ?? {}) } : null;
+  const request = vault ? changeProfile(vaultRequest(vault), profile ?? {}) : null;
   const q = useEngine(() => (vault && request ? previewTaxRule(chain, vault, request, less) : null), [vault?.vault, JSON.stringify(request), less]);
   if (!vault || !wallet) return null;
   const pack = snap?.pack ?? null;
@@ -46,7 +46,7 @@ export function TaxProfile() {
             profile={profile ?? {}}
             onApply={(p) => {
               setProfile(p);
-              setVault(saveProfile(vault, { ...vaultRequest(vault), ...p }));
+              setVault(saveProfile(vault, changeProfile(vaultRequest(vault), p)));
             }}
           />
         )}
