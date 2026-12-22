@@ -177,6 +177,8 @@ export interface TaxAssessment {
   token: string;
   /** The estimate itself; Spain: the forms of each quarter with it. */
   result?: {
+    /** The year's figures by name, in euros. */
+    lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
     prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[] };
@@ -199,6 +201,8 @@ export interface TaxAssessment {
   germany?: {
     attributable: number;
     qualification?: { result: 'liberal' | 'trade' | 'undetermined'; code: string };
+    /** Whether the pension insurance is compulsory for the work described (§ 2 SGB VI). */
+    pensionDuty?: { result: 'compulsory' | 'none' | 'ksk' | 'undetermined'; mayApply?: string };
     tradeTax?: { base: number; measure: number; amount: number; income?: { lossUsed: number; lossCarryForward: number }; shares?: { multiplierPct: number; measure: number; amount: number }[] };
     withActivity: { incomeTax: number; soli: number; church: number; tradeCredit: number };
   };
@@ -229,6 +233,9 @@ export const regionalCatalogue = (region: string, year: number, lang: string) =>
 
 /** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
 export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
+
+/** German statutory health funds by name, each with its add-on rate in the official list, and the date of the list. */
+export const germanHealthFunds = (q: string) => call<{ asOf: string; funds: { name: string; addOnBps: number }[] }>('germanHealthFunds', q);
 
 /** The tax profile the service computes on; only what the user gave. */
 export interface TaxProfile {

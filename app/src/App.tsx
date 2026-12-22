@@ -3,6 +3,7 @@ import { Books } from './screens/Books';
 import { Family } from './screens/Family';
 import { Contributions } from './screens/Contributions';
 import { Trade } from './screens/Trade';
+import { Insurance } from './screens/Insurance';
 import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
@@ -234,6 +235,7 @@ export default function App() {
   else if (screen === 'books') page = <Books />;
   else if (screen === 'family') page = <Family />;
   else if (screen === 'trade') page = <Trade />;
+  else if (screen === 'insurance') page = <Insurance />;
   else page = <Home />;
 
   return (
