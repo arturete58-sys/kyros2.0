@@ -178,6 +178,8 @@ export interface TaxAssessment {
     recommendedBps?: number;
     annualTaxBps?: number;
     prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[] };
+    /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
+    reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
     vatReturns?: { form: '303' | '309'; extraBps: number; creditCents?: number; quarters: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
   };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };

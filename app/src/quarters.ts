@@ -152,7 +152,8 @@ export class FormGap extends Error {
   }
 }
 
-function send(fields: Field[], r: Row, f: YearForm, q?: number): Record<string, unknown> {
+/** A row as the service takes it: amounts in cents. */
+export function send(fields: Field[], r: Row, f: YearForm, q?: number): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const x of shown(fields, r, f)) {
     const v = r[x.k];
