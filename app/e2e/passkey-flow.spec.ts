@@ -673,3 +673,19 @@ test('a transaction whose number another session took is built again only once t
   expect(await neverApplied(history({ status: 'NOT_FOUND', latestLedger: 99 }), 100, 1)).toBe(false);
   expect(await neverApplied(history(new Error('503')), 100, 1)).toBe(false);
 });
+
+test('a busy Stellar node (preflight queue full) does not stop the account being created', async ({ page }) => {
+  await virtualFaceId(page);
+  let refused = 0;
+  await page.route('https://soroban-testnet.stellar.org/**', async (route) => {
+    const body = route.request().postDataJSON() as { id?: number; method?: string } | null;
+    if (body?.method !== 'simulateTransaction' || refused >= 3) return route.fallback();
+    refused++;
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { jsonrpc: '2.0', id: body.id, error: { code: -32004, message: 'preflight queue full; retry later' } } });
+  });
+  await page.goto('./');
+  await page.getByTestId('create-passkey').click();
+  await settle(page);
+  await expect(page.locator('#region')).toBeVisible();
+  expect(refused).toBe(3);
+});

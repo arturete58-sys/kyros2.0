@@ -7,7 +7,7 @@
 import { exclusive, neverApplied } from './exclusive';
 import { Asset, BASE_FEE, Keypair, Networks, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from './i18n';
-import { KyrosClient } from 'kyros';
+import { KyrosClient, retrying } from 'kyros';
 import type { AppConfig } from './config';
 
 const store = {
@@ -41,6 +41,18 @@ export function localKey(name: string): Keypair {
   return kp;
 }
 
+/**
+ * A public RPC under load answers "preflight queue full; retry later" or a 503: its reads and simulations,
+ * which change nothing, are asked again for up to half a minute. Sending a transaction is not here: see submit().
+ */
+export function patient(server: rpc.Server): rpc.Server {
+  const simulate = server.simulateTransaction.bind(server);
+  const account = server.getAccount.bind(server);
+  server.simulateTransaction = (...a) => retrying(() => simulate(...a), { attempts: 7 });
+  server.getAccount = (...a) => retrying(() => account(...a), { attempts: 7 });
+  return server;
+}
+
 export class Chain {
   readonly server: rpc.Server;
   readonly client: KyrosClient;
@@ -48,7 +60,7 @@ export class Chain {
     // Keys kept in the browser and a published faucet key are for testnet only:
     // this build refuses to run against the public network.
     if (cfg.networkPassphrase === Networks.PUBLIC) throw new Error('This build of Kyros is for testnet only.');
-    this.server = new rpc.Server(cfg.rpcUrl);
+    this.server = patient(new rpc.Server(cfg.rpcUrl));
     this.client = new KyrosClient({ rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.networkPassphrase });
   }
 
