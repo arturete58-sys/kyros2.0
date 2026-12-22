@@ -966,12 +966,14 @@ export async function payFromOtherChain(
 ): Promise<{ burnTx: string; stellarTx: string }> {
   const cctp = chain.cfg.cctp;
   if (!cctp) throw new Error(t('noCrossChain'));
+  // Asked before anything is burned: the mint on Stellar needs somebody to pay its fee.
+  if (!(await chain.canPayFees())) throw new Error(t('xcNoFees'));
   onStep(t('xcSwitching', { chain: from.name }));
   await evm.useChain(from);
   const feeBps = await fastFeeBps(chain.cfg.network, from.domain);
   const calls = burnCalls(from, { receiver: cctp.receiver, vault: p.vault, reference: p.reference, amount: p.amount, feeBps, fast: true });
   const balance = await evm.read(from.usdc, balanceOfData(evm.address));
-  if (balance < calls.amount) throw new Error(t('xcNoUsdc', { need: formatUnits6(calls.amount), have: formatUnits6(balance), chain: from.name }));
+  if (balance < calls.amount) throw new Error(t(chain.cfg.network === 'mainnet' ? 'xcNoUsdcMainnet' : 'xcNoUsdc', { need: formatUnits6(calls.amount), have: formatUnits6(balance), chain: from.name }));
   if ((await evm.read(from.usdc, allowanceData(evm.address, from.tokenMessenger))) < calls.amount) {
     onStep(t('xcApprove'));
     await evm.send(calls.approve.to, calls.approve.data);
@@ -1050,7 +1052,7 @@ export async function ensureAbroadInbox(chain: Chain, wallet: Wallet, v: VaultIn
   await confirmAbroad(v);
   const cfg = chain.cfg;
   onStep(t('stepInbox'));
-  await chain.ensureAccount(chain.feePayer.publicKey());
+  await chain.fundFeePayer(wallet, onStep);
   const inbox = await chain.deployInbox(v.vault);
   onStep(t('abroadSigning'));
   await wallet.signAndSend(chain.client.expectPayerOp(v.vault, inbox.contractId, abroadTerms(v.rule)));
@@ -1365,7 +1367,7 @@ export function viewPrevious(current: VaultInfo, prev: VaultInfo): VaultInfo {
  */
 export async function addShopInboxes(chain: Chain, wallet: Wallet, v: VaultInfo, rates: number[], onStep: (s: string) => void): Promise<VaultInfo> {
   const next: VaultInfo = { ...v, shopInboxes: { ...(v.shopInboxes ?? {}) } };
-  await chain.ensureAccount(chain.feePayer.publicKey());
+  await chain.fundFeePayer(wallet, onStep);
   for (const [i, bps] of rates.filter((r) => !next.shopInboxes![r]).entries()) {
     onStep(t('shopStep', { pct: fmtNumber(bps / 100), i: i + 1 }));
     const inbox = await chain.deployInbox(v.vault);
@@ -1603,7 +1605,7 @@ export function clientCheckState(c: ClientAddress, today = new Date().toISOStrin
  */
 export async function addClient(chain: Chain, wallet: Wallet, v: VaultInfo, pack: RulePack, c: ClientProfile & { name: string; oss?: boolean }, onStep: (s: string) => void): Promise<VaultInfo> {
   const terms = await clientTermsFor(pack, v.rule, v, c);
-  await chain.ensureAccount(chain.feePayer.publicKey());
+  await chain.fundFeePayer(wallet, onStep);
   onStep(t('stepInbox'));
   const inbox = await chain.deployInbox(v.vault);
   onStep(t('clientSigning'));

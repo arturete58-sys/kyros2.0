@@ -27,6 +27,15 @@ async function reopen(page: Page) {
   await settle(page);
 }
 
+/**
+ * Enters with the app's walkthrough wallet (`#ui-test`, which cannot sign): for tests that stop at the plan. They
+ * check what the tax service answers and the app shows, so they need no account on testnet, nor its fees.
+ */
+async function enterWithoutNetwork(page: Page) {
+  await page.goto('./#ui-test');
+  await expect(page.getByTestId('next-1')).toBeVisible();
+}
+
 const amountOf = async (page: Page, testid: string) => Number(((await page.getByTestId(testid).locator('.big, .amount').first().textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
 
 /** Answers the tax-profile questions the service asks (only those shown), then recalculates. */
@@ -303,10 +312,7 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
 });
 
 test('Argentina: the monotributo can be chosen in onboarding, and its plan charges no IVA', async ({ page }) => {
-  await virtualFaceId(page);
-  await page.goto('./');
-  await page.getByTestId('create-passkey').click();
-  await settle(page);
+  await enterWithoutNetwork(page);
   await page.getByLabel('País').selectOption('ar');
   await page.getByTestId('next-1').click();
   await page.getByTestId('activity-software').click();
@@ -601,10 +607,7 @@ test('the suggested fixed fee never mixes with what the owner is typing, however
 
 test('Germany: the profile makes income tax and surcharge verified, and the plan needs no upper bound accepted', async ({ page }) => {
   page.on('dialog', (d) => void d.dismiss());
-  await virtualFaceId(page);
-  await page.goto('./');
-  await page.getByTestId('create-passkey').click();
-  await settle(page);
+  await enterWithoutNetwork(page);
   await page.getByLabel('País').selectOption('de');
   await page.getByTestId('next-1').click();
   await page.getByTestId('activity-software').click();
@@ -619,7 +622,7 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   const fill = async (id: string, v: string) => {
     if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
   };
-  await fill('q-expenses', o.expenses ?? '6000');
+  await fill('q-expenses', '6000');
   await pick('q-vatScope', 'domestic');
   await pick('q-region', 'none');
   // Outside the Kleinunternehmer scheme (§ 19 UStG): unanswered, the 19 % VAT is not established.
@@ -651,10 +654,7 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
 
 test('Germany: joint assessment with the spouse’s income stated makes the splitting tax verified', async ({ page }) => {
   page.on('dialog', (d) => void d.dismiss());
-  await virtualFaceId(page);
-  await page.goto('./');
-  await page.getByTestId('create-passkey').click();
-  await settle(page);
+  await enterWithoutNetwork(page);
   await page.getByLabel('País').selectOption('de');
   await page.getByTestId('next-1').click();
   await page.getByTestId('activity-software').click();
@@ -669,7 +669,7 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
     const pick = async (id: string, v: string) => {
       if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
     };
-    await fill('q-expenses', o.expenses ?? '6000');
+    await fill('q-expenses', '6000');
     await pick('q-vatScope', 'domestic');
     await pick('q-region', 'none');
     await pick('q-vatSmallEnterprise', 'outside');
@@ -699,10 +699,7 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
 });
 
 test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the owner to confirm the scheme’s conditions', async ({ page }) => {
-  await virtualFaceId(page);
-  await page.goto('./');
-  await page.getByTestId('create-passkey').click();
-  await settle(page);
+  await enterWithoutNetwork(page);
   await page.getByLabel('País').selectOption('de');
   await page.getByTestId('next-1').click();
   await page.getByTestId('activity-software').click();

@@ -42,9 +42,10 @@ export const taxDestinationFor = (c: AppConfig, owner: string) => c.taxAccount ?
 
 export async function loadConfig(): Promise<AppConfig> {
   const file = `${NETWORK}.json`;
+  const notDeployed = NETWORK === 'mainnet' ? 'notDeployedMainnet' : 'notDeployed';
   const r = await fetch(`${import.meta.env.BASE_URL}${file}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`${t('notDeployed')} (${file})`);
+  if (!r.ok) throw new Error(`${t(notDeployed)} (${file})`);
   const c = (await r.json()) as Partial<AppConfig>;
-  if (!c.router || !c.rpcUrl) throw new Error(t('notDeployed'));
+  if (!c.router || !c.rpcUrl) throw new Error(t(notDeployed));
   return c as AppConfig;
 }

@@ -1,7 +1,7 @@
 import { TaxProfile } from './screens/TaxProfile';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
-import { loadConfig, type AppConfig } from './config';
+import { isMainnet, loadConfig, type AppConfig } from './config';
 import { applyReadyCorrections, finishMove, freshVault, refreshOutside, learnAbroadPayers, runDueScheduled, savedVault, saveVault, snapshot, sweepInbox, type Snapshot, type VaultInfo } from './kyros';
 import { countryName } from './packs';
 import { AppCtx, type Ctx, type Screen } from './ui';
@@ -49,8 +49,9 @@ export default function App() {
   useEffect(() => {
     loadConfig()
       .then((c) => {
-        setCfg(c);
+        // Refused configurations stop here: nothing of the app runs with them.
         setChain(new Chain(c));
+        setCfg(c);
       })
       .catch((e: Error) => setCfgError(e.message));
   }, []);
@@ -82,7 +83,8 @@ export default function App() {
     if (location.hash === '#ui-test' && !wallet)
       setWallet({
         kind: 'passkey',
-        address: 'CUITEST',
+        // A well-formed contract address that is nobody's: the tax service checks the owner it is given.
+        address: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4',
         label: 'Test',
         signAndSend: async () => {
           throw new Error('wallet de prueba: no firma');
@@ -161,7 +163,7 @@ export default function App() {
       <main className="phone">
         <div className="content">
           <Logo />
-          <p>{cfgError}</p>
+          <p data-testid="config-error">{cfgError}</p>
         </div>
       </main>
     );
@@ -227,7 +229,7 @@ export default function App() {
   return (
     <AppCtx.Provider value={ctx}>
       <main className="phone">
-        <p className="testnet" role="status">{t('testnetBanner')}</p>
+        <p className="testnet" role="status" data-testid="network">{t(isMainnet(chain.cfg) ? 'mainnetBanner' : 'testnetBanner')}</p>
         <Suspense fallback={<div className="content" aria-busy="true" />}>{page}</Suspense>
       </main>
       {busy && (

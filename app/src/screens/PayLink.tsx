@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
 import { EVM_CHAINS, formatAmount } from 'kyros';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
@@ -26,6 +26,12 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
     const x = pendingCrossChain();
     return x && x.vault === p.vault ? x : null;
   });
+  const real = chain.cfg.network === 'mainnet';
+  // On mainnet the last step, on Stellar, needs somebody to pay its fee: other networks are offered only if this browser can.
+  const [canFinish, setCanFinish] = useState(!real);
+  useEffect(() => {
+    if (real) void chain.canPayFees().then(setCanFinish, () => setCanFinish(false));
+  }, [chain, real]);
   const reference = Buffer.from(p.refHex, 'hex');
   const from = chains.find((c) => c.id === evmChain)!;
 
@@ -49,7 +55,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
           <span className="big">{formatAmount(p.amount)} USDC</span>
           <p className="tiny muted mono">{t('toVault', { vault: p.vault })}</p>
         </div>
-        <p className="small muted">{t('payLinkNote')}</p>
+        <p className="small muted">{t(real ? 'payLinkNoteMainnet' : 'payLinkNote')}</p>
         {hash && (
           <div className="card ok" data-testid="paid">
             <p style={{ fontWeight: 600 }}>{t('paid')}</p>
@@ -81,7 +87,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
             </Button>
           </div>
         )}
-        {!hash && chain.cfg.cctp && (
+        {!hash && chain.cfg.cctp && canFinish && (
           <div className="card" data-testid="cross-chain">
             <p style={{ fontWeight: 600 }}>{t('xcTitle')}</p>
             <p className="small muted">{t('xcSub')}</p>
@@ -113,7 +119,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
                 </button>
               ))
             )}
-            {chain.cfg.network === 'testnet' && <p className="tiny muted">{t('xcTestnetNote')}</p>}
+            {!real && <p className="tiny muted">{t('xcTestnetNote')}</p>}
           </div>
         )}
       </div>
@@ -136,9 +142,11 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
           >
             {t('stellarWallet')}
           </Button>
-          <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference, operation)))}>
-            {t('simulatePayment')}
-          </Button>
+          {!real && (
+            <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference, operation)))}>
+              {t('simulatePayment')}
+            </Button>
+          )}
         </div>
       )}
     </>

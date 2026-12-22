@@ -1,26 +1,33 @@
 /**
- * Talking to Stellar testnet from the browser. Fees are paid by a "fee
- * payer": a throwaway testnet account created in this browser and funded by
- * friendbot. It pays network fees and deploys contracts; it never owns the
- * user's money (the vault's owner is the user's wallet).
+ * Talking to Stellar from the browser. Fees are paid by a "fee payer": an
+ * account created in this browser, funded by friendbot on testnet and with a
+ * few XLM by the user's own wallet on mainnet. It pays network fees and
+ * deploys contracts; it never owns the user's money (the vault's owner is the
+ * user's wallet).
  */
 import { exclusive, neverApplied } from './exclusive';
-import { Asset, BASE_FEE, Keypair, Networks, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Asset, BASE_FEE, Keypair, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from './i18n';
 import { KyrosClient, retrying } from 'kyros';
-import type { AppConfig } from './config';
+import { NETWORK, type AppConfig } from './config';
+import { checkNetwork } from './network';
+
+// Both apps are served from one address (/app/ and /testnet/), so they share this browser's storage: what the
+// mainnet one keeps has its own names. Otherwise trying testnet with the same wallet would replace the record
+// of a vault that holds real money, and a key made for testnet would pay fees on mainnet.
+const named = (k: string) => (NETWORK === 'mainnet' ? k.replace(/^kyros\./, 'kyros.mainnet.') : k);
 
 const store = {
   get: (k: string) => {
     try {
-      return localStorage.getItem(k);
+      return localStorage.getItem(named(k));
     } catch {
       return null;
     }
   },
   set: (k: string, v: string) => {
     try {
-      localStorage.setItem(k, v);
+      localStorage.setItem(named(k), v);
     } catch {
       /* private mode: keys live for this session only */
     }
@@ -30,7 +37,7 @@ export { store };
 
 const memory = new Map<string, Keypair>();
 
-/** A testnet keypair kept in this browser under `name`. */
+/** A keypair kept in this browser under `name`: the fee payer, and on testnet the test client. Never the user's money. */
 export function localKey(name: string): Keypair {
   const k = `kyros.key.${name}`;
   const saved = store.get(k);
@@ -57,9 +64,7 @@ export class Chain {
   readonly server: rpc.Server;
   readonly client: KyrosClient;
   constructor(readonly cfg: AppConfig) {
-    // Keys kept in the browser and a published faucet key are for testnet only:
-    // this build refuses to run against the public network.
-    if (cfg.networkPassphrase === Networks.PUBLIC) throw new Error('This build of Kyros is for testnet only.');
+    checkNetwork(cfg, NETWORK);
     this.server = patient(new rpc.Server(cfg.rpcUrl));
     this.client = new KyrosClient({ rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.networkPassphrase });
   }
@@ -235,23 +240,31 @@ export class Chain {
    * vault's automatic steps (scheduled payments, sweeps, conversions) can run.
    * Kyros sends nothing and holds nothing: the key only pays fees.
    */
-  async fundFeePayer(wallet: { address: string; signAndSend(op: xdr.Operation): Promise<string> }, onStep?: (s: string) => void): Promise<void> {
+  async fundFeePayer(wallet: { address: string; signClassic?(ops: xdr.Operation[]): Promise<string> }, onStep?: (s: string) => void): Promise<void> {
     if (this.cfg.network !== 'mainnet') return this.ensureAccount(this.feePayer.publicKey());
     const fp = this.feePayer.publicKey();
-    let xlm = -1;
-    try {
-      const acct = await this.server.getAccount(fp);
-      void acct;
-      const h = await fetch(`https://horizon.stellar.org/accounts/${fp}`).then((r) => (r.ok ? r.json() : null));
-      const native = (h?.balances as { asset_type: string; balance: string }[] | undefined)?.find((b) => b.asset_type === 'native');
-      xlm = native ? Number(native.balance) : 0;
-    } catch {
-      xlm = -1;
-    }
-    if (xlm >= 1.5) return;
+    const xlm = await this.feeKeyXlm();
+    if (xlm !== null && xlm >= 1.5) return;
+    // Classic operations are not simulated like contract calls: only a wallet that signs them can do this.
+    if (!wallet.signClassic) throw new Error(t('errNoAccountMainnet'));
     onStep?.(t('stepFundFees', { xlm: String(Chain.FEE_KEY_XLM) }));
     const amount = String(Chain.FEE_KEY_XLM);
-    await wallet.signAndSend(xlm < 0 ? Operation.createAccount({ destination: fp, startingBalance: amount }) : Operation.payment({ destination: fp, asset: Asset.native(), amount }));
+    await wallet.signClassic([xlm === null ? Operation.createAccount({ destination: fp, startingBalance: amount }) : Operation.payment({ destination: fp, asset: Asset.native(), amount })]);
+  }
+
+  /** The XLM of this browser's fee key on mainnet; null when the account does not exist. A failed read is an error, never "it has none". */
+  private async feeKeyXlm(): Promise<number | null> {
+    const r = await fetch(`https://horizon.stellar.org/accounts/${this.feePayer.publicKey()}`);
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Horizon answered ${r.status}: Failed to fetch`);
+    const a = (await r.json()) as { balances?: { asset_type: string; balance: string }[] };
+    return Number(a.balances?.find((b) => b.asset_type === 'native')?.balance ?? 0);
+  }
+
+  /** Whether this browser can pay a network fee now: always on testnet (friendbot); on mainnet, once its fee key has XLM to spare. */
+  async canPayFees(): Promise<boolean> {
+    if (this.cfg.network !== 'mainnet') return true;
+    return ((await this.feeKeyXlm()) ?? 0) >= 1.5;
   }
 
   /** Test money from the faucet (the test tokens' issuer) to a classic account that trusts them. */

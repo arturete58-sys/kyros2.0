@@ -142,7 +142,7 @@ export function Move() {
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            <p className="tiny muted">{t('moveTestnetDest')}</p>
+            <p className="tiny muted">{t(chain.cfg.network === 'mainnet' ? 'mainnetDestination' : 'moveTestnetDest')}</p>
           </section>
         )}
         {res && (!preview || preview.blocked.length > 0) && (

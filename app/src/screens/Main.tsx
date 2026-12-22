@@ -298,7 +298,7 @@ export function Home() {
         {empty && (
           <section className="card start" data-testid="start-here">
             <h2 style={{ margin: 0, fontSize: 18 }}>{t('startTitle')}</h2>
-            <p className="small muted">{t('startSub')}</p>
+            <p className="small muted">{t(chain.cfg.network === 'mainnet' ? 'startSubMainnet' : 'startSub')}</p>
             {simulate}
             <button className="link" onClick={() => document.querySelector('[data-testid=pay-address]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
               {t('startShare')}
@@ -428,7 +428,7 @@ export function Home() {
             ))}
           </div>
         )}
-        {!empty && !loading && (
+        {simulate && !empty && !loading && (
           <div className="card warn">
             <p className="small" style={{ fontWeight: 600 }}>
               {t('tryPayment')} <span className="badge warn">Testnet</span>
@@ -694,19 +694,24 @@ export function Pay() {
             );
           })}
         </div>
-        <h2>{t('howPaid')}</h2>
-        <div className="list">
-          {(['how1', 'how2', 'how3'] as const).map((k, i) => (
-            <div className="item small" key={k} style={{ alignItems: 'flex-start' }}>
-              <span className="leaf" style={{ width: 28, padding: '5px 0', borderRadius: 8 }} aria-hidden="true">
-                <span className="m" style={{ marginTop: 0, color: 'var(--ink)', fontWeight: 600 }}>{i + 1}</span>
-              </span>
-              <span className="grow">{t(k).replace(/^\d+\s*·\s*/, '')}</span>
+        {/* The steps through an anchor are the testnet flow: on mainnet the tax goes back to the owner's wallet. */}
+        {chain.cfg.network !== 'mainnet' && (
+          <>
+            <h2>{t('howPaid')}</h2>
+            <div className="list">
+              {(['how1', 'how2', 'how3'] as const).map((k, i) => (
+                <div className="item small" key={k} style={{ alignItems: 'flex-start' }}>
+                  <span className="leaf" style={{ width: 28, padding: '5px 0', borderRadius: 8 }} aria-hidden="true">
+                    <span className="m" style={{ marginTop: 0, color: 'var(--ink)', fontWeight: 600 }}>{i + 1}</span>
+                  </span>
+                  <span className="grow">{t(k).replace(/^\d+\s*·\s*/, '')}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
         <div className="card warn">
-          <p className="small">{t('testnetDestination')}</p>
+          <p className="small">{t(chain.cfg.network === 'mainnet' ? 'mainnetDestination' : 'testnetDestination')}</p>
         </div>
         {hashes.map((h) => (
           <TxLink key={h} hash={h} />
@@ -903,8 +908,8 @@ export function Settings() {
         <div className="card" data-testid="privacy">
           <p className="small">{t('privacyBody')}</p>
           <p className="small muted">{t('privacyChain')}</p>
-          <p className="small" data-testid="privacy-testnet" style={{ fontWeight: 500 }}>
-            {t('privacyTestnet')}
+          <p className="small" data-testid="privacy-network" style={{ fontWeight: 500 }}>
+            {t(chain.cfg.network === 'mainnet' ? 'mainnetBetaNote' : 'privacyTestnet')}
           </p>
           <LegalLinks />
         </div>

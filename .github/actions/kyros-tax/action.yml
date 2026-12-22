@@ -75,7 +75,7 @@ runs:
         (cd "$RUNNER_TEMP/kyros-tax" && (cd tax && npm install --no-audit --no-fund) && npm install --no-audit --no-fund && npm run build)
         echo "KYROS_RULE_PACKS=$RUNNER_TEMP/kyros-tax/rule-packs" >> "$GITHUB_ENV"
         cd "$RUNNER_TEMP/kyros-tax"
-        KYROS_RULE_PACKS="$RUNNER_TEMP/kyros-tax/rule-packs" KYROS_APP_ORIGINS=http://localhost:4173,http://127.0.0.1:4173 RATE_PER_MINUTE=6000 \
+        KYROS_RULE_PACKS="$RUNNER_TEMP/kyros-tax/rule-packs" KYROS_APP_ORIGINS=http://localhost:4173,http://127.0.0.1:4173,http://localhost:4174 RATE_PER_MINUTE=6000 \
           nohup node dist/api/cli.js serve > "$RUNNER_TEMP/kyros-tax-api.log" 2>&1 &
         for i in $(seq 1 30); do curl -sf http://127.0.0.1:8402/v1/app/packs > /dev/null && break; sleep 1; done
     - name: Result
