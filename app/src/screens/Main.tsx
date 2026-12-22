@@ -12,6 +12,7 @@ import { FamilyLink } from './Family';
 import { ContributionsLink } from './Contributions';
 import { TradeLink } from './Trade';
 import { InsuranceLink } from './Insurance';
+import { HouseholdLink } from './Household';
 import { QuartersLink } from './Quarters';
 import { useEngine, useTaxEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -819,6 +820,7 @@ export function Settings() {
         <ContributionsLink />
         <TradeLink />
         <InsuranceLink />
+        <HouseholdLink />
         <FamilyLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
