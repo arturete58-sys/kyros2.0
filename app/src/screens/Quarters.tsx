@@ -42,13 +42,14 @@ export function Input({ id, field: f, value: v, onChange }: { id: string; field:
   );
 }
 
-export function Rows({ id, title, fields, rows, form, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; onChange: (r: Row[]) => void }) {
+export function Rows({ id, title, fields, rows, form, numbered, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; /** Each row shows its number, to name it from another. */ numbered?: boolean; onChange: (r: Row[]) => void }) {
   const put = (i: number, k: string, v: string | Row[]) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
     <div className="field" data-testid={id}>
       <span className="small" style={{ fontWeight: 600 }}>{title}</span>
       {rows.map((r, i) => (
         <div className="panel" key={i} data-testid={`${id}-${i}`}>
+          {numbered && <b className="tiny">{i + 1}</b>}
           {shown(fields, r, form).map((f) => {
             const tid = `${id}-${i}-${f.k}`;
             const v = r[f.k];

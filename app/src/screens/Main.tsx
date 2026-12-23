@@ -10,6 +10,7 @@ import { ExpensesCard } from './Expenses';
 import { BooksLink } from './Books';
 import { GermanBooksLink } from './BooksDe';
 import { GermanVatLink } from './VatDe';
+import { CryptoLink } from './Crypto';
 import { FamilyLink } from './Family';
 import { ForalLink } from './Foral';
 import { ContributionsLink } from './Contributions';
@@ -826,6 +827,7 @@ export function Settings() {
         <HouseholdLink />
         <GermanBooksLink />
         <GermanVatLink />
+        <CryptoLink />
         <FamilyLink />
         <ForalLink />
         <PublicMoneyLink />
