@@ -395,8 +395,9 @@ export function familyFacts(f: FamilyForm, base: Record<string, unknown>, catalo
       : { mode: 'biparental', unit: true, spouse: { ...own(f.spAge, f.spDisability, f.spAssistance, 'spAge'), general: euros(f.spIncome, 'spIncome'), ...(savings ? { savings: { yieldsCents: cents(f.spYields, 'spYields'), gainsCents: cents(f.spGains, 'spGains') } } : {}), ...(spReductions ? { reductions: spReductions } : {}), ...theirs } };
   const household = {
     you: own(f.age, f.disability, f.assistance, 'age'),
-    ...(f.children.length ? { descendants: f.children.map((r) => person(r, CHILD)) } : {}),
-    ...(f.parents.length ? { ascendants: f.parents.map((r) => person(r, PARENT)) } : {}),
+    // Always both lists, even empty: in Ceuta and Melilla the service needs to be told that there is nobody.
+    descendants: f.children.map((r) => person(r, CHILD)),
+    ascendants: f.parents.map((r) => person(r, PARENT)),
     ...(joint ? { joint } : {}),
   };
   const state = f.maternity.length || f.family.length;
