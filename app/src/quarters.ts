@@ -29,7 +29,9 @@ export interface QuarterForm {
   corrections: Row[];
 }
 export interface YearForm {
-  regime: 'general' | 'cash' | 'surcharge';
+  regime: 'general' | 'cash' | 'surcharge' | 'small-business' | 'retail';
+  /** Canarias, small business: what was invoiced last year. */
+  priorTurnover: string;
   deduct: 'full' | 'general' | 'special';
   provisionalPct: string;
   chooseSpecial: boolean;
@@ -47,11 +49,12 @@ export interface YearForm {
 
 const quarter = (): QuarterForm => ({ revenue: '', expenses: '', withheld: '', casilla05: '', lateNet: '', lateVat: '', sales: [], purchases: [], corrections: [] });
 export const emptyYear = (): YearForm => ({
-  regime: 'general', deduct: 'full', provisionalPct: '', chooseSpecial: false, carried: '', started: false, homeLoan: false, laPalma: false, lastYearNet: '', lastYearWithheldPct: '',
+  regime: 'general', priorTurnover: '', deduct: 'full', provisionalPct: '', chooseSpecial: false, carried: '', started: false, homeLoan: false, laPalma: false, lastYearNet: '', lastYearWithheldPct: '',
   quarters: [quarter(), quarter(), quarter(), quarter()], goods: [], cashSales: [], cashPurchases: [],
 });
 
 const RATES = ['2100', '1000', '400', '0'];
+const IGIC = ['700', '300', '0', '100', '500', '950', '1500', '2000'];
 const is = (k: string, ...v: string[]) => (r: Row) => v.includes(String(r[k] ?? ''));
 const shared = (_r: Row, f: YearForm) => f.deduct === 'special';
 const unpaid = (r: Row) => r.side === 'output' && is('reason', 'bad-debt', 'insolvency')(r);
@@ -73,6 +76,18 @@ export const PURCHASE: Field[] = [
   { k: 'capital', type: 'flag' },
   { k: 'use', type: 'choice', options: ['shared', 'right', 'none'], when: shared },
 ];
+/** Canarias: the same rows with the rates of the IGIC, and without what only the VAT has. */
+const igic = (fields: Field[]): Field[] => fields.filter((f) => f.k !== 'surcharge').map((f) => (f.k === 'rateBps' ? { ...f, options: IGIC } : f.k === 'treatment' ? { ...f, options: f.options!.filter((o) => IGIC_SALES.includes(o)) } : f.k === 'from' ? { ...f, options: IGIC_FROM } : f));
+const IGIC_SALES = ['domestic-taxed', 'export', 'outside-scope', 'domestic-reverse-charge', 'exempt'];
+const IGIC_FROM = ['domestic', 'non-eu', 'domestic-reverse-charge', 'import'];
+/** Canarias, a small business or a retailer: only what they buy accounting for the IGIC themselves. */
+export const PURCHASE_IGIC: Field[] = [
+  { k: 'netCents', type: 'money' },
+  { k: 'rateBps', type: 'choice', options: IGIC },
+];
+/** The rows of the form of the place: the VAT, or the IGIC in Canarias. */
+export const fieldsOf = (region: string) => (region === 'CN' ? { SALE: igic(SALE), PURCHASE: igic(PURCHASE), CORRECTION: igic(CORRECTION), CASH_SALE: igic(CASH_SALE) } : { SALE, PURCHASE, CORRECTION, CASH_SALE });
+export const chargesNone = (f: YearForm) => ['surcharge', 'small-business', 'retail'].includes(f.regime);
 /** Purchases of a retailer under the equivalence surcharge that go in the form 309. */
 export const PURCHASE_309: Field[] = [
   { k: 'netCents', type: 'money' },
@@ -191,7 +206,7 @@ const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o
 export function incomeOf(f: YearForm, i: number): number | undefined {
   const typed = toCents(f.quarters[i].revenue);
   if (typed !== undefined) return typed / 100;
-  if (f.regime === 'surcharge') return undefined;
+  if (chargesNone(f)) return undefined;
   const q = f.quarters[i];
   const sales = q.sales.map((r) => toCents(r.netCents as string));
   const cash = f.regime === 'cash' ? f.cashSales.filter((r) => Math.floor((Number(String(r.operationOn ?? '').slice(5, 7)) - 1) / 3) === i).map((r) => toCents(r.netCents as string)) : [];
@@ -201,6 +216,7 @@ export function incomeOf(f: YearForm, i: number): number | undefined {
 
 /** The profile's facts for the tax service: the year's income and expenses, `es.prepayment` and `es.vat`. */
 export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<string, unknown> {
+  const region = String(base.region ?? ''), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
   const quarters = f.quarters.map((q, i) => {
     const revenue = incomeOf(f, i);
     if (revenue === undefined || revenue < 0) throw new FormGap('revenue', i + 1);
@@ -211,8 +227,10 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
   const sum = (k: 'revenue' | 'expenses' | 'withheld') => Math.round(quarters.reduce((a, q) => a + (q[k] ?? 0), 0) * 100) / 100;
   const anyWithheld = quarters.some((q) => q.withheld !== undefined);
   const pct = maybe(f.lastYearWithheldPct, (s) => euros(s, 'lastYearWithheldPct'));
-  const prepayment = clean({
-    quarters: anyWithheld ? quarters.map((q) => ({ ...q, withheld: q.withheld ?? 0 })) : quarters,
+  const byQuarter = anyWithheld ? quarters.map((q) => ({ ...q, withheld: q.withheld ?? 0 })) : quarters;
+  // Álava, Gipuzkoa and Navarra have their own instalments: here only the quarters.
+  const prepayment = foral ? { quarters: byQuarter.map(({ casilla05: _c, ...q }) => q) } : clean({
+    quarters: byQuarter,
     lastYearNet: maybe(f.lastYearNet, (s) => euros(s, 'lastYearNet')),
     lastYearWithheldPct: pct,
     ...(f.started ? { started: true } : {}),
@@ -222,19 +240,21 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
   const vat =
     f.regime === 'surcharge'
       ? { regime: 'surcharge', quarters: f.quarters.map((q, i) => ({ purchases: q.purchases.map((r) => send(PURCHASE_309, r, f, i + 1)) })) }
-      : clean({
+      : f.regime === 'small-business' || f.regime === 'retail'
+        ? clean({ regime: f.regime, priorYearTurnoverEur: f.regime === 'small-business' ? euros(f.priorTurnover, 'priorTurnover') : undefined, quarters: f.quarters.map((q, i) => ({ purchases: q.purchases.map((r) => send(PURCHASE_IGIC, r, f, i + 1)) })) })
+        : clean({
           regime: f.regime,
           ...(f.deduct === 'full' ? { fullDeduction: true } : { prorrata: { main: { method: f.deduct, provisionalPct: euros(f.provisionalPct, 'provisionalPct'), ...(f.chooseSpecial ? { chooseSpecial: true } : {}) } } }),
           carriedCents: maybe(f.carried, (s) => Math.round(euros(s, 'carried') * 100)),
           quarters: f.quarters.map((q, i) => ({
-            sales: q.sales.map((r) => send(SALE, r, f, i + 1)),
-            purchases: q.purchases.map((r) => send(PURCHASE, r, f, i + 1)),
-            ...(q.corrections.length ? { corrections: q.corrections.map((r) => correction(send(CORRECTION, r, f, i + 1))) } : {}),
+            sales: q.sales.map((r) => send(rows.SALE, r, f, i + 1)),
+            purchases: q.purchases.map((r) => send(rows.PURCHASE, r, f, i + 1)),
+            ...(q.corrections.length ? { corrections: q.corrections.map((r) => correction(send(rows.CORRECTION, r, f, i + 1))) } : {}),
             ...(q.lateNet.trim() || q.lateVat.trim() ? { outstanding: { netCents: Math.round(euros(q.lateNet, 'lateNet', i + 1) * 100), vatCents: Math.round(euros(q.lateVat, 'lateVat', i + 1) * 100) } } : {}),
           })),
           ...(f.goods.length ? { capitalGoods: f.goods.map((r) => good(send(GOOD, r, f))) } : {}),
           ...(f.regime === 'cash'
-            ? { cash: { sales: f.cashSales.map((r, i) => ({ id: `s${i + 1}`, ...send(CASH_SALE, r, f) })), purchases: f.cashPurchases.map((r, i) => ({ id: `c${i + 1}`, ...send(CASH_PURCHASE, r, f) })) } }
+            ? { cash: { sales: f.cashSales.map((r, i) => ({ id: `s${i + 1}`, ...send(rows.CASH_SALE, r, f) })), purchases: f.cashPurchases.map((r, i) => ({ id: `c${i + 1}`, ...send(CASH_PURCHASE, r, f) })) } }
             : {}),
         });
   // Figures typed by quarter take the place of the books.

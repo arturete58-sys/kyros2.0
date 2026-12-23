@@ -8,7 +8,7 @@ import { createVault, followLaw, makePlan, money, planParts, type Answers } from
 import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
 import { fmtNumber, t, type Key } from '../i18n';
-import { Button, LangPicker, LegalLinks, Option, pct, Seg, Toggle, Top, useApp } from '../ui';
+import { Button, LangPicker, LegalLinks, Option, pct, salesTax, Seg, Toggle, Top, useApp } from '../ui';
 import { Logo } from '../brand';
 
 export const ACTIVITIES: ActivityId[] = ['software', 'consulting', 'creative', 'web3', 'ecommerce', 'education', 'health', 'books', 'hospitality'];
@@ -274,9 +274,9 @@ export function Onboarding() {
           {regimes.length > 0 && (
             <>
               <h2>{t('regimeQ')}</h2>
-              <Option testid="regime-general" on={!regime} title={t('regimeAuto')} sub={t('regimeAutoSub', { vat: pack?.vatName ?? t('vat') })} onClick={() => setRegime(undefined)} />
+              <Option testid="regime-general" on={!regime} title={t('regimeAuto')} sub={t('regimeAutoSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(undefined)} />
               {regimes.map((r) => (
-                <Option key={r.id} testid={`regime-${r.id}`} on={regime === r.id} title={r.label.split(':')[0]} sub={t('regimeSub', { vat: pack?.vatName ?? t('vat') })} onClick={() => setRegime(r.id)} />
+                <Option key={r.id} testid={`regime-${r.id}`} on={regime === r.id} title={r.label.split(':')[0]} sub={t('regimeSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(r.id)} />
               ))}
             </>
           )}
@@ -336,7 +336,7 @@ export function Onboarding() {
             </div>
             <div className="row">
               <span className="dot" style={{ background: 'var(--tax)' }} />
-              <span className="grow">{vatLabel(plan.preview!.vat.treatment, plan.preview!.vat.bps, pack.vatName ?? t('vat'))}</span>
+              <span className="grow">{vatLabel(plan.preview!.vat.treatment, plan.preview!.vat.bps, salesTax(pack, region))}</span>
               <b data-testid="plan-vat">{money(ex.vat)}</b>
             </div>
             {reservePart && (
@@ -354,7 +354,7 @@ export function Onboarding() {
           <div className="card warn" data-testid="plan-nothing">
             <p className="small" style={{ fontWeight: 600 }}>{t('planNothing')}</p>
             <p className="tiny">{t('planNothingSub')}</p>
-            <p className="tiny" data-testid="plan-vat-treatment">{vatLabel(s.vat.treatment, s.vat.bps, pack.vatName ?? t('vat'))}</p>
+            <p className="tiny" data-testid="plan-vat-treatment">{vatLabel(s.vat.treatment, s.vat.bps, salesTax(pack, region))}</p>
             {plan.previewError && <p className="tiny muted" data-testid="plan-error">{plan.previewError}</p>}
           </div>
         )}
@@ -449,7 +449,7 @@ export function Onboarding() {
             <span className="grow">{t('provYearConfirm', { year: String(parts.provisional.year) })}</span>
           </label>
         )}
-        <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} onApply={setProfile} />
+        <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} region={region} onApply={setProfile} />
         {canFollow && (
           <div className="card">
             <div className="row">

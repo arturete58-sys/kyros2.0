@@ -3,6 +3,8 @@ import type { RulePack } from 'kyros';
 import type { ProfileQuestion, TaxAssessment } from './tax-service';
 import { t, type Key } from './i18n';
 import { Button } from './ui';
+import { firstFacts, firstFields } from './foral';
+import { Input } from './screens/Quarters';
 
 /** A list of ages typed as "34, 7": the numbers given, nothing assumed for the rest. */
 const ages = (s: string) =>
@@ -27,7 +29,7 @@ const date = (s: string): string | undefined => (/^\d{4}-\d{2}-\d{2}$/.test(s.tr
  * what the user answers is sent: an empty field stays unknown, never zero, and the question stays.
  * Applying the answers asks the service again for the whole assessment.
  */
-export function ProfileForm({ pack, assessment, profile, onApply }: { pack: RulePack; assessment: TaxAssessment; profile: Record<string, unknown>; onApply: (p: Record<string, unknown>) => void }) {
+export function ProfileForm({ pack, assessment, profile, region: lives, onApply }: { pack: RulePack; assessment: TaxAssessment; profile: Record<string, unknown>; region?: string; onApply: (p: Record<string, unknown>) => void }) {
   const [text, setText] = useState<Record<string, string>>({});
   const [noFamily, setNoFamily] = useState(false);
   // Spain: disability, help needed and children only the user claims, by person (`you`, `child-0`, `parent-0`).
@@ -47,6 +49,10 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
   const set = (k: string, v: string) => setText((x) => ({ ...x, [k]: v }));
   const label = (q: ProfileQuestion) => t(`q_${q.field}` as Key);
   const option = (q: ProfileQuestion, o: string) => (q.field === 'region' ? pack.regions?.find((r) => r.id === o)?.name ?? o : t(`opt_${o.replace('-', '_')}` as Key));
+
+  // Álava, Gipuzkoa and Navarra: their own profit and instalments.
+  const region = String(lives ?? profile.region ?? '');
+  const regime = text.regime || String(profile.regime ?? 'simplified');
 
   const collect = (): Record<string, unknown> => {
     const out: Record<string, unknown> = { ...profile };
@@ -118,7 +124,10 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
         if (esFlags.reduced && alta) reta.reduced = { alta, ...(monthly !== undefined ? { monthly } : {}) };
         const es = { ...(esFlags.noBonus ? { bonuses: 'none' } : {}), ...(Object.keys(reta).length ? { reta } : {}) };
         // The quarters and other facts already given for Spain stay.
-        if (Object.keys(es).length) out.es = { ...((profile.es as object | undefined) ?? {}), ...es };
+        if (Object.keys(es).length) out.es = { ...((out.es as object | undefined) ?? {}), ...es };
+      } else if (q.kind === 'foral-es') {
+        const foral = firstFacts(text, region, regime);
+        if (foral) out.es = { ...((out.es as object | undefined) ?? {}), foral };
       }
     }
     return out;
@@ -153,6 +162,7 @@ export function ProfileForm({ pack, assessment, profile, onApply }: { pack: Rule
           {(q.kind === 'other-income-es' || q.kind === 'other-income-de') && (
             <input inputMode="decimal" data-testid="q-otherIncome" placeholder={t('profileUnknown')} value={text.otherIncome ?? ''} onChange={(e) => set('otherIncome', e.target.value)} />
           )}
+          {q.kind === 'foral-es' && firstFields(text, region, regime).map((f) => <Input key={f.k} id={`q-${f.k}`} field={f} value={text[f.k]} onChange={(v) => set(f.k, v)} />)}
           {q.kind === 'activity-es' && (
             <>
               <input type="date" data-testid="q-es-alta" aria-label={t('esAlta')} title={t('esAlta')} value={text.esAlta ?? ''} onChange={(e) => set('esAlta', e.target.value)} />

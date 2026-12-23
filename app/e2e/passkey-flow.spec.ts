@@ -500,11 +500,11 @@ test('Spain: the plan counts the whole household, warns of what is outside the l
   expect(sent.some((x) => x.includes('"household":{"you":{"disability":33},"descendants":[{"age":7,"disability":65,"assistance":true,"shared":false}]}'))).toBe(true);
   expect(await reserve()).toBeLessThan(alone);
 
-  // The Canary Islands have the IGIC: told, and no split can be set.
+  // Ceuta has the IPSI, which is not modelled: told, and no split can be set.
   await page.reload();
-  await plan('CN');
+  await plan('CE');
   await answerProfile(page);
-  await expect(page.getByTestId('launch-region-canarias')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('launch-region-ceuta-melilla')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
 

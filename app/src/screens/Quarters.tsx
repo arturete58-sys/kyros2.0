@@ -1,12 +1,12 @@
 /**
  * Spain, the year by quarters: the owner writes the income, expenses and VAT of each quarter, and the tax
- * service answers with the forms 130 and 303 (or 309) one by one and with the reserve that covers them. The figures
+ * service answers with the forms 130 and 303 (309, or 420 in Canarias) one by one and with the reserve that covers them. The figures
  * stay in this browser and go only to the tax service. This screen files and pays nothing.
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { taxAssess, type TaxAssessment } from '../tax-service';
-import { CASH_PURCHASE, CASH_SALE, CORRECTION, emptyYear, FormGap, GOOD, incomeOf, loadYear, newRow, PURCHASE, PURCHASE_309, SALE, saveYear, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
+import { CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { TaxEngineUnavailable } from '../tax-service';
@@ -82,7 +82,7 @@ export function Check({ id, label, on, onChange }: { id: string; label: string; 
 }
 
 /** The forms the service worked out, one quarter after another, and the split that covers them. */
-function Forms({ a }: { a: TaxAssessment }) {
+function Forms({ a, foral }: { a: TaxAssessment; foral: boolean }) {
   const r = a.result;
   const vat = r?.vatReturns;
   return (
@@ -97,13 +97,13 @@ function Forms({ a }: { a: TaxAssessment }) {
             <b className="small">{t('qQuarter', { n: i + 1 })}</b>
             {p && (
               <div className="row spread small">
-                <span>{t('qForm', { form: '130' })}</span>
+                <span>{foral ? t('foInstalment') : t('qForm', { form: '130' })}</span>
                 <b className="num" data-testid={`form130-${i + 1}`}>{eur(p.payment)}</b>
               </div>
             )}
             {v && (
               <div className="row spread small">
-                <span>{t('qForm', { form: vat!.form })}</span>
+                <span>{vat!.form === 'occasional' ? t('qOccasional') : t('qForm', { form: vat!.form })}</span>
                 <b className="num" data-testid={`form${vat!.form}-${i + 1}`}>{eur(v.toPayCents / 100)}</b>
               </div>
             )}
@@ -155,6 +155,7 @@ export function Quarters() {
     setFacts(null);
     setGap(null);
   };
+  const region = String(vaultRequest(vault).region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f);
   const i = Number(q) - 1;
   const now = f.quarters[i];
   const setQuarter = (x: Partial<QuarterForm>) => set({ quarters: f.quarters.map((y, j) => (j === i ? { ...y, ...x } : y)) });
@@ -183,12 +184,13 @@ export function Quarters() {
           <label className="tiny">
             <span>{t('qRegime')}</span>
             <select className="input" data-testid="vat-regime" value={f.regime} onChange={(e) => set({ regime: e.target.value as YearForm['regime'] })}>
-              {(['general', 'cash', 'surcharge'] as const).map((o) => (
-                <option key={o} value={o}>{t(`qr_${o}`)}</option>
+              {(region === 'CN' ? (['general', 'cash', 'small-business', 'retail'] as const) : (['general', 'cash', 'surcharge'] as const)).map((o) => (
+                <option key={o} value={o}>{t(`qr_${o.replace('-', '_')}` as Key)}</option>
               ))}
             </select>
           </label>
-          {f.regime !== 'surcharge' && (
+          {f.regime === 'small-business' && <Money id="igic-prior" label={name('priorTurnover')} value={f.priorTurnover} onChange={(v) => set({ priorTurnover: v })} />}
+          {!none && (
             <>
               <label className="tiny">
                 <span>{t('qDeduct')}</span>
@@ -203,15 +205,20 @@ export function Quarters() {
               <Money id="vat-carried" label={name('carried')} value={f.carried} onChange={(v) => set({ carried: v })} />
             </>
           )}
+          {!foral && (
+            <>
           <Money id="last-year-net" label={name('lastYearNet')} value={f.lastYearNet} onChange={(v) => set({ lastYearNet: v })} />
           <Money id="last-year-withheld" label={name('lastYearWithheldPct')} value={f.lastYearWithheldPct} onChange={(v) => set({ lastYearWithheldPct: v })} />
           <Check id="year-started" label={t('qf_started')} on={f.started} onChange={(v) => set({ started: v })} />
           <Check id="year-home" label={t('qf_homeLoan')} on={f.homeLoan} onChange={(v) => set({ homeLoan: v })} />
           <Check id="year-lapalma" label={t('qf_laPalma')} on={f.laPalma} onChange={(v) => set({ laPalma: v })} />
-          {f.regime !== 'surcharge' && f.deduct !== 'full' && <Rows id="goods" title={t('qGoods')} fields={GOOD} rows={f.goods} form={f} onChange={(goods) => set({ goods })} />}
+            </>
+          )}
+          {foral && <p className="tiny muted" data-testid="quarters-foral">{t('foElsewhere')}</p>}
+          {!none && f.deduct !== 'full' && <Rows id="goods" title={t('qGoods')} fields={GOOD} rows={f.goods} form={f} onChange={(goods) => set({ goods })} />}
           {f.regime === 'cash' && (
             <>
-              <Rows id="cash-sales" title={t('qCashSales')} fields={CASH_SALE} rows={f.cashSales} form={f} onChange={(cashSales) => set({ cashSales })} />
+              <Rows id="cash-sales" title={t('qCashSales')} fields={place.CASH_SALE} rows={f.cashSales} form={f} onChange={(cashSales) => set({ cashSales })} />
               <Rows id="cash-purchases" title={t('qCashPurchases')} fields={CASH_PURCHASE} rows={f.cashPurchases} form={f} onChange={(cashPurchases) => set({ cashPurchases })} />
             </>
           )}
@@ -222,14 +229,14 @@ export function Quarters() {
           {money('revenue', now.revenue === '' && added !== undefined ? eur(added) : undefined)}
           {money('expenses')}
           {money('withheld')}
-          {i > 0 && money('casilla05')}
-          {f.regime === 'surcharge' ? (
-            <Rows id="purchases" title={t('qPurchases309')} fields={PURCHASE_309} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
+          {i > 0 && !foral && money('casilla05')}
+          {none ? (
+            <Rows id="purchases" title={t(f.regime === 'surcharge' ? 'qPurchases309' : 'qPurchasesIgic')} fields={f.regime === 'surcharge' ? PURCHASE_309 : PURCHASE_IGIC} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
           ) : (
             <>
-              <Rows id="sales" title={t('qSales')} fields={SALE} rows={now.sales} form={f} onChange={(sales) => setQuarter({ sales })} />
-              <Rows id="purchases" title={t('qPurchases')} fields={PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
-              <Rows id="corrections" title={t('qCorrections')} fields={CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />
+              <Rows id="sales" title={t('qSales')} fields={place.SALE} rows={now.sales} form={f} onChange={(sales) => setQuarter({ sales })} />
+              <Rows id="purchases" title={t('qPurchases')} fields={place.PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
+              <Rows id="corrections" title={t('qCorrections')} fields={place.CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />
               {f.regime === 'general' && (
                 <>
                   <span className="tiny muted">{t('qLate')}</span>
@@ -244,7 +251,7 @@ export function Quarters() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="quarters-gap">{gap}</div>}
         {answer.error !== undefined && (off ? <EngineOff /> : <div className="card warn small" data-testid="quarters-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
-        {answer.data && <Forms a={answer.data} />}
+        {answer.data && <Forms a={answer.data} foral={foral} />}
       </div>
       <div className="footer">
         {answer.data && facts ? (

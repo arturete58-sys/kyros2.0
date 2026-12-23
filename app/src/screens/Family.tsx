@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { regionalCatalogue, taxAssess, TaxEngineUnavailable, type RegionalDeduction, type TaxAssessment } from '../tax-service';
 import { CARRIED, CHILD, DEDUCTION, DISABILITY, emptyFamily, FAMILY, familyFacts, loadFamily, MATERNITY, newRegional, PARENT, REDUCTION, regionalFields, saveFamily, unitFields, type FamilyForm, type RegionalForm } from '../family';
+import { FORAL } from '../foral';
 import { emptyYear, FormGap, shown, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -255,10 +256,10 @@ export function Family() {
   );
 }
 
-/** Settings: the way in, for a vault in Spain. */
+/** Settings: the way in, for a vault in Spain; Álava, Gipuzkoa and Navarra have their own screen. */
 export function FamilyLink() {
   const { vault, go } = useApp();
-  if (!vault || vault.archivedOf || vault.answers.packId !== 'es') return null;
+  if (!vault || vault.archivedOf || vault.answers.packId !== 'es' || FORAL.includes(String(vaultRequest(vault).region ?? ''))) return null;
   return (
     <button className="card link-card" data-testid="family-link" onClick={() => go('family')}>
       <div className="row spread">
