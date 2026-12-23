@@ -12,7 +12,10 @@ import { GermanBooksLink } from './BooksDe';
 import { GermanVatLink } from './VatDe';
 import { CryptoLink } from './Crypto';
 import { FamilyLink } from './Family';
+import { FilingsLink } from './Filings';
 import { ForalLink } from './Foral';
+import { ObjectiveLink } from './Objective';
+import { ResidenceLink } from './Residence';
 import { ContributionsLink } from './Contributions';
 import { TradeLink } from './Trade';
 import { InsuranceLink } from './Insurance';
@@ -830,6 +833,9 @@ export function Settings() {
         <CryptoLink />
         <FamilyLink />
         <ForalLink />
+        <ObjectiveLink />
+        <FilingsLink />
+        <ResidenceLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
           <button className="card link-card" data-testid="sell-online" onClick={() => go('shop')}>

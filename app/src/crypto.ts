@@ -14,8 +14,10 @@ export interface CryptoForm {
   otherServices: string;
   priorLosses: string;
   otherProvisions: string;
+  /** Spain: losses of earlier years not used yet, each with its year. */
+  pending: Row[];
 }
-export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '' });
+export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '', pending: [] });
 
 const at = (...kinds: string[]) => (r: Row) => kinds.includes(String(r.cKind ?? 'c-buy'));
 export const MOVE: Field[] = [
@@ -31,6 +33,13 @@ export const MOVE: Field[] = [
   { k: 'cWallet', type: 'text', optional: true },
   { k: 'cToWallet', type: 'text', when: at('c-transfer') },
   { k: 'cLots', type: 'text', optional: true, when: at('c-sell', 'c-swap') },
+];
+/** Spain: always the first bought is the first sold (art. 37.2 LIRPF): no purchase is named. */
+export const MOVE_ES: Field[] = MOVE.filter((f) => f.k !== 'cLots');
+export const PENDING: Field[] = [
+  { k: 'cpKind', type: 'choice', options: ['cp-gains', 'cp-yields'] },
+  { k: 'cpYear', type: 'int' },
+  { k: 'cpAmount', type: 'money' },
 ];
 export const hasFees = (f: CryptoForm) => f.moves.some((r) => r.cKind === 'c-income');
 /** The other insurances matter when other income is taxed too; the household screen may have said them already. */
@@ -89,6 +98,18 @@ export function germanCryptoFacts(f: CryptoForm, base: Record<string, unknown>):
   };
   const personal = provisionsSaid(base) ? {} : { personal: { ...(de.personal as object | undefined), otherProvisions: euros(f.otherProvisions, 'cOtherProvisions') } };
   return { ...base, ...(base.otherIncome ? {} : { otherIncome: { general: 0 } }), de: { ...de, ...personal, crypto } };
+}
+
+/** Spain: the same movements for the savings base, with what the family screen says of other savings income kept. */
+export function spanishCryptoFacts(f: CryptoForm, base: Record<string, unknown>): Record<string, unknown> {
+  const { savings: before, ...es } = (base.es as Record<string, unknown> | undefined) ?? {};
+  const { ledger: _l, pending: _p, ...others } = (before as Record<string, unknown> | undefined) ?? {};
+  const pending = f.pending.map((r) => {
+    if (!/^\d{4}$/.test(String(r.cpYear ?? '').trim())) throw new FormGap('cpYear');
+    return { component: String(r.cpKind).slice(3), cents: Math.round(euros(r.cpAmount, 'cpAmount') * 100), year: Number(r.cpYear) };
+  });
+  const savings = { ...others, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => event({ ...r, cLots: '' }, i, all)), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
+  return { ...base, year: base.year ?? new Date().getFullYear(), ...(base.otherIncome ? {} : { otherIncome: { general: 0, rentas: 0 } }), es: { ...es, ...(Object.keys(savings).length ? { savings } : {}) } };
 }
 
 const key = (vault: string) => `kyros.crypto.${vault}`;

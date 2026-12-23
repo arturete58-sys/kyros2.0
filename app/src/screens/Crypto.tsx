@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
-import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, provisionsSaid, saveCrypto, type CryptoForm } from '../crypto';
+import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, provisionsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -19,7 +19,7 @@ import { isBacked, Unbacked } from './VatDe';
 const FORM = emptyYear();
 
 function Answer({ a }: { a: TaxAssessment }) {
-  const c = a.germany?.crypto;
+  const c = a.germany?.crypto, s = a.incomeTax?.savings;
   return (
     <section className="card" data-testid="cr-answer">
       {c && (
@@ -31,6 +31,16 @@ function Answer({ a }: { a: TaxAssessment }) {
           <Line id="cr-own" label={t('crOwn')} value={eur(c.ownTaxEur)} />
           <p className="tiny" data-testid="cr-order">{t(`crOrder_${c.order}` as Key)}</p>
           {c.ownTaxEur > 0 && <p className="card warn small" data-testid="cr-apart">{t('crApart', { amount: eur(c.ownTaxEur) })}</p>}
+        </>
+      )}
+      {s && (
+        <>
+          <p style={{ fontWeight: 600 }}>{t('crAnswer')}</p>
+          {s.ledger && <Line id="cr-es-gains" label={t('crEsGains')} value={eur(s.ledger.gainsCents / 100)} />}
+          {s.ledger && <Line id="cr-es-yields" label={t('crEsYields')} value={eur(s.ledger.yieldsCents / 100)} />}
+          <Line id="cr-es-base" label={t('crEsBase')} value={eur(s.withActivity.baseCents / 100)} />
+          <Line id="cr-es-tax" label={t('crEsTax')} value={eur(s.withActivity.taxCents.total / 100)} />
+          {s.withActivity.taxCents.total > s.addedByActivityCents && <p className="card warn small" data-testid="cr-apart">{t('crApart', { amount: eur((s.withActivity.taxCents.total - s.addedByActivityCents) / 100) })}</p>}
         </>
       )}
       {isBacked(a) && a.result?.recommendedBps !== undefined && <Line id="cr-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
@@ -51,7 +61,7 @@ export function Crypto() {
     if (gap || answer.data || answer.error !== undefined) end.current?.scrollIntoView({ block: 'start' });
   }, [gap, answer.data, answer.error]);
   if (!vault) return null;
-  const base = vaultRequest(vault);
+  const base = vaultRequest(vault), spain = vault.answers.packId === 'es';
   const set = (x: Partial<CryptoForm>) => {
     const next = { ...f, ...x };
     setForm(next);
@@ -62,7 +72,7 @@ export function Crypto() {
   const money = (k: 'otherSales' | 'otherServices' | 'priorLosses' | 'otherProvisions', field: string) => <Money id={`cr-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
   const work = () => {
     try {
-      setFacts(germanCryptoFacts(f, base));
+      setFacts((spain ? spanishCryptoFacts : germanCryptoFacts)(f, base));
       setGap(null);
     } catch (e) {
       if (!(e instanceof FormGap)) throw e;
@@ -77,26 +87,31 @@ export function Crypto() {
         <h1>{t('crTitle')}</h1>
         <p className="muted small">{t('crIntro')}</p>
         <section className="card" data-testid="cr-form">
-          <Rows id="cr-moves" title={t('crMoves')} fields={MOVE} rows={f.moves} form={FORM} numbered onChange={(moves) => set({ moves })} />
-          <span className="tiny muted">{t('crLotsHint')}</span>
+          <Rows id="cr-moves" title={t('crMoves')} fields={spain ? MOVE_ES : MOVE} rows={f.moves} form={FORM} numbered onChange={(moves) => set({ moves })} />
+          <span className="tiny muted">{t(spain ? 'crFifo' : 'crLotsHint')}</span>
         </section>
         {f.moves.length > 0 && (
           <section className="card">
             {hasFees(f) && (
               <>
-                <label className="tiny">
+                {!spain && <label className="tiny">
                   <span>{name('cFees')}</span>
                   <select className="input" data-testid="cr-fees" value={f.fees} onChange={(e) => set({ fees: e.target.value as CryptoForm['fees'] })}>
                     {(['', 'kept', 'withdrawn'] as const).map((o) => <option key={o} value={o}>{o ? t(`crFees_${o}` as Key) : t('trUnsaid')}</option>)}
                   </select>
-                </label>
+                </label>}
                 <Check id="cr-inRevenue" label={t('crInRevenue')} on={f.inRevenue} onChange={(inRevenue) => set({ inRevenue })} />
               </>
             )}
-            {money('otherSales', 'cOtherSales')}
-            {money('otherServices', 'cOtherServices')}
-            {money('priorLosses', 'cPriorLosses')}
-            {!provisionsSaid(base) && money('otherProvisions', 'cOtherProvisions')}
+            {!spain && money('otherSales', 'cOtherSales')}
+            {!spain && money('otherServices', 'cOtherServices')}
+            {!spain && money('priorLosses', 'cPriorLosses')}
+            {!spain && !provisionsSaid(base) && money('otherProvisions', 'cOtherProvisions')}
+          </section>
+        )}
+        {spain && (
+          <section className="card">
+            <Rows id="cr-pending" title={t('crPending')} fields={PENDING} rows={f.pending} form={FORM} onChange={(pending) => set({ pending })} />
           </section>
         )}
         <div ref={end} />
@@ -116,10 +131,10 @@ export function Crypto() {
   );
 }
 
-/** Settings: the way in, for a vault in Germany. */
+/** Settings: the way in, for a vault in Germany or in Spain under the common income tax. */
 export function CryptoLink() {
   const { vault, go } = useApp();
-  if (!vault || vault.archivedOf || vault.answers.packId !== 'de') return null;
+  if (!vault || vault.archivedOf || !(vault.answers.packId === 'de' || (vault.answers.packId === 'es' && !['VI', 'BI', 'SS', 'NC'].includes(String(vaultRequest(vault).region ?? ''))))) return null;
   return (
     <button className="card link-card" data-testid="crypto-link" onClick={() => go('crypto')}>
       <div className="row spread">

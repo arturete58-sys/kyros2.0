@@ -4,6 +4,7 @@
  * quarters and the reserve are the service's answer.
  */
 import { emptyYear, FormGap, send, toCents, type Field, type Row } from './quarters';
+import { without } from './sheet';
 import type { Expense, ExpenseCategory } from 'kyros';
 
 export interface BooksForm {
@@ -175,7 +176,9 @@ export function withoutBooks(b: Record<string, unknown>): Record<string, unknown
 }
 
 /** The profile's facts for the tax service, with the books in place of the figures typed before. */
-export function bookFacts(f: BooksForm, base: Record<string, unknown>): Record<string, unknown> {
+export function bookFacts(f: BooksForm, given: Record<string, unknown>): Record<string, unknown> {
+  // The books are of the direct estimation of a resident.
+  const base = given.es ? without(given, [], ['objective', 'nonResident']) : given;
   if (!f.regime) throw new FormGap('directMode');
   if (!f.income.length && !f.forecast.length) throw new FormGap('bookIncome');
   if (!f.documented) throw new FormGap('documented');

@@ -181,15 +181,21 @@ export interface TaxAssessment {
     lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
-    prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
+    prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; form?: string; payments?: { date: string; form: string; quarter: number; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
     /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
     vatReturns?: Partial<GermanReturns> & { form: string; extraBps: number; creditCents?: number; quarters?: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
   };
+  /** Spain, módulos: the yield of each activity and of the year. */
+  objective?: { net: number; contributionBase: number; activities: { name: string; net: number }[]; farms: { name: string; net: number }[] };
+  /** Spain: the income tax of someone who is not a resident. */
+  nonResident?: { treaty: 'loaded' | 'not-loaded' | 'none'; tax: number; refund: number; income: { quarter: number; payer?: string; status: 'taxed' | 'exempt-by-treaty' | 'not-spanish-source'; tax: number }[] };
   /** Spain: the income tax of the activity with the family, and what each deduction takes off. */
   incomeTax?: {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
+    /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
     /** Álava, Gipuzkoa and Navarra: the return by their own law. */
     foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };
@@ -251,6 +257,32 @@ export interface RegionalDeduction {
 }
 /** The deductions of a community and year. Their names are the official ones; the conditions, in Spanish or English. */
 export const regionalCatalogue = (region: string, year: number, lang: string) => call<{ modelled: RegionalDeduction[] }>('regionalCatalogue', region, year, lang === 'es' ? 'es' : 'en').then((c) => c.modelled);
+
+/** What each activity of the módulos asks for; the names are those of the official tables. */
+export interface ObjectiveCatalogue {
+  activities: { id: string; iae: string; name: string; modules: string[]; twoKindsOfStaff: boolean; simplifiedVat: boolean; vatModules?: string[]; commissions?: boolean }[];
+  farmProducts: { id: string; name: string; transformed: boolean }[];
+  farmVatKinds: { id: string; name: string }[];
+}
+export const spanishObjectiveActivities = (q: string) => call<ObjectiveCatalogue>('spanishObjectiveActivities', q);
+/** Whether someone is a tax resident of Spain in a year, and by what. */
+export interface SpanishResidence {
+  year: number;
+  status: 'resident' | 'non-resident' | 'undetermined';
+  reasons: string[];
+  missing: string[];
+  tax: 'irpf' | 'irnr' | null;
+  treaty?: { decidedBy?: 'home' | 'vital-interests' | 'abode' | 'nationality' };
+}
+export const spanishResidence = (facts: Record<string, unknown>) => call<SpanishResidence>('spanishResidence', facts);
+/** The other returns of the year with their days, and the books to keep. */
+export interface SpanishFilings {
+  filings: { form: string; period: string; date: string; amount?: number; lines?: { party?: string; total?: number; base?: number; paid?: number }[] }[];
+  excused: { form: string; why: string }[];
+  books: string[];
+  eligibility: { calculations: { limitations: { what: string; effect: string }[] }[] };
+}
+export const spanishFilings = (facts: Record<string, unknown>) => call<SpanishFilings>('spanishFilings', facts);
 
 /** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
 export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
