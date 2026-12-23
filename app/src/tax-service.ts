@@ -155,7 +155,7 @@ export interface TaxBinding {
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
   field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
-  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de';
+  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
   options?: string[];
   affects: string[];
   optional?: boolean;
@@ -181,7 +181,7 @@ export interface TaxAssessment {
     lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
-    prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
+    prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
     /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
     vatReturns?: Partial<GermanReturns> & { form: string; extraBps: number; creditCents?: number; quarters?: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
@@ -191,12 +191,16 @@ export interface TaxAssessment {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
+    /** Álava, Gipuzkoa and Navarra: the return by their own law. */
+    foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };
     baseReductions?: { withActivity: { lines: { id: string; article: string; amount: number }[]; carried: { id: string; year: number; amount: number; until: number }[] }[] };
     deductions?: { withActivity: { lines: { id: string; article: string; amount: number; applied: number }[]; carried: { id: string; year: number; amount: number; until: number }[] } };
     donations?: { withActivity: { deduction: number; applied: number } };
     stateDeductions?: { applied: { withActivity: number } };
     regional?: { withActivity: { lines: { id: string; title: string; computed: number; applied: number; pending?: { year: number; amountEur: number; until: number }[] }[] } };
   };
+  /** Álava, Gipuzkoa and Navarra: the instalments of the year, each with its days. */
+  instalments?: { by: 'authority' | 'self'; total: number; needs?: string; instalments: { quarter: number; payment: number; from: string; until: string }[] };
   /** Germany: what the work is, the trade tax and its credit against the income tax. */
   germany?: {
     attributable: number;

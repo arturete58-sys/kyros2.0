@@ -3,6 +3,7 @@ import { Books } from './screens/Books';
 import { GermanBooks } from './screens/BooksDe';
 import { GermanVat } from './screens/VatDe';
 import { Family } from './screens/Family';
+import { Foral } from './screens/Foral';
 import { Contributions } from './screens/Contributions';
 import { Trade } from './screens/Trade';
 import { Insurance } from './screens/Insurance';
@@ -237,6 +238,7 @@ export default function App() {
   else if (screen === 'contributions') page = <Contributions />;
   else if (screen === 'books') page = <Books />;
   else if (screen === 'family') page = <Family />;
+  else if (screen === 'foral') page = <Foral />;
   else if (screen === 'trade') page = <Trade />;
   else if (screen === 'insurance') page = <Insurance />;
   else if (screen === 'household-de') page = <Household />;

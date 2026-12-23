@@ -16,13 +16,13 @@ import { normalizeAmount,
   periodStart,
   type RulePack,
 } from 'kyros';
-import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo, proposeTaxRule } from '../kyros';
+import { figuresWithOutside, inputVatFor, loadExpenses, noticeText, reclaimInputVat, rememberMine, saveExpenses, type Snapshot, type VaultInfo, proposeTaxRule, vaultRequest } from '../kyros';
 import { noticeWords } from './Move';
 import { countryName } from '../packs';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { fmtDate, fmtNumber, getLang, t, type Key } from '../i18n';
-import { Button, pct, Tabs, Top, TxLink, useApp } from '../ui';
+import { Button, pct, salesTax, Tabs, Top, TxLink, useApp } from '../ui';
 
 const CATEGORIES: ExpenseCategory[] = ['software', 'equipment', 'office', 'travel', 'professional', 'telecom', 'training', 'marketing', 'other'];
 const say = (k: string, vars?: Record<string, string | number>) => t(k as Key, vars);
@@ -80,13 +80,13 @@ export function Expenses() {
   // Input VAT the VAT reserve can give back (registered businesses only).
   const iv = useEngine(() => (vault && snap && !vault.archivedOf && d?.summary.vat.recoverable ? inputVatFor(chain, vault, snap, list) : null), [vault, snap, list, d, chain]).data ?? null;
   const s = d?.summary;
-  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: pack.vatName, revenue: vault.answers.revenue }, vault.profile ?? vault.taxBasis?.request) : null), [d, vault, pack]).data ?? null;
+  const tx = useEngine(() => (d && pack && vault ? deductionTexts(getLang(), pack, vault.presetId, vault.rule, d.input, { countryName: countryName(pack?.country ?? vault.answers.packId.toUpperCase()), vatName: salesTax(pack, vaultRequest(vault).region), revenue: vault.answers.revenue }, vault.profile ?? vault.taxBasis?.request) : null), [d, vault, pack]).data ?? null;
   if (!vault || !wallet) return null;
   const lang = getLang();
   const country = countryName(pack?.country ?? vault.answers.packId.toUpperCase());
   const cur = pack?.currency ?? '';
   const m = (x: number) => `${num(x)} ${cur}`;
-  const vatName = pack?.vatName ?? t('vat');
+  const vatName = salesTax(pack, vault ? vaultRequest(vault).region : undefined);
   const save = (next: Expense[]) => {
     saveExpenses(vault.vault, next);
     setList(next);

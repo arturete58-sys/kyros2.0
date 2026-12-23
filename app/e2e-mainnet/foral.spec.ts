@@ -1,0 +1,122 @@
+/**
+ * Álava, Gipuzkoa, Navarra and the Canary Islands in the app: what the owner types reaches the tax service, and the tax,
+ * the instalments and the split of their own law come back. By hand: 40,000 of income, 6,000 of expenses and 5,126.52 of
+ * contributions leave 28,873.48; each figure is worked out from there beside it.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
+
+test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
+
+const profile = (region: string) => ({ jurisdiction: 'es', region, year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum', household: {}, otherIncome: { general: 0 }, es: { bonuses: 'none' }, setup: { activity: 'software', client: 'business-local' } });
+async function open(page: Page, region: string, link: string, form: string) {
+  await madeUpMainnet(page);
+  await ownerAccount(page);
+  await wallet(page, true, { ...savedVault, profile: profile(region) });
+  await page.goto('./');
+  await connect(page);
+  await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByTestId(link).click();
+  await expect(page.getByTestId(form)).toBeVisible();
+}
+const money = async (page: Page, id: string) => (await page.getByTestId(id).innerText()).replace(/[\s€.]/g, '');
+
+for (const [region, city] of [['VI', 'Vitoria-Gasteiz'], ['SS', 'Donostia']])
+  test(`${city}: the income tax and the four instalments of its law`, async ({ page }) => {
+    await open(page, region, 'foral-link', 'foral-faYou');
+    await expect(page.getByTestId('family-link')).toHaveCount(0);
+    await page.getByTestId('fo-age').fill('40');
+    await page.getByTestId('foral-work').click();
+    // Nothing is taken as zero: the expenses the method replaces are asked for, and then the profit of two years ago.
+    await expect(page.getByTestId('foral-gap')).toBeVisible();
+    await page.getByTestId('fo-foExcluded').fill('0');
+    await page.getByTestId('foral-work').click();
+    await expect(page.getByTestId('foral-gap')).toContainText('hace dos años');
+    await page.getByTestId('fo-foBefore').fill('20.000');
+    await page.getByTestId('fo-foBeforeWithheld').fill('0');
+    await page.getByTestId('foral-work').click();
+    // 80 % is 23,098.78: 5,563.66 by the scale, less 1,615.
+    await expect(page.getByTestId('foral-tax')).toBeVisible();
+    expect(await money(page, 'foral-tax')).toContain('3948,66');
+    // 5 % of 20,000 each.
+    for (const n of [1, 2, 3, 4]) expect(await money(page, `foral-instalment-${n}`)).toContain('1000,00');
+    await expect(page.getByTestId('foral-by-authority')).toHaveCount(region === 'VI' ? 1 : 0);
+    // 9.8717 % and the margin of four points.
+    await expect(page.getByTestId('foral-reserve')).toContainText('13,88');
+    await expect(page.getByTestId('foral-split')).toBeVisible();
+  });
+
+test('Pamplona: the instalments on the profit of this year, by the second modality', async ({ page }) => {
+  await open(page, 'NC', 'foral-link', 'foral-faYou');
+  await page.getByTestId('fo-age').fill('40');
+  await page.getByTestId('fo-foCurrent').check();
+  await expect(page.getByTestId('fo-foBefore')).toHaveCount(0);
+  await page.getByTestId('foral-work').click();
+  // 95 % is 27,429.81: 6,342.98 by the scale, less 1,466.35.
+  await expect(page.getByTestId('foral-tax')).toBeVisible();
+  expect(await money(page, 'foral-tax')).toContain('4876,63');
+  await expect(page.getByTestId('foral-reserve')).toContainText('16,2');
+  await expect(page.getByTestId('foral-split')).toBeVisible();
+});
+
+test('Las Palmas: the quarters with the IGIC and its form 420', async ({ page }) => {
+  await open(page, 'CN', 'quarters-link', 'quarters-year');
+  await page.getByTestId('last-year-withheld').fill('0');
+  for (const n of [1, 2, 3, 4]) {
+    await page.getByRole('button', { name: `${n}.º trim.` }).click();
+    await page.getByTestId('sales-add').click();
+    await page.getByTestId('sales-0-netCents').fill('10.000');
+    await page.getByTestId('quarter-expenses').fill('1500');
+    await page.getByTestId('purchases-add').click();
+    await page.getByTestId('purchases-0-netCents').fill('1500');
+    await page.getByTestId('purchases-0-vatCents').fill('105');
+  }
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('quarter-forms')).toBeVisible();
+  // 7 % of 10,000, less 105; the instalments are those of the State.
+  for (const n of [1, 2, 3, 4]) expect(await money(page, `form420-${n}`)).toBe('595,00');
+  expect(await money(page, 'form130-1')).toBe('1371,49');
+  await expect(page.getByTestId('quarters-reserve')).toContainText('15,9');
+});
+
+test('a new vault in Álava asks for what its law needs, and in the Canary Islands the plan has the IGIC', async ({ page }) => {
+  await madeUpMainnet(page);
+  await ownerAccount(page);
+  await wallet(page, false);
+  await page.goto('./');
+  await connect(page);
+  const plan = async (region: string) => {
+    await page.locator('#region').selectOption(region);
+    await page.getByTestId('next-1').click();
+    await page.getByTestId('activity-software').click();
+    await page.getByTestId('next-2').click();
+    await page.getByTestId('client-business-local').click();
+    await page.locator('#revenue').fill('40000');
+    await page.getByTestId('next-3').click();
+    await expect(page.getByTestId('profile-form')).toBeVisible();
+    await page.getByTestId('q-expenses').fill('6000');
+    for (const [id, v] of [['q-vatScope', 'domestic'], ['q-socialBase', 'minimum'], ['q-regime', 'simplified']]) if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
+    await page.getByTestId('q-hh-none').check();
+    await page.getByTestId('q-es-nobonus').check();
+    await page.getByTestId('q-otherIncome').fill('0');
+  };
+  await plan('VI');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('q-foBefore')).toBeVisible();
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('q-foExcluded').fill('0');
+  await page.getByTestId('q-foBefore').fill('20000');
+  await page.getByTestId('q-foBeforeWithheld').fill('0');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+  // 13.88 % of 1,000.
+  await expect(page.getByTestId('plan-reserve')).toContainText('138,8');
+
+  await page.reload();
+  await connect(page);
+  await plan('CN');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('plan-vat')).toContainText('70');
+  await expect(page.getByText('IGIC 7 %')).toBeVisible();
+  await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+});
