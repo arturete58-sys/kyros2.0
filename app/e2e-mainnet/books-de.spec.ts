@@ -129,6 +129,7 @@ test('VAT: four quarters and a notice of prepayments, each on its day, up to the
 test('VAT: a small business that crosses the limit in November owes the VAT of that sale', async ({ page }) => {
   await open(page, 'vat-de-link', { ...base, revenue: 104_000, expenses: 14_000 });
   await pick(page, 'gv-regime', 'small');
+  await expect(page.getByTestId('gv-small-goods')).toBeVisible();
   await fill(page, 'gv-lastTurnover', '24000');
   await pick(page, 'gv-every', 'month');
   await add(page, 'gv-sales');

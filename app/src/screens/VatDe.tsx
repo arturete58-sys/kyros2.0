@@ -132,6 +132,7 @@ export function GermanVat() {
         <p className="muted small">{t('gvIntro')}</p>
         <section className="card" data-testid="gv-form">
           {pick('regime', ['standard', 'small'])}
+          {!standard && <span className="tiny muted" data-testid="gv-small-goods">{t('gvSmallGoods')}</span>}
           {pick('taxation', ['received', 'agreed'])}
           {f.taxation === 'received' && standard && <Check id="gv-liberal" label={t('gv_liberal')} on={f.liberal} onChange={(liberal) => set({ liberal })} />}
           <Day id="gv-started" label={t('gv_started')} value={f.started} onChange={(started) => set({ started })} />
