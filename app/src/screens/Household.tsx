@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { AMOUNTS, AWAY, CARE, CHILDREN, DISABILITY, emptyHousehold, ENERGY, GIFTS, HOME, householdFacts, LAENDER, loadHousehold, PAID, saveHousehold, SUPPORT, type HouseholdForm } from '../household-de';
 import { emptyYear, FormGap, type Field, type Row } from '../quarters';
@@ -17,7 +18,6 @@ import { Line } from './Contributions';
 
 const LINES = ['einkommensteuer', 'solidaritaetszuschlag', 'kirchensteuer'];
 const LAND_NAMES: Record<string, string> = { bw: 'Baden-Württemberg', by: 'Bayern', be: 'Berlin', bb: 'Brandenburg', hb: 'Bremen', hh: 'Hamburg', he: 'Hessen', mv: 'Mecklenburg-Vorpommern', ni: 'Niedersachsen', nw: 'Nordrhein-Westfalen', rp: 'Rheinland-Pfalz', sl: 'Saarland', sn: 'Sachsen', st: 'Sachsen-Anhalt', sh: 'Schleswig-Holstein', th: 'Thüringen' };
-const isBacked = (a: TaxAssessment) => a.eligibility.reserve.provisional.length === 0;
 type Choice = [string, string][];
 
 function Answer({ a }: { a: TaxAssessment }) {
@@ -41,6 +41,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       )}
       {c && c.pending.length > 0 && <ul data-testid="hd-pending">{c.pending.map((p) => <li key={p} className="tiny muted">{p}</li>)}</ul>}
       {backed && a.result?.recommendedBps !== undefined && <Line id="hd-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       {!backed && (
         <div className="card warn small" data-testid="hd-unbacked">
           <p>{t('trUnbacked')}</p>

@@ -154,7 +154,7 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
   kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
   options?: string[];
   affects: string[];
@@ -166,7 +166,7 @@ export interface TaxAssessment {
   complete: boolean;
   /** Figures the user has not given, and what each changes (`field`: the question that answers it). */
   missing: { what: string; effect: string; field?: string }[];
-  eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
+  eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[]; /** Provisional only because rules of the year are not published: the owner can accept them in express terms. */ awaiting?: string[] } };
   /** What the user can still answer; unknown stays unknown, never zero. */
   questions: ProfileQuestion[];
   /** Spain: what of the case is outside the profile Kyros launches with; `blocked`: no split is set with it; `confirm`: only a provisional one the owner accepts. */

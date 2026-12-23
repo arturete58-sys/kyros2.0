@@ -1,7 +1,7 @@
 /** Spain, the other returns of the year: which ones, with what and by which day. Nothing is filed, paid or reserved here. */
 import { vaultRequest } from '../kyros';
 import { spanishFilings, type SpanishFilings } from '../tax-service';
-import { ABOUT, ABROAD, filingsFacts, PAID, PARTIES, SCHEMES } from '../filings';
+import { about, ABROAD, filingsFacts, PAID, PARTIES, SCHEMES } from '../filings';
 import { t, type Key } from '../i18n';
 import { eur } from './Quarters';
 import { Line } from './Contributions';
@@ -32,7 +32,7 @@ function Answer({ a }: { a: SpanishFilings }) {
 export const Filings = () => (
   <Sheet
     id="filings" title="fiTitle" intro="fiIntro"
-    sections={() => [{ title: 'fiAbout', fields: ABOUT }, { title: 'fiSchemes', fields: SCHEMES }, { title: 'fiParties', fields: PARTIES }, { title: 'fiAbroad', fields: ABROAD }, { title: 'fiPaid', fields: PAID }]}
+    sections={(_row, base) => [{ title: 'fiAbout', fields: about(base) }, { title: 'fiSchemes', fields: SCHEMES }, { title: 'fiParties', fields: PARTIES }, { title: 'fiAbroad', fields: ABROAD }, { title: 'fiPaid', fields: PAID }]}
     body={filingsFacts} ask={spanishFilings} Answer={Answer}
   />
 );

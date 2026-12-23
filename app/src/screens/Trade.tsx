@@ -10,6 +10,7 @@ import { isFreeActivity, isTrade, ACTIVITIES, ADJUSTMENT, COST, emptyTrade, ESTA
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
+import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
@@ -17,7 +18,6 @@ import { Line } from './Contributions';
 
 const FORM = emptyYear();
 const word = (k: string, v: string) => t(`${k}_${v.replace(/-/g, '_')}` as Key);
-const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true && a.eligibility.reserve.provisional.length === 0;
 
 function Place({ place, onPick }: { place: Municipality | null; onPick: (m: Municipality | null) => void }) {
   const [q, setQ] = useState('');
@@ -74,6 +74,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       <Line id="trade-income-tax" label={t('trIncomeTax')} value={eur(g.withActivity.incomeTax)} />
       <Line id="trade-total" label={t('trTotal')} value={eur(g.attributable)} />
       {backed && a.result?.recommendedBps !== undefined && <Line id="trade-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       {!backed && (
         <div className="card warn small" data-testid="trade-unbacked">
           <p>{t('trUnbacked')}</p>

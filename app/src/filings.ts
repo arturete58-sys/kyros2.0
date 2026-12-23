@@ -13,7 +13,10 @@ export const ABOUT: Field[] = [
   { k: 'iCash', to: 'cashAccounting', type: 'flag' },
   { k: 'iSii', to: 'sii', type: 'flag' },
   { k: 'iLeft', to: 'leftBeforeLastQuarter', type: 'flag' },
+  { k: 'iAnnual', to: 'annualVatReturn', type: 'flag' },
 ];
+/** The annual VAT return exists from 2027. */
+export const about = (base: Facts) => ABOUT.filter((f) => f.k !== 'iAnnual' || Number(base.year ?? new Date().getFullYear()) >= 2027);
 /** Every scheme of the VAT its activities are in: one or several. */
 export const SCHEMES: Field[] = VAT.map((v) => ({ k: `iv_${v.replace('-', '_')}`, to: `schemes.${v}`, type: 'flag' }));
 export const PARTIES: Field[] = [
@@ -48,7 +51,7 @@ export const PAID: Field[] = [
 ];
 
 export function filingsFacts(r: Row, base: Facts): Facts {
-  const { schemes, ...x } = facts([...ABOUT, ...SCHEMES, ...PARTIES, ...ABROAD, ...PAID], r);
+  const { schemes, ...x } = facts([...about(base), ...SCHEMES, ...PARTIES, ...ABROAD, ...PAID], r);
   // With none ticked, the general scheme: the one it is in unless it says otherwise.
   return { year: base.year ?? new Date().getFullYear(), region: base.region, ...x, vat: Object.keys((schemes as Facts | undefined) ?? { general: true }) };
 }

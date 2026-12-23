@@ -10,11 +10,12 @@ import { emptyGermanBooks, germanAsset, germanBookFacts, germanExpense, loadGerm
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
+import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Line } from './Contributions';
-import { Unbacked, isBacked } from './VatDe';
+import { Unbacked } from './VatDe';
 
 const FORM = emptyYear();
 const cents = (x: number) => eur(x / 100);
@@ -33,6 +34,7 @@ function Answer({ a, f }: { a: TaxAssessment; f: GermanBooksForm }) {
       {!!b.privateUseCents && <Line id="gb-private" label={t('gbPrivate')} value={`− ${cents(b.privateUseCents)}`} />}
       <Line id="gb-total" label={t('gbTotal')} value={cents(b.deductibleCents)} />
       {isBacked(a) && a.result?.recommendedBps !== undefined && <Line id="gb-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       <Unbacked a={a} id="gb-unbacked" />
       {!!b.stated?.length && <p className="tiny muted" data-testid="gb-stated">{t('gbStated')}</p>}
     </section>

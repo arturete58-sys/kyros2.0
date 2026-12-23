@@ -6,10 +6,10 @@ import { FormGap, shown, type Field, type Row } from '../quarters';
 import { fill, FORM, loadSheet, saveSheet, type Facts } from '../sheet';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
+import { isBacked } from '../backed';
 import { fmtDate, t, type Key } from '../i18n';
 import { Button, Top, useApp, type Screen } from '../ui';
 import { Input, name, Rows } from './Quarters';
-import { isBacked } from './VatDe';
 
 export const day = (d: string) => fmtDate(new Date(`${d}T12:00:00`));
 export interface Section { title: Key; fields: Field[] }

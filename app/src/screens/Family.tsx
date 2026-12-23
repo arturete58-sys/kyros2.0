@@ -11,6 +11,7 @@ import { FORAL } from '../foral';
 import { emptyYear, FormGap, shown, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
+import { isBacked, YearNote } from '../backed';
 import { getLang, t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Input, Money, name, Rows } from './Quarters';
@@ -39,7 +40,6 @@ function Claim({ d, c, index, onChange, onRemove }: { d: RegionalDeduction; c: R
   );
 }
 
-const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true;
 
 function Answer({ a, feesFirst, go }: { a: TaxAssessment; feesFirst: boolean; go: (s: 'contributions') => void }) {
   const x = a.incomeTax;
@@ -80,6 +80,7 @@ function Answer({ a, feesFirst, go }: { a: TaxAssessment; feesFirst: boolean; go
       )}
       <Line id="family-tax" label={t('faTax')} value={eur(x.attributable)} />
       {a.result?.recommendedBps !== undefined && <Line id="family-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       {rests.length > 0 && <p className="tiny muted" data-testid="family-rests">{t('faRests')}</p>}
       {!backed && <p className="card warn small" data-testid="family-unbacked">{t('faUnbacked')}{feesFirst && <> {t('faFeesFirst')} <button className="link small" data-testid="family-fees" onClick={() => go('contributions')}>{t('coTitle')}</button></>}</p>}
       <p className="tiny muted">{t('faNotFiled')}</p>

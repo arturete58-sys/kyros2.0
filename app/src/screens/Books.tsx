@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { loadExpenses, saveProfile, vaultRequest } from '../kyros';
+import { YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { assetFields, bookFacts, emptyBooks, EXPENSE, FORECAST, fromExpenses, INCOME, loadBooks, saveBooks, type BooksForm } from '../books';
 import { emptyYear, FormGap } from '../quarters';
@@ -38,6 +39,7 @@ function Answer({ a, f }: { a: TaxAssessment; f: BooksForm }) {
           </div>
         ))}
         {a.result?.recommendedBps !== undefined && <Line id="books-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+        <YearNote a={a} />
         {a.token === undefined && <p className="card warn small" data-testid="books-unsigned">{t('bkUnsigned')}</p>}
       </section>
       {!!b.income?.clients.length && (
