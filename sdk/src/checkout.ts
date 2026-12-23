@@ -93,8 +93,10 @@ export function shopVat(seller: RulePack, buyer: X402Buyer, o: { kind?: 'goods' 
  * IGIC instead of Spain's IVA).
  */
 export function shopOwnRates(seller: RulePack, presetId?: string, date: Date | string = new Date()): number[] {
-  const regional = !!seller.presets.find((p) => p.id === presetId)?.vatRate?.startsWith('regional');
-  return [...new Set(Object.entries(vatRatesOn(seller, date)).filter(([name]) => name.startsWith('regional') === regional).map(([, bps]) => bps))].sort((a, b) => a - b);
+  // A country can have more than one regional tax ("regional_igic_…", "regional_ipsi_…"): only the preset's own.
+  const tax = (name = '') => (name.startsWith('regional') ? name.split('_').slice(0, 2).join('_') : '');
+  const own = tax(seller.presets.find((p) => p.id === presetId)?.vatRate);
+  return [...new Set(Object.entries(vatRatesOn(seller, date)).filter(([name]) => tax(name) === own).map(([, bps]) => bps))].sort((a, b) => a - b);
 }
 
 /**
