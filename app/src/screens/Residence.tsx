@@ -35,7 +35,7 @@ function Answer({ a }: { a: Asked }) {
       {n && (
         <>
           <p style={{ fontWeight: 600 }}>{t('neAnswer')}</p>
-          {n.income.map((i, j) => <Line key={j} id={`irnr-income-${j}`} label={`${t('qQuarter', { n: i.quarter })}${i.payer ? ` · ${i.payer}` : ''} · ${t(`ne_${i.status.replace(/-/g, '_')}` as Key)}`} value={eur(i.tax)} />)}
+          {n.income.map((i, j) => <Line key={j} id={`irnr-income-${j}`} label={`${t('qQuarter', { n: i.quarter })}${i.payer ? ` · ${i.payer}` : ''} · ${t(`ne_${i.status.replace(/-/g, '_')}` as Key)}${i.capBps ? ` · ${t('neCap', { n: i.capBps / 100 })}` : ''}`} value={eur(i.tax)} />)}
           <Line id="irnr-tax" label={t('neTax')} value={eur(n.tax)} />
           {(r?.prepayment?.payments ?? []).map((p, j) => <Line key={j} id={`irnr-${p.form}-${j}`} label={`${t('qForm', { form: p.form })} · ${day(p.date)}`} value={eur(p.amount)} />)}
           {n.refund > 0 && <Line id="irnr-refund" label={t('neRefund')} value={eur(n.refund)} />}
@@ -58,4 +58,4 @@ export const Residence = () => (
     Answer={Answer} reserve={(a) => ('tax' in a ? a.tax : undefined)}
   />
 );
-export const ResidenceLink = () => <SheetLink id="residence" screen="residence" title="reTitle" text="reLink" when={(v) => v.answers.packId === 'es' && !['VI', 'BI', 'SS', 'NC'].includes(String(vaultRequest(v).region ?? ''))} />;
+export const ResidenceLink = () => <SheetLink id="residence" screen="residence" title="reTitle" text="reLink" when={(v) => v.answers.packId === 'es' && vaultRequest(v).region !== 'BI'} />;

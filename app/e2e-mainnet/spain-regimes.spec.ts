@@ -134,6 +134,53 @@ test('not a resident, no treaty: each client and quarter, the form 210 and what 
   await expect(id(page, 'irnr-reserve')).toContainText('13,6 %');
 });
 
+test('a consultant who lives in Argentina: the 10 % cap of the treaty, and what is done from home', async ({ page }) => {
+  await open(page, 'residence');
+  await id(page, 'residence-rAbout').selectOption('ra-non-resident');
+  await id(page, 'residence-rCountry').selectOption('AR');
+  await id(page, 'residence-rCertificate').check();
+  await id(page, 'residence-nVat').selectOption('nv-charged');
+  const i = 'residence-nIncome-';
+  for (const n of [0, 1, 2]) {
+    await id(page, `${i}add`).click();
+    await id(page, `${i}${n}-iQuarter`).selectOption(`iq-${n + 1}`);
+    await id(page, `${i}${n}-nNature`).selectOption('nn-services');
+  }
+  await fill(page, { [`${i}0-nRevenue`]: '9000', [`${i}0-nWithheld`]: '900', [`${i}1-nRevenue`]: '6000', [`${i}1-nStaff`]: '5000', [`${i}2-nRevenue`]: '5000' });
+  await id(page, `${i}0-nWithholds`).check();
+  await id(page, `${i}2-nWorkIn`).selectOption('rs-abroad');
+  await id(page, `${i}2-nUsedPct`).fill('100');
+  await id(page, 'residence-work').click();
+  await expect(id(page, 'irnr-tax')).toContainText('1140,00');
+  await expect(page.getByText('con el tope del convenio: 10 % de lo cobrado').first()).toBeVisible();
+  await expect(page.getByText('exento por el convenio')).toBeVisible();
+  await expect(id(page, 'irnr-210-0')).toContainText('240,00');
+  await expect(id(page, 'irnr-no-treaty')).toHaveCount(0);
+  await expect(id(page, 'irnr-reserve')).toContainText('5,2 %');
+});
+
+test('someone who lives in Peru works for Gipuzkoa: the form 210 of its own tax office, on its dates', async ({ page }) => {
+  await open(page, 'residence', { ...base, region: 'SS' });
+  await id(page, 'residence-rAbout').selectOption('ra-non-resident');
+  await id(page, 'residence-rCountry').selectOption('PE');
+  await id(page, 'residence-rCertificate').check();
+  await id(page, 'residence-nVat').selectOption('nv-charged');
+  const i = 'residence-nIncome-';
+  await id(page, `${i}add`).click();
+  await id(page, `${i}add`).click();
+  await id(page, `${i}0-iQuarter`).selectOption('iq-2');
+  await id(page, `${i}1-iQuarter`).selectOption('iq-4');
+  await fill(page, { [`${i}0-nRevenue`]: '8000', [`${i}0-nMaterials`]: '500', [`${i}1-nRevenue`]: '4000', [`${i}1-nWithheld`]: '960' });
+  await id(page, `${i}1-nWithholds`).check();
+  await id(page, `${i}1-nWorkIn`).selectOption('rs-abroad');
+  await id(page, `${i}1-nUsedPct`).fill('100');
+  await id(page, 'residence-work').click();
+  await expect(id(page, 'irnr-tax')).toContainText('2760,00');
+  await expect(id(page, 'irnr-210-0')).toContainText('1800,00');
+  await expect(page.getByText(/27.*2026/).first()).toBeVisible();
+  await expect(id(page, 'irnr-reserve')).toContainText('22,5 %');
+});
+
 test('a studio in Spain of someone who lives in Switzerland: forms 202 and 200', async ({ page }) => {
   await open(page, 'residence', { ...base, region: 'CT' });
   await id(page, 'residence-rAbout').selectOption('ra-non-resident');
