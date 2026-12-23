@@ -264,6 +264,31 @@ test('crypto-assets: fees in USDC, bitcoin sold by the order of purchase and a l
   await expect(id(page, 'cr-reserve')).toContainText('18,19');
 });
 
+test('crypto-assets: staking to the savings base, an airdrop to the general base, and lending never signed', async ({ page }) => {
+  await open(page, 'crypto');
+  const add = async (i: number, kind: string, x: Record<string, string>, reward?: string) => {
+    await id(page, 'cr-moves-add').click();
+    await id(page, `cr-moves-${i}-cKind`).selectOption(`c-${kind}`);
+    if (reward) await id(page, `cr-moves-${i}-cReward`).selectOption(`cr-${reward}`);
+    await fill(page, Object.fromEntries(Object.entries(x).map(([k, v]) => [`cr-moves-${i}-${k}`, v])));
+  };
+  await add(0, 'buy', { cDate: '2023-04-10', cAsset: 'BTC', cAmount: '0,5', cEuros: '10000' });
+  await add(1, 'buy', { cDate: '2026-01-15', cAsset: 'BTC', cAmount: '0,5', cEuros: '40000' });
+  await add(2, 'sell', { cDate: '2026-06-10', cAsset: 'BTC', cAmount: '0,75', cEuros: '52500' });
+  await add(3, 'yield', { cDate: '2026-07-01', cAsset: 'ETH', cAmount: '0,1', cEuros: '300', cMarket: 'Kraken' }, 'staking');
+  await add(4, 'yield', { cDate: '2026-07-01', cAsset: 'XYZ', cAmount: '10', cEuros: '200', cMarket: 'Kraken' }, 'airdrop');
+  await id(page, 'cr-work').click();
+  // 22,500 and 300 in the savings base, 200 in the general one: 14.23 % and 4 points (case 44 b).
+  await expect(id(page, 'cr-es-yields')).toContainText('300,00');
+  await expect(id(page, 'cr-es-general')).toContainText('200,00');
+  await expect(id(page, 'cr-es-tax')).toContainText('4668,00');
+  await expect(id(page, 'cr-reserve')).toContainText('18,23');
+  await id(page, 'cr-moves-3-cReward').selectOption('cr-lending');
+  await id(page, 'cr-work').click();
+  await expect(id(page, 'cr-unbacked')).toBeVisible();
+  await expect(id(page, 'cr-reserve')).toHaveCount(0);
+});
+
 test('Canarias: the reserve for investments and new equipment take off the tax due', async ({ page }) => {
   await open(page, 'family', { ...base, region: 'CN', presetId: 'canarias-igic', setup: { ...base.setup, presetId: 'canarias-igic' } });
   await fill(page, { 'fa-age': '40' });

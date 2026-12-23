@@ -195,7 +195,7 @@ export interface TaxAssessment {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
     /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
-    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number } };
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
     /** Álava, Gipuzkoa and Navarra: the return by their own law. */
     foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };

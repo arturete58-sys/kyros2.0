@@ -35,7 +35,9 @@ export const MOVE: Field[] = [
   { k: 'cLots', type: 'text', optional: true, when: at('c-sell', 'c-swap') },
 ];
 /** Spain: always the first bought is the first sold (art. 37.2 LIRPF): no purchase is named. */
-export const MOVE_ES: Field[] = MOVE.filter((f) => f.k !== 'cLots');
+export const MOVE_ES: Field[] = MOVE.filter((f) => f.k !== 'cLots').flatMap((f): Field[] =>
+  // What a reward comes from decides the base it is taxed in.
+  f.k === 'cKind' ? [f, { k: 'cReward', type: 'choice', options: ['cr-staking', 'cr-airdrop', 'cr-mining', 'cr-lending'], when: at('c-yield') }] : [f]);
 export const PENDING: Field[] = [
   { k: 'cpKind', type: 'choice', options: ['cp-gains', 'cp-yields'] },
   { k: 'cpYear', type: 'int' },
@@ -108,7 +110,7 @@ export function spanishCryptoFacts(f: CryptoForm, base: Record<string, unknown>)
     if (!/^\d{4}$/.test(String(r.cpYear ?? '').trim())) throw new FormGap('cpYear');
     return { component: String(r.cpKind).slice(3), cents: Math.round(euros(r.cpAmount, 'cpAmount') * 100), year: Number(r.cpYear) };
   });
-  const savings = { ...others, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => event({ ...r, cLots: '' }, i, all)), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
+  const savings = { ...others, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => ({ ...event({ ...r, cLots: '' }, i, all), ...(r.cKind === 'c-yield' ? { reward: String(r.cReward ?? 'cr-staking').slice(3) } : {}) })), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
   return { ...base, year: base.year ?? new Date().getFullYear(), ...(base.otherIncome ? {} : { otherIncome: { general: 0, rentas: 0 } }), es: { ...es, ...(Object.keys(savings).length ? { savings } : {}) } };
 }
 

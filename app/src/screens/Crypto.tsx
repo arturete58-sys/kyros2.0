@@ -39,6 +39,7 @@ function Answer({ a }: { a: TaxAssessment }) {
           <p style={{ fontWeight: 600 }}>{t('crAnswer')}</p>
           {s.ledger && <Line id="cr-es-gains" label={t('crEsGains')} value={eur(s.ledger.gainsCents / 100)} />}
           {s.ledger && <Line id="cr-es-yields" label={t('crEsYields')} value={eur(s.ledger.yieldsCents / 100)} />}
+          {s.ledger && s.ledger.generalGainsCents > 0 && <Line id="cr-es-general" label={t('crEsGeneral')} value={eur(s.ledger.generalGainsCents / 100)} />}
           <Line id="cr-es-base" label={t('crEsBase')} value={eur(s.withActivity.baseCents / 100)} />
           <Line id="cr-es-tax" label={t('crEsTax')} value={eur(s.withActivity.taxCents.total / 100)} />
           {s.withActivity.taxCents.total > s.addedByActivityCents && <p className="card warn small" data-testid="cr-apart">{t('crApart', { amount: eur((s.withActivity.taxCents.total - s.addedByActivityCents) / 100) })}</p>}
