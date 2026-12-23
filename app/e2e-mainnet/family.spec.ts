@@ -8,7 +8,7 @@ import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
-const base = { jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 45_000, expenses: 5_000, vatScope: 'domestic', socialBase: 'minimum', household: { you: { age: 40 } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'business-local' } };
+const base = { jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 45_000, expenses: 5_000, vatScope: 'domestic', socialBase: 'minimum', household: { you: { age: 40 }, joint: { mode: 'individual' } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'business-local' } };
 
 async function open(page: Page, profile: object = base) {
   const seen = await madeUpMainnet(page);
@@ -27,7 +27,7 @@ const add = (page: Page, id: string) => page.getByTestId(`${id}-add`).click();
 const money = async (page: Page, id: string) => (await page.getByTestId(id).innerText()).replace(/[\s€.]/g, '');
 
 test('a child, a parent, a pension plan, a donation and two deductions of Madrid: each takes off what the law says', async ({ page }) => {
-  const seen = await open(page, { ...base, revenue: 35_000, es: { bonuses: 'none' } });
+  const seen = await open(page, { ...base, revenue: 35_000, es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 } } });
   await fill(page, 'fa-age', '40');
   await add(page, 'fa-children');
   await fill(page, 'fa-children-0-fAge', '1');
@@ -90,9 +90,16 @@ test('the joint return is compared only with the family unit stated, and saves w
   await pick(page, 'fa-joint', 'biparental');
   await fill(page, 'fa-spAge', '39');
   await fill(page, 'fa-spIncome', '0');
+  await fill(page, 'fa-spYields', '0');
+  await fill(page, 'fa-spGains', '0');
   await page.getByTestId('family-work').click();
   await expect(page.getByTestId('family-gap')).toContainText('unidad familiar');
   await page.getByTestId('fa-unit').check();
+  await page.getByTestId('family-work').click();
+  // The savings of the year are asked, never taken as none.
+  await expect(page.getByTestId('family-gap')).toContainText('Intereses');
+  await fill(page, 'fa-savingsYields', '0');
+  await fill(page, 'fa-savingsGains', '0');
   await page.getByTestId('family-work').click();
   await expect(page.getByTestId('family-better')).toBeVisible();
   // 3,400 less of base inside the 15 % State band and Madrid's 12.8 % one: 945.20.
@@ -124,6 +131,8 @@ test('State deductions wait for the owner to say the conditions are met; materni
   await page.getByTestId('family-work').click();
   await expect(page.getByTestId('family-gap')).toContainText('sin tu actividad');
   await pick(page, 'fa-withoutActivity', 'none');
+  await fill(page, 'fa-savingsYields', '0');
+  await fill(page, 'fa-savingsGains', '0');
   await page.getByTestId('family-work').click();
   await expect(page.getByTestId('family-answer')).toBeVisible();
   // 20 % of 100, and 100 a month for the child under three.

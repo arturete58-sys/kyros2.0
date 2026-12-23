@@ -14,10 +14,14 @@ export interface CryptoForm {
   otherServices: string;
   priorLosses: string;
   otherProvisions: string;
+  /** Asked only while the profile does not say them. */
+  otherIncome: string;
+  savingsYields: string;
+  savingsGains: string;
   /** Spain: losses of earlier years not used yet, each with its year. */
   pending: Row[];
 }
-export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '', pending: [] });
+export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '', otherIncome: '', savingsYields: '', savingsGains: '', pending: [] });
 
 const at = (...kinds: string[]) => (r: Row) => kinds.includes(String(r.cKind ?? 'c-buy'));
 export const MOVE: Field[] = [
@@ -46,6 +50,14 @@ export const PENDING: Field[] = [
 export const hasFees = (f: CryptoForm) => f.moves.some((r) => r.cKind === 'c-income');
 /** The other insurances matter when other income is taxed too; the household screen may have said them already. */
 export const provisionsSaid = (base: Record<string, unknown>) => ((base.de as { personal?: { otherProvisions?: number } } | undefined)?.personal?.otherProvisions) !== undefined;
+
+/** Whether the profile says the other income of the year: it is never taken as none. */
+export const incomeSaid = (base: Record<string, unknown>) => (base.otherIncome as { general?: number } | undefined)?.general !== undefined;
+/** Spain: whether it says the interest, the dividends and the gains outside the crypto-assets. */
+export const savingsSaid = (base: Record<string, unknown>) => {
+  const s = (base.es as { savings?: { yieldsCents?: number; gainsCents?: number } } | undefined)?.savings;
+  return s?.yieldsCents !== undefined && s.gainsCents !== undefined;
+};
 
 const text = (r: Row, k: string): string => {
   const v = String(r[k] ?? '').trim();
@@ -99,7 +111,7 @@ export function germanCryptoFacts(f: CryptoForm, base: Record<string, unknown>):
     ...(hasFees(f) ? { feesWithdrawn: f.fees === 'withdrawn', inRevenue: f.inRevenue } : {}),
   };
   const personal = provisionsSaid(base) ? {} : { personal: { ...(de.personal as object | undefined), otherProvisions: euros(f.otherProvisions, 'cOtherProvisions') } };
-  return { ...base, ...(base.otherIncome ? {} : { otherIncome: { general: 0 } }), de: { ...de, ...personal, crypto } };
+  return { ...base, ...(incomeSaid(base) ? {} : { otherIncome: { ...(base.otherIncome as object | undefined), general: euros(f.otherIncome, 'hdOtherIncome') } }), de: { ...de, ...personal, crypto } };
 }
 
 /** Spain: the same movements for the savings base, with what the family screen says of other savings income kept. */
@@ -110,8 +122,9 @@ export function spanishCryptoFacts(f: CryptoForm, base: Record<string, unknown>)
     if (!/^\d{4}$/.test(String(r.cpYear ?? '').trim())) throw new FormGap('cpYear');
     return { component: String(r.cpKind).slice(3), cents: Math.round(euros(r.cpAmount, 'cpAmount') * 100), year: Number(r.cpYear) };
   });
-  const savings = { ...others, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => ({ ...event({ ...r, cLots: '' }, i, all), ...(r.cKind === 'c-yield' ? { reward: String(r.cReward ?? 'cr-staking').slice(3) } : {}) })), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
-  return { ...base, year: base.year ?? new Date().getFullYear(), ...(base.otherIncome ? {} : { otherIncome: { general: 0, rentas: 0 } }), es: { ...es, ...(Object.keys(savings).length ? { savings } : {}) } };
+  const outside = savingsSaid(base) || !f.moves.length ? {} : { yieldsCents: Math.round(euros(f.savingsYields, 'savingsYields') * 100), gainsCents: Math.round(euros(f.savingsGains, 'savingsGains', true) * 100) };
+  const savings = { ...others, ...outside, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => ({ ...event({ ...r, cLots: '' }, i, all), ...(r.cKind === 'c-yield' ? { reward: String(r.cReward ?? 'cr-staking').slice(3) } : {}) })), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
+  return { ...base, year: base.year ?? new Date().getFullYear(), ...(incomeSaid(base) ? {} : { otherIncome: { ...(base.otherIncome as object | undefined), general: euros(f.otherIncome, 'otherIncome') } }), es: { ...es, ...(Object.keys(savings).length ? { savings } : {}) } };
 }
 
 const key = (vault: string) => `kyros.crypto.${vault}`;

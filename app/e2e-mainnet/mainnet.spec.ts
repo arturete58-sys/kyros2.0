@@ -105,6 +105,11 @@ test('creating a vault asks the owner to fund the fee key first, on the public n
   for (const [id, v] of Object.entries({ 'q-vatScope': 'domestic', 'q-region': 'none', 'q-vatSmallEnterprise': 'outside', 'q-de-trade': 'no', 'q-de-health': 'statutory', 'q-de-pension': 'none' })) if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
   for (const [id, v] of Object.entries({ 'q-expenses': '6000', 'q-lastYearTurnover': '60000', 'q-activityStart': '2020-01-15', 'q-hh-age': '35', 'q-otherIncome': '0', 'q-de-addon': '2,5' })) if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v);
   await page.getByTestId('q-de-nokids').check();
+  // A partner is asked, never assumed: with what was answered so far nothing can be created.
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('q-hh-age')).toHaveCount(0);
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('q-de-partner').selectOption('none');
   await page.getByTestId('profile-apply').click();
   await expect(page.getByTestId('create-vault')).toBeEnabled();
   await realMoneyScreen(page, 'plan');

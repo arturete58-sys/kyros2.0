@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'de', region: 'none', year: 2026, activity: 'software', client: 'business-local', revenue: 60_000, expenses: 10_000, vatScope: 'domestic', vatSmallEnterprise: 'outside', lastYearTurnover: 90_000,
-  household: { age: 40, children: [] }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
+  household: { age: 40, children: [], partner: 'none' }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
   de: { trade: false, pensionDuty: { work: 'other', oneClient: false, employee: false }, pension: { kind: 'none' }, health: { kind: 'statutory', addOnBps: 290 } },
 };
 async function open(page: Page, profile: object = base) {
@@ -62,7 +62,7 @@ test('a sale within the year, an exchange after it and a reward, naming the purc
 });
 
 test('without naming the purchases the dearest order is taken, and the tax of the crypto-assets is said to be apart', async ({ page }) => {
-  await open(page, { ...base, revenue: 80_000, otherIncome: { general: 20_000, deductions: 0 }, de: { ...base.de, health: { kind: 'private', premium: 6_000, basic: 5_000, care: 600 } } });
+  await open(page, { ...base, revenue: 80_000, otherIncome: { general: 20_000, deductions: 0 }, de: { ...base.de, special: { donations: 0, carry: 0, churchPaid: 0, churchRefund: 0, activityTurnoverPayroll: 0, otherTurnoverPayroll: 0, confirmed: true }, health: { kind: 'private', premium: 6_000, basic: 5_000, care: 600 } } });
   await move(page, 0, 'buy', { cDate: '2025-02-03', cAsset: 'BTC', cAmount: '0,5', cEuros: '10.000', cWallet: 'A' });
   await move(page, 1, 'buy', { cDate: '2025-12-01', cAsset: 'BTC', cAmount: '0,5', cEuros: '40.000', cWallet: 'B' });
   await move(page, 2, 'sell', { cDate: '2026-03-20', cAsset: 'BTC', cAmount: '0,5', cEuros: '42.000', cWallet: 'A' });

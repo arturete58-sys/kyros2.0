@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'consumer-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum',
-  household: { you: { age: 40 } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'consumer-local' }, es: { bonuses: 'none', deductions: { confirmed: true }, regionalDeductions: { claims: [] } },
+  household: { you: { age: 40 }, descendants: [], ascendants: [], joint: { mode: 'individual' } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'consumer-local' }, es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true }, regionalDeductions: { claims: [] } },
 };
 async function open(page: Page, link: string, profile: object = base) {
   await madeUpMainnet(page);
@@ -59,7 +59,7 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
 });
 
 test('módulos in Melilla: the IPSI on their yield in place of the simplified VAT', async ({ page }) => {
-  await open(page, 'objective', { ...base, region: 'ML', es: { bonuses: 'none', deductions: { confirmed: true } } });
+  await open(page, 'objective', { ...base, region: 'ML', es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true } } });
   await pick(page, 'cafeterías', 'e672_1');
   const a = 'objective-oActivities-0-';
   await expect(id(page, `${a}oVat`)).toHaveCount(0);
@@ -79,7 +79,7 @@ test('módulos in Melilla: the IPSI on their yield in place of the simplified VA
 });
 
 test('módulos in the Canary Islands: the simplified scheme of the IGIC on the form 420', async ({ page }) => {
-  await open(page, 'objective', { ...base, region: 'CN', es: { bonuses: 'none', deductions: { confirmed: true } } });
+  await open(page, 'objective', { ...base, region: 'CN', es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true } } });
   await pick(page, 'cafeterías', 'e672_1');
   const a = 'objective-oActivities-0-';
   await id(page, `${a}oVat`).check();

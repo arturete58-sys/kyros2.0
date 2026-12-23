@@ -8,7 +8,7 @@ import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
-const profile = (region: string) => ({ jurisdiction: 'es', region, year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum', household: {}, otherIncome: { general: 0 }, es: { bonuses: 'none' }, setup: { activity: 'software', client: 'business-local' } });
+const profile = (region: string) => ({ jurisdiction: 'es', region, year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum', household: { joint: { mode: 'individual' } }, otherIncome: { general: 0, rentas: 0 }, es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 } }, setup: { activity: 'software', client: 'business-local' } });
 async function open(page: Page, region: string, link: string, form: string) {
   await madeUpMainnet(page);
   await ownerAccount(page);
@@ -18,6 +18,19 @@ async function open(page: Page, region: string, link: string, form: string) {
   await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
   await page.getByTestId(link).click();
   await expect(page.getByTestId(form)).toBeVisible();
+}
+/** What the rest of the year adds is asked, never taken as none: other income, savings and the kind of return. */
+async function rest(page: Page, before = false) {
+  for (const k of ['foWages', 'foOther', 'foRentas', 'savingsYields', 'savingsGains']) await page.getByTestId(`fo-${k}`).fill('0');
+  if (before) {
+    await page.getByTestId('foral-work').click();
+    await expect(page.getByTestId('foral-gap')).toContainText('hace dos años');
+    await page.getByTestId('fo-foBefore').fill('20.000');
+    await page.getByTestId('fo-foBeforeWithheld').fill('0');
+  }
+  await page.getByTestId('foral-work').click();
+  await expect(page.getByTestId('foral-gap')).toContainText('conjunta');
+  await page.getByTestId('fo-foJoint').selectOption('j-none');
 }
 const money = async (page: Page, id: string) => (await page.getByTestId(id).innerText()).replace(/[\s€.]/g, '');
 
@@ -30,10 +43,7 @@ for (const [region, city] of [['VI', 'Vitoria-Gasteiz'], ['SS', 'Donostia']])
     // Nothing is taken as zero: the expenses the method replaces are asked for, and then the profit of two years ago.
     await expect(page.getByTestId('foral-gap')).toBeVisible();
     await page.getByTestId('fo-foExcluded').fill('0');
-    await page.getByTestId('foral-work').click();
-    await expect(page.getByTestId('foral-gap')).toContainText('hace dos años');
-    await page.getByTestId('fo-foBefore').fill('20.000');
-    await page.getByTestId('fo-foBeforeWithheld').fill('0');
+    await rest(page, true);
     await page.getByTestId('foral-work').click();
     // 80 % is 23,098.78: 5,563.66 by the scale, less 1,615.
     await expect(page.getByTestId('foral-tax')).toBeVisible();
@@ -50,6 +60,7 @@ test('Pamplona: the instalments on the profit of this year, by the second modali
   await open(page, 'NC', 'foral-link', 'foral-faYou');
   await page.getByTestId('fo-age').fill('40');
   await page.getByTestId('fo-foCurrent').check();
+  await rest(page);
   await expect(page.getByTestId('fo-foBefore')).toHaveCount(0);
   await page.getByTestId('foral-work').click();
   // 95 % is 27,429.81: 6,342.98 by the scale, less 1,466.35.
@@ -106,10 +117,12 @@ test('a new vault in Álava asks for what its law needs, and in the Canary Islan
     for (const [id, v] of [['q-vatScope', 'domestic'], ['q-socialBase', 'minimum'], ['q-regime', 'simplified']]) if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
     await page.getByTestId('q-hh-none').check();
     await page.getByTestId('q-es-nobonus').check();
-    await page.getByTestId('q-otherIncome').fill('0');
+    for (const k of ['q-otherIncome', 'q-other-rentas', 'q-es-yields', 'q-es-gains']) if (await page.getByTestId(k).count()) await page.getByTestId(k).fill('0');
   };
   await plan('VI');
   await page.getByTestId('profile-apply').click();
+  // The answers given are no longer asked: what is typed from here on is not cleared by the new plan.
+  await expect(page.getByTestId('q-expenses')).toHaveCount(0);
   await expect(page.getByTestId('q-foBefore')).toBeVisible();
   await expect(page.getByTestId('create-vault')).toBeDisabled();
   await page.getByTestId('q-foExcluded').fill('0');

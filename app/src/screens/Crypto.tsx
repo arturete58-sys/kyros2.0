@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
-import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, provisionsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
+import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, incomeSaid, provisionsSaid, savingsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -72,7 +72,7 @@ export function Crypto() {
     setFacts(null);
     setGap(null);
   };
-  const money = (k: 'otherSales' | 'otherServices' | 'priorLosses' | 'otherProvisions', field: string) => <Money id={`cr-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
+  const money = (k: 'otherSales' | 'otherServices' | 'priorLosses' | 'otherProvisions' | 'otherIncome' | 'savingsYields' | 'savingsGains', field: string) => <Money id={`cr-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
   const work = () => {
     try {
       setFacts((spain ? spanishCryptoFacts : germanCryptoFacts)(f, base));
@@ -106,6 +106,9 @@ export function Crypto() {
                 <Check id="cr-inRevenue" label={t('crInRevenue')} on={f.inRevenue} onChange={(inRevenue) => set({ inRevenue })} />
               </>
             )}
+            {!incomeSaid(base) && money('otherIncome', spain ? 'otherIncome' : 'hdOtherIncome')}
+            {spain && !savingsSaid(base) && money('savingsYields', 'savingsYields')}
+            {spain && !savingsSaid(base) && money('savingsGains', 'savingsGains')}
             {!spain && money('otherSales', 'cOtherSales')}
             {!spain && money('otherServices', 'cOtherServices')}
             {!spain && money('priorLosses', 'cPriorLosses')}

@@ -154,9 +154,11 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'foral';
   kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
   options?: string[];
+  /** What is still missing of a household, an income or an activity (`partner`, `spouse.deductions`): only that is asked. */
+  missing?: string[];
   affects: string[];
   optional?: boolean;
 }
