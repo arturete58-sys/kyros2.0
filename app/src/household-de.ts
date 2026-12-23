@@ -28,6 +28,8 @@ export interface HouseholdForm {
   confession: string;
   churchMonths: string;
   capGranted: boolean;
+  capPct: string;
+  noKirchgeld: boolean;
   amounts: Partial<Record<AmountKey, string>>;
   childcare: Row[];
   school: Row[];
@@ -38,7 +40,7 @@ export interface HouseholdForm {
   survivors: string;
 }
 export const emptyHousehold = (): HouseholdForm => ({
-  age: '', filing: 'single', singleParent: false, spouseIncome: '', spouseDeductions: '', spouseChurch: '', spouseOtherBody: false, borneBy: '', children: [], member: '', land: '', confession: 'hd-ev', churchMonths: '', capGranted: false,
+  age: '', filing: 'single', singleParent: false, spouseIncome: '', spouseDeductions: '', spouseChurch: '', spouseOtherBody: false, borneBy: '', children: [], member: '', land: '', confession: 'hd-ev', churchMonths: '', capGranted: false, capPct: '', noKirchgeld: false,
   amounts: {}, childcare: [], school: [], disability: [], care: [], support: [], away: [], survivors: '',
 });
 
@@ -149,7 +151,7 @@ export function householdFacts(f: HouseholdForm, base: Record<string, unknown>):
     de: {
       ...de, personal,
       ...(gifts ? { special: { donations: v('donations'), carry: v('carry'), churchPaid: v('churchPaid'), churchRefund: v('churchRefund'), activityTurnoverPayroll: v('turnoverPayroll'), otherTurnoverPayroll: 0, confirmed: true } } : {}),
-      ...(church ? { church: { land: f.land, confession: cut(f.confession), ...opt('months', f.churchMonths, (x) => int(x, 'hdChurchMonths')), ...(joint && f.spouseOtherBody ? { spouseOtherBody: true } : {}), ...(f.capGranted ? { capGranted: true } : {}) } } : {}),
+      ...(church ? { church: { land: f.land, confession: cut(f.confession), ...opt('months', f.churchMonths, (x) => int(x, 'hdChurchMonths')), ...(joint && f.spouseOtherBody ? { spouseOtherBody: true } : {}), ...(f.capGranted ? { capGranted: true, ...opt('capPct', f.capPct, (x) => euros(x, 'hdCapPct')) } : {}), ...(joint && f.noKirchgeld ? { kirchgeld: false } : {}) } } : {}),
     },
   };
 }

@@ -132,6 +132,8 @@ export function Household() {
               <Money id="hd-churchMonths" label={name('hdChurchMonths')} value={f.churchMonths} onChange={(churchMonths) => set({ churchMonths })} />
               {joint && f.member !== f.spouseChurch && <Check id="hd-spouseOtherBody" label={name('hdSpouseOtherBody')} on={f.spouseOtherBody} onChange={(spouseOtherBody) => set({ spouseOtherBody })} />}
               <Check id="hd-capGranted" label={name('hdCapGranted')} on={f.capGranted} onChange={(capGranted) => set({ capGranted })} />
+              {f.capGranted && <Money id="hd-capPct" label={name('hdCapPct')} value={f.capPct} onChange={(capPct) => set({ capPct })} />}
+              {joint && f.member !== f.spouseChurch && !f.spouseOtherBody && <Check id="hd-noKirchgeld" label={name('hdNoKirchgeld')} on={f.noKirchgeld} onChange={(noKirchgeld) => set({ noKirchgeld })} />}
             </>
           )}
         </section>

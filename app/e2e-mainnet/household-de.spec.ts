@@ -77,6 +77,37 @@ test('a couple with two children: illness above the own burden, and the comparis
   await expect(page.getByTestId('hd-better')).toContainText('conjunta no sale más cara');
 });
 
+test('church tax with one member in the couple: the member’s part, the special Kirchgeld and the cap the church granted', async ({ page }) => {
+  await open(page, { ...base, revenue: 90_000, household: { age: 41, children: [] } });
+  await pick(page, 'filing', 'joint');
+  await fill(page, 'spouseIncome', '30000');
+  await fill(page, 'spouseDeductions', '5000');
+  await pick(page, 'member', 'yes');
+  await pick(page, 'spouseChurch', 'no');
+  await pick(page, 'land', 'th');
+  for (const [i, born] of [[0, '2017-05-01'], [1, '2014-05-01']] as const) {
+    await add(page, 'children');
+    await fill(page, `children-${i}-hdBorn`, born);
+  }
+  await unfold(page, 'burdens');
+  await fill(page, 'extraordinary', '9000');
+  await work(page);
+  // § 5 (2) ThürKiStG: 22,464 / 26,681 of 10,246, 9 % = 776.39; 30,909.77 of 90,000 and 4 points.
+  await expect(page.getByTestId('hd-reserve')).toContainText('38,35');
+  expect(await money(page, 'einkommensteuer')).toBe('16288,00');
+  expect(await money(page, 'kirchensteuer')).toBe('776,39');
+  // Hesse: 2 % of the member's 80 / 110 of 66,305.92 (whole euros) = 964.44, above the tax: the cap changes nothing.
+  await pick(page, 'land', 'he');
+  await page.getByTestId('hd-capGranted').check();
+  await fill(page, 'capPct', '2');
+  await page.getByTestId('hd-noKirchgeld').check();
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('38,35');
+  expect(await money(page, 'kirchensteuer')).toBe('776,39');
+  await page.getByTestId('hd-split').click();
+  await expect(page.getByTestId('split-new')).toContainText('38,35');
+});
+
 test('a disability, a party and a child of twenty who works too many hours', async ({ page }) => {
   await open(page, { ...base, revenue: 70_000, household: { age: 67, children: [] }, de: { ...base.de, health: { kind: 'private', premium: 8_000, basic: 6_500 } } });
   await pick(page, 'member', 'no');
