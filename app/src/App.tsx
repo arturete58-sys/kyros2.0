@@ -1,5 +1,7 @@
 import { TaxProfile } from './screens/TaxProfile';
 import { Books } from './screens/Books';
+import { GermanBooks } from './screens/BooksDe';
+import { GermanVat } from './screens/VatDe';
 import { Family } from './screens/Family';
 import { Contributions } from './screens/Contributions';
 import { Trade } from './screens/Trade';
@@ -238,6 +240,8 @@ export default function App() {
   else if (screen === 'trade') page = <Trade />;
   else if (screen === 'insurance') page = <Insurance />;
   else if (screen === 'household-de') page = <Household />;
+  else if (screen === 'books-de') page = <GermanBooks />;
+  else if (screen === 'vat-de') page = <GermanVat />;
   else page = <Home />;
 
   return (

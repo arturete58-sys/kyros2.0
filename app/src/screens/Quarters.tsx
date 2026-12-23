@@ -32,7 +32,7 @@ export function Input({ id, field: f, value: v, onChange }: { id: string; field:
       {f.type === 'choice' ? (
         <select className="input" data-testid={id} value={String(v ?? '')} onChange={(e) => onChange(e.target.value)}>
           {f.options!.map((o) => (
-            <option key={o} value={o}>{option(f.k, o)}</option>
+            <option key={o} value={o}>{f.names ? (f.names[o] ?? o) : option(f.k, o)}</option>
           ))}
         </select>
       ) : (
@@ -89,7 +89,7 @@ function Forms({ a }: { a: TaxAssessment }) {
     <section className="card" data-testid="quarter-forms">
       <p style={{ fontWeight: 600 }}>{t('qForms')}</p>
       {[0, 1, 2, 3].map((i) => {
-        const v = vat?.quarters[i];
+        const v = vat?.quarters?.[i];
         const p = r?.prepayment?.quarters?.[i];
         const boxes = Object.entries(v?.boxes ?? {});
         return (
