@@ -52,6 +52,15 @@ export interface YearForm {
   lastYearNet: string;
   lastYearWithheldPct: string;
   lastYearFarmWithheldPct: string;
+  /** From 2027: the last return already filed (arts. 109 and 110 RIRPF). */
+  filedTurnover: string;
+  filedSettlement: string;
+  filedInstalments: string;
+  averageRatePct: string;
+  /** From 2027: the annual VAT return with three payments on account. */
+  annual: boolean;
+  annualTurnover: string;
+  annualLast: string;
   quarters: QuarterForm[];
   goods: Row[];
   cashSales: Row[];
@@ -63,6 +72,7 @@ export interface YearForm {
 const quarter = (): QuarterForm => ({ revenue: '', expenses: '', withheld: '', casilla05: '', lateNet: '', lateVat: '', sales: [], purchases: [], corrections: [], farmRevenue: '', farmExpenses: '', farmWithheld: '', schemes: [] });
 export const emptyYear = (): YearForm => ({
   regime: 'general', priorTurnover: '', deduct: 'full', provisionalPct: '', chooseSpecial: false, carried: '', started: false, homeLoan: false, laPalma: false, lastYearNet: '', lastYearWithheldPct: '', lastYearFarmWithheldPct: '',
+  filedTurnover: '', filedSettlement: '', filedInstalments: '', averageRatePct: '', annual: false, annualTurnover: '', annualLast: '',
   quarters: [quarter(), quarter(), quarter(), quarter()], goods: [], cashSales: [], cashPurchases: [], margins: [],
 });
 
@@ -243,6 +253,7 @@ const euros = (s: string, field: string, q?: number): number => {
   if (c === undefined || c < 0) throw new FormGap(field, q);
   return c / 100;
 };
+const signed = (s: string, field: string): number => toCents(s) ?? (() => { throw new FormGap(field); })();
 const maybe = <T>(s: string, f: (s: string) => T): T | undefined => (s.trim() ? f(s) : undefined);
 const clean = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
@@ -258,12 +269,18 @@ export function incomeOf(f: YearForm, i: number): number | undefined {
   return all.length && all.every((x) => x !== undefined) ? (all as number[]).reduce((a, x) => a + x, 0) / 100 : undefined;
 }
 
+/** The tax year of the profile. */
+export const yearOf = (base: Record<string, unknown>) => Number(base.year ?? new Date().getFullYear());
+/** The annual VAT return: from 2027, in the common system and the general regime. */
+export const annualOpen = (f: YearForm, base: Record<string, unknown>) => yearOf(base) >= 2027 && f.regime === 'general' && !['VI', 'SS', 'NC', 'BI', 'CN'].includes(String(base.region ?? ''));
+
 /** The profile's facts for the tax service: the year's income and expenses, `es.prepayment` and `es.vat`. */
 export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<string, unknown> {
   const region = String(base.region ?? ''), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
   // Under the módulos only the VAT is worked out here: the yield and the instalments are of the tables.
   const { objective, ...es } = (base.es as { objective?: Record<string, unknown>; nonResident?: unknown } | undefined) ?? {};
   delete es.nonResident;
+  const filed = yearOf(base) >= 2027 && !foral && !objective;
   const quarters = f.quarters.map((q, i) => {
     const revenue = incomeOf(f, i);
     if (revenue === undefined || revenue < 0) throw new FormGap('revenue', i + 1);
@@ -284,6 +301,7 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
     lastYearNet: maybe(f.lastYearNet, (s) => euros(s, 'lastYearNet')),
     lastYearWithheldPct: pct,
     lastYearFarmWithheldPct: f.quarters.some((q) => q.farmRevenue.trim()) ? maybe(f.lastYearFarmWithheldPct, (s) => euros(s, 'oFarmWithheldPct')) : undefined,
+    ...(filed ? { filedSettlement: maybe(f.filedSettlement, (s) => signed(s, 'filedSettlement') / 100), filedInstalments: maybe(f.filedInstalments, (s) => euros(s, 'filedInstalments')), averageRatePct: maybe(f.averageRatePct, (s) => euros(s, 'averageRatePct')) } : {}),
     ...(f.started ? { started: true } : {}),
     ...(f.homeLoan ? { homeLoan: true } : {}),
     ...(f.laPalma ? { laPalma: true } : {}),
@@ -296,6 +314,7 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
         : clean({
           regime: f.regime,
           ...(f.deduct === 'full' ? { fullDeduction: true } : { prorrata: { main: { method: f.deduct, provisionalPct: euros(f.provisionalPct, 'provisionalPct'), ...(f.chooseSpecial ? { chooseSpecial: true } : {}) } } }),
+          ...(f.annual && annualOpen(f, base) ? { annual: f.started ? { started: true } : { lastYearCents: signed(f.annualLast, 'annualLast'), lastYearTurnoverCents: Math.round(euros(f.annualTurnover, 'annualTurnover') * 100) } } : {}),
           carriedCents: maybe(f.carried, (s) => Math.round(euros(s, 'carried') * 100)),
           quarters: f.quarters.map((q, i) => ({
             sales: q.sales.map((r) => send(rows.SALE, r, f, i + 1)),
@@ -316,7 +335,8 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
     const { expenses: _e, regime: _g, ...own } = rest;
     return { ...own, revenue: sum('revenue'), ...(base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...es, vat, objective: { ...objective, revenueByQuarter: quarters.map((q) => q.revenue) } } };
   }
-  return { ...rest, revenue: sum('revenue'), expenses: sum('expenses'), ...(anyWithheld ? { withheld: sum('withheld') } : base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...es, prepayment, vat } };
+  const turnover = filed ? maybe(f.filedTurnover, (s) => euros(s, 'filedTurnover')) : undefined;
+  return { ...rest, ...(turnover !== undefined ? { filedTurnover: turnover } : {}), revenue: sum('revenue'), expenses: sum('expenses'), ...(anyWithheld ? { withheld: sum('withheld') } : base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...es, prepayment, vat } };
 }
 
 const key = (vault: string) => `kyros.quarters.${vault}`;

@@ -10,6 +10,7 @@ import { asksEmployee, CHANGES, emptyInsurance, insuranceFacts, loadInsurance, R
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
+import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
@@ -17,7 +18,6 @@ import { Line } from './Contributions';
 
 const FORM = emptyYear();
 const LINES = ['krankenversicherung', 'zusatzbeitrag', 'pflegeversicherung', 'private_insurance', 'rentenversicherung'];
-const isBacked = (a: TaxAssessment) => a.eligibility.reserve.provisional.length === 0;
 type Choice = [string, string][];
 
 function FundSearch({ fund, onPick }: { fund: Fund | null; onPick: (f: Fund | null) => void }) {
@@ -66,6 +66,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       {lines.map((l) => <Line key={l.name} id={`ins-${l.name}`} label={t(`inLine_${l.name}` as Key)} value={eur(l.amount)} />)}
       <Line id="ins-total" label={t('inTotal')} value={eur(social)} />
       {backed && a.result?.recommendedBps !== undefined && <Line id="ins-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       {!backed && (
         <div className="card warn small" data-testid="ins-unbacked">
           <p>{t('trUnbacked')}</p>

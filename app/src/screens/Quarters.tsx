@@ -5,8 +5,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { YearNote } from '../backed';
 import { taxAssess, type TaxAssessment } from '../tax-service';
-import { CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, SCHEME, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
+import { annualOpen, CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, SCHEME, shown, yearFacts, yearOf, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { TaxEngineUnavailable } from '../tax-service';
@@ -146,6 +147,7 @@ function Forms({ a, foral }: { a: TaxAssessment; foral: boolean }) {
           <b data-testid="quarters-reserve">{pct(r.recommendedBps)}</b>
         </div>
       )}
+      <YearNote a={a} />
       <p className="tiny muted">{t('qNotFiled')}</p>
     </section>
   );
@@ -171,7 +173,8 @@ export function Quarters() {
     setFacts(null);
     setGap(null);
   };
-  const region = String(vaultRequest(vault).region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f);
+  const base = vaultRequest(vault), year = yearOf(base), filed = (k: string) => t(`qf_${k}` as Key, { y: year - 2 });
+  const region = String(base.region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f);
   const tables = (vaultRequest(vault).es as { objective?: object } | undefined)?.objective !== undefined;
   const i = Number(q) - 1;
   const now = f.quarters[i];
@@ -185,7 +188,7 @@ export function Quarters() {
     } catch (e) {
       if (!(e instanceof FormGap)) throw e;
       setFacts(null);
-      setGap(e.quarter ? t('qGapIn', { field: name(e.field), n: e.quarter }) : t('qGap', { field: name(e.field) }));
+      setGap(e.quarter ? t('qGapIn', { field: name(e.field), n: e.quarter }) : t('qGap', { field: name(e.field).replace('{y}', String(year - 2)) }));
     }
   };
   const off = answer.error instanceof TaxEngineUnavailable;
@@ -219,6 +222,14 @@ export function Quarters() {
               </label>
               {f.deduct !== 'full' && <Money id="vat-provisional" label={name('provisionalPct')} value={f.provisionalPct} onChange={(v) => set({ provisionalPct: v })} />}
               {f.deduct === 'general' && <Check id="vat-choose-special" label={t('qf_chooseSpecial')} on={f.chooseSpecial} onChange={(v) => set({ chooseSpecial: v })} />}
+              {annualOpen(f, base) && <Check id="vat-annual" label={t('qf_annualVat')} on={f.annual} onChange={(v) => set({ annual: v })} />}
+              {f.annual && annualOpen(f, base) && (
+                <>
+                  {!f.started && <Money id="annual-turnover" label={name('annualTurnover')} value={f.annualTurnover} onChange={(v) => set({ annualTurnover: v })} />}
+                  {!f.started && <Money id="annual-last" label={name('annualLast')} value={f.annualLast} onChange={(v) => set({ annualLast: v })} />}
+                  <p className="tiny muted">{t('qAnnualNote')}</p>
+                </>
+              )}
               <Money id="vat-carried" label={name('carried')} value={f.carried} onChange={(v) => set({ carried: v })} />
             </>
           )}
@@ -228,6 +239,14 @@ export function Quarters() {
           <Money id="last-year-net" label={name('lastYearNet')} value={f.lastYearNet} onChange={(v) => set({ lastYearNet: v })} />
           <Money id="last-year-withheld" label={name('lastYearWithheldPct')} value={f.lastYearWithheldPct} onChange={(v) => set({ lastYearWithheldPct: v })} />
           {f.quarters.some((x) => x.farmRevenue.trim()) && <Money id="last-year-farm" label={name('oFarmWithheldPct')} value={f.lastYearFarmWithheldPct} onChange={(v) => set({ lastYearFarmWithheldPct: v })} />}
+          {year >= 2027 && (
+            <>
+              <Money id="filed-turnover" label={filed('filedTurnover')} value={f.filedTurnover} hint={typeof base.filedTurnover === 'number' ? eur(base.filedTurnover) : undefined} onChange={(v) => set({ filedTurnover: v })} />
+              <Money id="filed-settlement" label={filed('filedSettlement')} value={f.filedSettlement} onChange={(v) => set({ filedSettlement: v })} />
+              <Money id="filed-instalments" label={filed('filedInstalments')} value={f.filedInstalments} onChange={(v) => set({ filedInstalments: v })} />
+              <Money id="filed-average" label={filed('averageRatePct')} value={f.averageRatePct} onChange={(v) => set({ averageRatePct: v })} />
+            </>
+          )}
           <Check id="year-started" label={t('qf_started')} on={f.started} onChange={(v) => set({ started: v })} />
           <Check id="year-home" label={t('qf_homeLoan')} on={f.homeLoan} onChange={(v) => set({ homeLoan: v })} />
           <Check id="year-lapalma" label={t('qf_laPalma')} on={f.laPalma} onChange={(v) => set({ laPalma: v })} />

@@ -166,3 +166,41 @@ test('capital goods: a machine deducted in full in 2024 gives back 420 when half
   expect(await amounts(page, '303')).toEqual(['1050,00', '1050,00', '1050,00', '1470,00']);
   await expect(page.getByTestId('quarters-reserve')).toContainText('16,51');
 });
+
+test('2027, Valencia: the last filed return decides the forms 130, and the annual VAT return has three payments', async ({ page }) => {
+  await madeUpMainnet(page);
+  await ownerAccount(page);
+  await wallet(page, true, { ...savedVault, profile: { ...profile, year: 2027, region: 'VC' } });
+  await page.goto('./');
+  await connect(page);
+  await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByTestId('quarters-link').click();
+  await expect(page.getByTestId('quarters-year')).toContainText('Facturación de 2025');
+  await fill(page, { 'last-year-withheld': '0', 'filed-turnover': '40.000' });
+  await page.getByTestId('vat-annual').check();
+  await fill(page, { 'annual-turnover': '40.000', 'annual-last': '9.000' });
+  for (const n of [1, 2, 3, 4]) {
+    await quarter(page, n);
+    await sale(page, 0, '10.000');
+    await page.getByTestId('quarter-expenses').fill('1500');
+    await page.getByTestId('purchases-add').click();
+    await fill(page, { 'purchases-0-netCents': '1500', 'purchases-0-vatCents': '315' });
+  }
+  await page.getByTestId('quarters-work').click();
+  // (10,000 - 1,500 - 1,285.68) less 5 % at 19 %: 1,302.18, and 5,208.74 in the year.
+  await expect(page.getByTestId('form130-1')).toContainText('1302,18');
+  expect(await amounts(page, '130')).toEqual(['1302,18', '1302,19', '1302,18', '1302,19']);
+  // A quarter of 9,000 three times, and 7,140 - 6,750 in January.
+  expect(await amounts(page, '303')).toEqual(['2250,00', '2250,00', '2250,00', '390,00']);
+  // 5,125.62 of 40,000 and 4 points: 16.82; 150 of each 10,000 more for the payments on account.
+  await expect(page.getByTestId('quarters-reserve')).toContainText('18,32');
+
+  // Refunded at least what was prepaid, with turnover under 85,000: no form 130.
+  await fill(page, { 'filed-settlement': '-600', 'filed-instalments': '500' });
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('form130-1')).toHaveText(/^0,00/);
+  expect(await amounts(page, '130')).toEqual(['0,00', '0,00', '0,00', '0,00']);
+  await expect(page.getByTestId('quarters-reserve')).toContainText('18,32');
+  await page.getByTestId('quarters-split').click();
+  await expect(page.getByTestId('split-new')).toContainText('18,32');
+});

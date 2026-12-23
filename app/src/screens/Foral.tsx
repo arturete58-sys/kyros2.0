@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { emptyForal, filled, FORAL, foralFacts, loadForal, relatives, saveForal, sectionFields, SECTIONS, type ForalForm } from '../foral';
 import { emptyYear, FormGap } from '../quarters';
@@ -42,6 +43,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       {a.instalments?.by === 'authority' && <p className="tiny muted" data-testid="foral-by-authority">{t('foByAuthority')}</p>}
       {r?.prepayment?.assumed === 'even-quarters' && <p className="tiny muted" data-testid="even-quarters">{t('evenQuarters')}</p>}
       {r?.recommendedBps !== undefined && <Line id="foral-reserve" label={t('qReserve')} value={pct(r.recommendedBps)} />}
+      <YearNote a={a} />
       <p className="tiny muted">{t('faRests')}</p>
       {!ready(a) && <p className="card warn small" data-testid="foral-unbacked">{t('foUnbacked')}</p>}
       <p className="tiny muted">{t('faNotFiled')}</p>

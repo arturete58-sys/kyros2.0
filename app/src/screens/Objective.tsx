@@ -9,11 +9,12 @@ import { spanishObjectiveActivities, taxAssess, type ObjectiveCatalogue, type Ta
 import { activityRow, LIMITS, objectiveFacts, WORK, YEAR } from '../objective';
 import type { Row } from '../quarters';
 import { useEngine } from '../useEngine';
+import { isBacked, YearNote } from '../backed';
 import { t } from '../i18n';
 import { Button, pct } from '../ui';
 import { eur } from './Quarters';
 import { Line } from './Contributions';
-import { isBacked, Unbacked } from './VatDe';
+import { Unbacked } from './VatDe';
 import { Sheet, SheetLink } from './Sheet';
 
 const NONE: ObjectiveCatalogue = { activities: [], farmProducts: [], farmVatKinds: [] };
@@ -52,6 +53,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       {(r?.prepayment?.quarters ?? []).map((q) => <Line key={q.quarter} id={`form131-${q.quarter}`} label={`${t('qQuarter', { n: q.quarter })} · ${t('qForm', { form: '131' })}`} value={eur(q.payment)} />)}
       {(v?.quarters ?? []).map((q) => <Line key={q.quarter} id={`objective-vat-${q.quarter}`} label={`${t('qQuarter', { n: q.quarter })} · ${t('qForm', { form: v!.form })}`} value={eur(q.toPayCents / 100)} />)}
       {isBacked(a) && r?.recommendedBps !== undefined && <Line id="objective-reserve" label={t('qReserve')} value={pct(r.recommendedBps)} />}
+      <YearNote a={a} />
       <Unbacked a={a} id="objective-unbacked" />
       <p className="tiny muted">{t('qNotFiled')}</p>
     </section>

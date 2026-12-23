@@ -252,3 +252,11 @@ test('quarters: used goods by the global margin, stock into the surcharge, and f
   await expect(id(page, 'form303-4')).toContainText('2362,00');
   await expect(id(page, 'form130-1')).toContainText('200,00');
 });
+
+test('the other returns of 2027: with the annual VAT return the 390 is listed with its warning', async ({ page }) => {
+  await open(page, 'filings', { ...base, year: 2027 });
+  await id(page, 'filings-iAnnual').check();
+  await id(page, 'filings-work').click();
+  await expect(id(page, 'filing-390-2027')).toBeVisible();
+  await expect(page.getByText('with the annual VAT return', { exact: false })).toBeVisible();
+});

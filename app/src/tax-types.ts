@@ -217,14 +217,15 @@ export interface PeriodFigures {
 
 export interface InstalmentInputs {
     expenses?: bigint;
-    lastYearTurnover?: number;
+    /** Turnover of the last tax year already filed. */
+    filedTurnover?: number;
     previousYearTax?: bigint;
     notice?: bigint;
 }
 
 export interface Suggestion {
     amount: bigint | null;
-    needs?: 'expenses' | 'previousYear' | 'notice' | 'lastYearTurnover';
+    needs?: 'expenses' | 'previousYear' | 'notice' | 'filedTurnover';
     rate?: number;
     rule: PrepaymentAmount['kind'];
     income?: bigint;

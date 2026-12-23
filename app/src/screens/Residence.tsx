@@ -5,11 +5,12 @@
 import { vaultRequest } from '../kyros';
 import { spanishResidence, taxAssess, type SpanishResidence, type TaxAssessment } from '../tax-service';
 import { ABOUT, isResidence, NON_RESIDENT, RESIDENCE, residenceFacts, TIE } from '../residence';
+import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
 import { pct } from '../ui';
 import { eur } from './Quarters';
 import { Line } from './Contributions';
-import { isBacked, Unbacked } from './VatDe';
+import { Unbacked } from './VatDe';
 import { day, Sheet, SheetLink } from './Sheet';
 
 type Asked = { residence: SpanishResidence } | { tax: TaxAssessment };
@@ -42,6 +43,7 @@ function Answer({ a }: { a: Asked }) {
         </>
       )}
       {isBacked(a.tax) && r?.recommendedBps !== undefined && <Line id="irnr-reserve" label={t('qReserve')} value={pct(r.recommendedBps)} />}
+      <YearNote a={a.tax} />
       <Unbacked a={a.tax} id="irnr-unbacked" />
       <p className="tiny muted">{t('qNotFiled')}</p>
     </section>

@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { BASE, BENEFIT, BONUS, contributionFacts, emptyContributions, loadContributions, saveContributions, type ContributionsForm } from '../contributions';
 import { emptyYear, FormGap } from '../quarters';
@@ -57,6 +58,7 @@ function Year({ a, year }: { a: TaxAssessment; year: number }) {
         ))}
       </details>
       {a.result?.recommendedBps !== undefined && <Line id="contributions-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       <p className="tiny muted">{t('coNotPaid')}</p>
     </section>
   );

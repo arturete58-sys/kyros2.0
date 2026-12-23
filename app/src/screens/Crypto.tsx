@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, provisionsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
 import { emptyYear, FormGap } from '../quarters';
@@ -14,7 +15,7 @@ import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Line } from './Contributions';
-import { isBacked, Unbacked } from './VatDe';
+import { Unbacked } from './VatDe';
 
 const FORM = emptyYear();
 
@@ -44,6 +45,7 @@ function Answer({ a }: { a: TaxAssessment }) {
         </>
       )}
       {isBacked(a) && a.result?.recommendedBps !== undefined && <Line id="cr-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
+      <YearNote a={a} />
       <Unbacked a={a} id="cr-unbacked" />
       <p className="tiny muted">{t('qNotFiled')}</p>
     </section>

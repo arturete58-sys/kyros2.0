@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
+import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
 import { emptyGermanVat, GERMAN_GOOD, GERMAN_PURCHASE, GERMAN_SALE, germanVatFacts, LAST_EU, loadGermanVat, periodsOf, saveGermanVat, type GermanPeriod, type GermanVatForm } from '../vat-de';
 import { emptyYear, FormGap } from '../quarters';
@@ -18,8 +19,6 @@ import { Day, Line } from './Contributions';
 const FORM = emptyYear();
 const cents = (x: number) => eur(x / 100);
 const date = (d: string) => fmtDate(new Date(`${d}T12:00:00Z`));
-/** In Spain, quarters not given are only supposed even: the plan says so before signing (LaunchNotice), and it is no gap of the tax. */
-export const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true && (a.binding.jurisdiction === 'es' || a.eligibility.reserve.provisional.length === 0);
 
 /** What the reserve still lacks, as the service says it. */
 export function Unbacked({ a, id }: { a: TaxAssessment; id: string }) {
@@ -74,6 +73,7 @@ function Answer({ a }: { a: TaxAssessment }) {
         {!!v?.extraBps && <p className="tiny" data-testid="gv-extra">{t('qExtra', { pct: pct(v.extraBps) })}</p>}
         {r?.prepayment?.adjustment && r.prepayment.adjustment.difference < 0 && <p className="tiny" data-testid="gv-lower">{t('gvLower', { amount: eur(-r.prepayment.adjustment.difference), day: date(r.prepayment.adjustment.canBeAskedUntil) })}</p>}
         {isBacked(a) && r?.recommendedBps !== undefined && <Line id="gv-reserve" label={t('qReserve')} value={pct(r.recommendedBps)} />}
+        <YearNote a={a} />
         <Unbacked a={a} id="gv-unbacked" />
         <p className="tiny muted">{t('qNotFiled')}</p>
       </section>
