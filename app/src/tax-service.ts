@@ -189,7 +189,7 @@ export interface TaxAssessment {
   /** Spain, módulos: the yield of each activity and of the year. */
   objective?: { net: number; contributionBase: number; activities: { name: string; net: number }[]; farms: { name: string; net: number }[] };
   /** Spain: the income tax of someone who is not a resident. */
-  nonResident?: { treaty: 'loaded' | 'not-loaded' | 'none'; tax: number; refund: number; income: { quarter: number; payer?: string; status: 'taxed' | 'exempt-by-treaty' | 'not-spanish-source'; tax: number }[] };
+  nonResident?: { treaty: 'loaded' | 'not-loaded' | 'none'; tax: number; refund: number; income: { quarter: number; payer?: string; status: 'taxed' | 'exempt-by-treaty' | 'not-spanish-source'; capBps?: number; tax: number }[] };
   /** Spain: the income tax of the activity with the family, and what each deduction takes off. */
   incomeTax?: {
     attributable: number;
