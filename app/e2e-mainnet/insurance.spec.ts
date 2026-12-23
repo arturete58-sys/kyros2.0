@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'de', region: 'none', year: 2026, activity: 'software', client: 'business-local', revenue: 60_000, expenses: 10_000, vatScope: 'domestic', vatSmallEnterprise: 'outside', lastYearTurnover: 100_000,
-  household: { age: 40, children: [] }, otherIncome: { general: 0 }, de: { trade: false }, setup: { activity: 'software', client: 'business-local' },
+  household: { age: 40, children: [], partner: 'none' }, otherIncome: { general: 0 }, de: { trade: false }, setup: { activity: 'software', client: 'business-local' },
 };
 async function open(page: Page, profile: object = base) {
   await madeUpMainnet(page);
@@ -55,7 +55,7 @@ test('a trainer in the second year: the fund from the official list, sick pay an
 });
 
 test('a journalist in the Künstlersozialkasse who changed the income reported in July', async ({ page }) => {
-  await open(page, { ...base, revenue: 40_000, expenses: 8_000, household: { age: 40, children: [{ age: 10 }] } });
+  await open(page, { ...base, revenue: 40_000, expenses: 8_000, household: { age: 40, children: [{ age: 10 }], partner: 'none' } });
   await pick(page, 'work', 'artist');
   await pick(page, 'health', 'statutory');
   await fill(page, 'addOn', '2,69');

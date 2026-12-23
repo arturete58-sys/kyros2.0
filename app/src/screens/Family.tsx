@@ -6,9 +6,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { regionalCatalogue, taxAssess, TaxEngineUnavailable, type RegionalDeduction, type TaxAssessment } from '../tax-service';
-import { CARRIED, CHILD, DEDUCTION, DISABILITY, emptyFamily, FAMILY, familyFacts, loadFamily, MATERNITY, newRegional, PARENT, REDUCTION, regionalFields, saveFamily, unitFields, type FamilyForm, type RegionalForm } from '../family';
+import { CARRIED, CHILD, DEDUCTION, DISABILITY, emptyFamily, FAMILY, familyFacts, loadFamily, MATERNITY, newRegional, PARENT, REDUCTION, regionalFields, saveFamily, startFamily, unitFields, type FamilyForm, type RegionalForm } from '../family';
 import { FORAL } from '../foral';
-import { emptyYear, FormGap, shown, type Row } from '../quarters';
+import { emptyYear, FormGap, shown, toCents, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { isBacked, YearNote } from '../backed';
@@ -90,7 +90,7 @@ function Answer({ a, feesFirst, go }: { a: TaxAssessment; feesFirst: boolean; go
 
 export function Family() {
   const { vault, go, setVault } = useApp();
-  const [f, setForm] = useState<FamilyForm>(() => (vault ? loadFamily(vault.vault) : emptyFamily()));
+  const [f, setForm] = useState<FamilyForm>(() => (vault ? startFamily(loadFamily(vault.vault), vaultRequest(vault)) : emptyFamily()));
   const [facts, setFacts] = useState<Record<string, unknown> | null>(null);
   const [gap, setGap] = useState<string | null>(null);
   const [pick, setPick] = useState('');
@@ -113,7 +113,7 @@ export function Family() {
   };
   type Text = { [K in keyof FamilyForm]: FamilyForm[K] extends string ? K : never }[keyof FamilyForm];
   type Flag = { [K in keyof FamilyForm]: FamilyForm[K] extends boolean ? K : never }[keyof FamilyForm];
-  const money = (k: Text) => <Money id={`fa-${k}`} label={name(k)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
+  const money = (k: Text, field: string = k) => <Money id={`fa-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
   const check = (k: Flag) => <Check id={`fa-${k}`} label={name(k)} on={f[k]} onChange={(v) => set({ [k]: v })} />;
   const choose = (k: Text, label: string, options: [string, string][]) => (
     <label className="tiny">
@@ -154,6 +154,8 @@ export function Family() {
           {choose('disability', name('fDisability'), degrees)}
           {f.disability === '33' && check('assistance')}
           {money('otherIncome')}
+          {money('rentas')}
+          {(toCents(f.rentas) ?? 0) > 0 && <>{money('wages', 'wagesOf')}{money('art20')}</>}
           {money('savingsYields')}
           {money('savingsGains')}
         </section>
@@ -161,12 +163,13 @@ export function Family() {
         <section className="card">
           {rows('children', 'faChildren', CHILD)}
           {rows('parents', 'faParents', PARENT)}
+          <p className="tiny muted">{t('listNone')}</p>
           {money('childMaintenance')}
         </section>
 
         <section className="card">
-          {choose('joint', t('faJoint'), [['', t('faNoJoint')], ['biparental', t('faBiparental')], ['monoparental', t('faMonoparental')]])}
-          {f.joint !== '' && check('unit')}
+          {choose('joint', t('faJoint'), [['', t('trUnsaid')], ['individual', t('faIndividual')], ['biparental', t('faBiparental')], ['monoparental', t('faMonoparental')]])}
+          {(f.joint === 'biparental' || f.joint === 'monoparental') && check('unit')}
           {f.joint === 'monoparental' && check('livesWithOtherParent')}
           {f.joint === 'biparental' && (
             <>

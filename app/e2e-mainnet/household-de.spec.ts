@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'de', region: 'none', year: 2026, activity: 'software', client: 'business-local', revenue: 60_000, expenses: 10_000, vatScope: 'domestic', vatSmallEnterprise: 'outside', lastYearTurnover: 100_000,
-  household: { age: 38, children: [] }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
+  household: { age: 38, children: [], partner: 'none' }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
   de: { trade: false, pensionDuty: { work: 'other', oneClient: false, employee: false }, pension: { kind: 'none' }, health: { kind: 'statutory', addOnBps: 250 } },
 };
 async function open(page: Page, profile: object = base) {
@@ -66,6 +66,12 @@ test('a couple with two children: illness above the own burden, and the comparis
   }
   await unfold(page, 'burdens');
   await fill(page, 'extraordinary', '9000');
+  // Without saying whether the couple has other insurances, the dearest case: 17,944 of tax and 13,845.38 of contributions.
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('39,33');
+  await fill(page, 'spouseInsurances', '0');
+  await unfold(page, 'more');
+  await fill(page, 'otherProvisions', '0');
   await work(page);
   await expect(page.getByTestId('hd-reserve')).toContainText('37,49');
   expect(await money(page, 'einkommensteuer')).toBe('16288,00');
@@ -77,9 +83,51 @@ test('a couple with two children: illness above the own burden, and the comparis
   await expect(page.getByTestId('hd-better')).toContainText('conjunta no sale más cara');
 });
 
+test('church tax with one member in the couple: the member’s part, the special Kirchgeld and the cap the church granted', async ({ page }) => {
+  await open(page, { ...base, revenue: 90_000, household: { age: 41, children: [] } });
+  await pick(page, 'filing', 'joint');
+  await fill(page, 'spouseIncome', '30000');
+  await fill(page, 'spouseDeductions', '5000');
+  await pick(page, 'member', 'yes');
+  await pick(page, 'spouseChurch', 'no');
+  await pick(page, 'land', 'th');
+  for (const [i, born] of [[0, '2017-05-01'], [1, '2014-05-01']] as const) {
+    await add(page, 'children');
+    await fill(page, `children-${i}-hdBorn`, born);
+  }
+  await unfold(page, 'burdens');
+  await fill(page, 'extraordinary', '9000');
+  await fill(page, 'spouseInsurances', '0');
+  await unfold(page, 'more');
+  await fill(page, 'otherProvisions', '0');
+  // The church tax also counts the exempt part of dividends: it is asked, never taken as none.
+  await work(page);
+  await expect(page.getByTestId('hd-gap')).toContainText('dividendos');
+  await fill(page, 'exemptShares', '0');
+  await work(page);
+  // § 5 (2) ThürKiStG: 22,464 / 26,681 of 10,246, 9 % = 776.39; 30,909.77 of 90,000 and 4 points.
+  await expect(page.getByTestId('hd-reserve')).toContainText('38,35');
+  expect(await money(page, 'einkommensteuer')).toBe('16288,00');
+  expect(await money(page, 'kirchensteuer')).toBe('776,39');
+  // Hesse: 2 % of the member's 80 / 110 of 66,305.92 (whole euros) = 964.44, above the tax: the cap changes nothing.
+  await pick(page, 'land', 'he');
+  await page.getByTestId('hd-capGranted').check();
+  await fill(page, 'capPct', '2');
+  await page.getByTestId('hd-noKirchgeld').check();
+  await work(page);
+  await expect(page.getByTestId('hd-reserve')).toContainText('38,35');
+  expect(await money(page, 'kirchensteuer')).toBe('776,39');
+  await page.getByTestId('hd-split').click();
+  await expect(page.getByTestId('split-new')).toContainText('38,35');
+});
+
 test('a disability, a party and a child of twenty who works too many hours', async ({ page }) => {
   await open(page, { ...base, revenue: 70_000, household: { age: 67, children: [] }, de: { ...base.de, health: { kind: 'private', premium: 8_000, basic: 6_500 } } });
   await pick(page, 'member', 'no');
+  // Whether there is a husband, wife or partner is asked, never assumed.
+  await work(page);
+  await expect(page.getByTestId('hd-gap')).toContainText('pareja');
+  await pick(page, 'filing', 'none');
   await unfold(page, 'burdens');
   await add(page, 'disability');
   await fill(page, 'disability-0-hdDegree', '60');
@@ -106,4 +154,29 @@ test('2027: the reserve of a year not all published says so and waits for the ow
   await page.getByTestId('hd-split').click();
   await expect(page.getByTestId('split-new')).toContainText('39,84');
   await expect(page.getByTestId('provisional-year')).toContainText('2027');
+});
+
+test('an employee with a small activity: nothing is signed until the other income is said, and what is not known of it takes the dearest case', async ({ page }) => {
+  const { otherIncome: _o, ...silent } = base;
+  await open(page, { ...silent, revenue: 14_000, expenses: 2_000, household: { age: 40, children: [] }, de: { trade: false, health: { kind: 'employee' }, pension: { kind: 'none' } } });
+  await pick(page, 'member', 'no');
+  await pick(page, 'filing', 'none');
+  await work(page);
+  await expect(page.getByTestId('hd-gap')).toContainText('Otras rentas');
+  await fill(page, 'otherIncome', '40000');
+  await work(page);
+  await expect(page.getByTestId('hd-gap')).toContainText('Cotizaciones');
+  await fill(page, 'otherDeductions', '8000');
+  await fill(page, 'otherInsurances', '0');
+  await unfold(page, 'more');
+  await fill(page, 'otherProvisions', '0');
+  await work(page);
+  // 43,964 and 31,964 of taxable income: 8,491 - 4,777 = 3,714. Without a word on gifts and church tax, never less.
+  expect(await money(page, 'einkommensteuer')).toBe('3719,00');
+  await fill(page, 'churchPaid', '0');
+  await work(page);
+  expect(await money(page, 'einkommensteuer')).toBe('3714,00');
+  await expect(page.getByTestId('hd-reserve')).toBeVisible();
+  await page.getByTestId('hd-split').click();
+  await expect(page.getByTestId('split-new')).toBeVisible();
 });

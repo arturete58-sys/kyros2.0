@@ -95,6 +95,7 @@ export function Foral() {
               <>
                 <Rows id="fo-children" title={t('faChildren')} fields={relatives(region)} rows={f.children} form={FORM} onChange={(children) => set({ children })} />
                 <Rows id="fo-parents" title={t('faParents')} fields={relatives(region)} rows={f.parents} form={FORM} onChange={(parents) => set({ parents })} />
+                <p className="tiny muted">{t('listNone')}</p>
               </>
             )}
           </section>

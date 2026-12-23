@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { YearNote } from '../backed';
 import { taxAssess, type TaxAssessment } from '../tax-service';
-import { annualOpen, CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, SCHEME, shown, yearFacts, yearOf, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
+import { annualOpen, CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, placed, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, shown, yearFacts, yearOf, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { TaxEngineUnavailable } from '../tax-service';
@@ -120,7 +120,7 @@ function Forms({ a, foral }: { a: TaxAssessment; foral: boolean }) {
             )}
             {v && (
               <div className="row spread small">
-                <span>{vat!.form === 'occasional' ? t('qOccasional') : t('qForm', { form: vat!.form })}</span>
+                <span>{vat!.form === 'occasional' ? t('qOccasional') : vat!.form === 'IPSI' ? 'IPSI' : t('qForm', { form: vat!.form })}</span>
                 <b className="num" data-testid={`form${vat!.form}-${i + 1}`}>{eur(v.toPayCents / 100)}</b>
               </div>
             )}
@@ -155,7 +155,7 @@ function Forms({ a, foral }: { a: TaxAssessment; foral: boolean }) {
 
 export function Quarters() {
   const { vault, go, setVault } = useApp();
-  const [f, setForm] = useState<YearForm>(() => (vault ? loadYear(vault.vault) : emptyYear()));
+  const [f, setForm] = useState<YearForm>(() => (vault ? placed(loadYear(vault.vault), String(vaultRequest(vault).region ?? '')) : emptyYear()));
   const [q, setQ] = useState<'1' | '2' | '3' | '4'>('1');
   const [facts, setFacts] = useState<Record<string, unknown> | null>(null);
   const [gap, setGap] = useState<string | null>(null);
@@ -174,7 +174,7 @@ export function Quarters() {
     setGap(null);
   };
   const base = vaultRequest(vault), year = yearOf(base), filed = (k: string) => t(`qf_${k}` as Key, { y: year - 2 });
-  const region = String(base.region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f);
+  const region = String(base.region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f), ipsi = region === 'ML';
   const tables = (vaultRequest(vault).es as { objective?: object } | undefined)?.objective !== undefined;
   const i = Number(q) - 1;
   const now = f.quarters[i];
@@ -201,16 +201,17 @@ export function Quarters() {
 
         <section className="card" data-testid="quarters-year">
           <p style={{ fontWeight: 600 }}>{t('qYear')}</p>
-          <label className="tiny">
+          {ipsi && <p className="tiny muted" data-testid="quarters-ipsi">{t('qIpsiNote')}</p>}
+          {!ipsi && <label className="tiny">
             <span>{t('qRegime')}</span>
             <select className="input" data-testid="vat-regime" value={f.regime} onChange={(e) => set({ regime: e.target.value as YearForm['regime'] })}>
               {(region === 'CN' ? (['general', 'cash', 'small-business', 'retail'] as const) : (['general', 'cash', 'surcharge'] as const)).map((o) => (
                 <option key={o} value={o}>{t(`qr_${o.replace('-', '_')}` as Key)}</option>
               ))}
             </select>
-          </label>
+          </label>}
           {f.regime === 'small-business' && <Money id="igic-prior" label={name('priorTurnover')} value={f.priorTurnover} onChange={(v) => set({ priorTurnover: v })} />}
-          {!none && (
+          {!none && !ipsi && (
             <>
               <label className="tiny">
                 <span>{t('qDeduct')}</span>
@@ -254,7 +255,7 @@ export function Quarters() {
           )}
           {foral && <p className="tiny muted" data-testid="quarters-foral">{t('foElsewhere')}</p>}
           {!none && f.deduct !== 'full' && <Rows id="goods" title={t('qGoods')} fields={GOOD} rows={f.goods} form={f} onChange={(goods) => set({ goods })} />}
-          {!none && region !== 'CN' && <Rows id="margins" title={t('qMargins')} fields={MARGIN} rows={f.margins} form={f} onChange={(margins) => set({ margins })} />}
+          {!none && !ipsi && region !== 'CN' && <Rows id="margins" title={t('qMargins')} fields={MARGIN} rows={f.margins} form={f} onChange={(margins) => set({ margins })} />}
           {f.regime === 'cash' && (
             <>
               <Rows id="cash-sales" title={t('qCashSales')} fields={place.CASH_SALE} rows={f.cashSales} form={f} onChange={(cashSales) => set({ cashSales })} />
@@ -277,10 +278,10 @@ export function Quarters() {
           ) : (
             <>
               <Rows id="sales" title={t('qSales')} fields={place.SALE} rows={now.sales} form={f} onChange={(sales) => setQuarter({ sales })} />
-              <Rows id="purchases" title={t('qPurchases')} fields={place.PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
-              <Rows id="corrections" title={t('qCorrections')} fields={place.CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />
-              {region !== 'CN' && <Rows id="schemes" title={t('qSchemes')} fields={SCHEME} rows={now.schemes} form={f} onChange={(schemes) => setQuarter({ schemes })} />}
-              {f.regime === 'general' && (
+              <Rows id="purchases" title={t(ipsi ? 'qPurchasesIpsi' : 'qPurchases')} fields={place.PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
+              {!ipsi && <Rows id="corrections" title={t('qCorrections')} fields={place.CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />}
+              {!ipsi && <Rows id="schemes" title={t('qSchemes')} fields={place.SCHEME} rows={now.schemes} form={f} onChange={(schemes) => setQuarter({ schemes })} />}
+              {(f.regime === 'general' || ipsi) && (
                 <>
                   <span className="tiny muted">{t('qLate')}</span>
                   {money('lateNet')}

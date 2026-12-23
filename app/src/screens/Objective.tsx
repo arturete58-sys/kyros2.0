@@ -11,7 +11,7 @@ import type { Row } from '../quarters';
 import { useEngine } from '../useEngine';
 import { isBacked, YearNote } from '../backed';
 import { t } from '../i18n';
-import { Button, pct } from '../ui';
+import { Button, pct, useApp } from '../ui';
 import { eur } from './Quarters';
 import { Line } from './Contributions';
 import { Unbacked } from './VatDe';
@@ -21,6 +21,8 @@ const NONE: ObjectiveCatalogue = { activities: [], farmProducts: [], farmVatKind
 const FORAL = ['VI', 'BI', 'SS', 'NC'];
 
 function Search({ onPick }: { onPick: (r: Row) => void }) {
+  const { vault } = useApp();
+  const region = vault ? String(vaultRequest(vault).region ?? '') : undefined;
   const [q, setQ] = useState(''), [asked, setAsked] = useState('');
   const found = useEngine(() => (asked ? spanishObjectiveActivities(asked) : null), [asked]);
   return (
@@ -32,7 +34,7 @@ function Search({ onPick }: { onPick: (r: Row) => void }) {
       <Button small kind="secondary" testid="objective-find" disabled={!q.trim()} onClick={() => setAsked(q.trim())}>{t('obFind')}</Button>
       {found.data && found.data.activities.length === 0 && <span className="tiny" data-testid="objective-none">{t('obNone')}</span>}
       {found.data?.activities.slice(0, 12).map((a) => (
-        <button key={a.id} className="link tiny" style={{ textAlign: 'left' }} data-testid={`objective-pick-${a.id}`} onClick={() => { onPick(activityRow(a)); setAsked(''); setQ(''); }}>{`${a.iae} · ${a.name}`}</button>
+        <button key={a.id} className="link tiny" style={{ textAlign: 'left' }} data-testid={`objective-pick-${a.id}`} onClick={() => { onPick(activityRow(a, region)); setAsked(''); setQ(''); }}>{`${a.iae} · ${a.name}`}</button>
       ))}
     </div>
   );
@@ -51,7 +53,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       )}
       {a.incomeTax && <Line id="objective-tax" label={t('faTax')} value={eur(a.incomeTax.attributable)} />}
       {(r?.prepayment?.quarters ?? []).map((q) => <Line key={q.quarter} id={`form131-${q.quarter}`} label={`${t('qQuarter', { n: q.quarter })} · ${t('qForm', { form: '131' })}`} value={eur(q.payment)} />)}
-      {(v?.quarters ?? []).map((q) => <Line key={q.quarter} id={`objective-vat-${q.quarter}`} label={`${t('qQuarter', { n: q.quarter })} · ${t('qForm', { form: v!.form })}`} value={eur(q.toPayCents / 100)} />)}
+      {(v?.quarters ?? []).map((q) => <Line key={q.quarter} id={`objective-vat-${q.quarter}`} label={`${t('qQuarter', { n: q.quarter })} · ${v!.form === 'IPSI' ? 'IPSI' : t('qForm', { form: v!.form })}`} value={eur(q.toPayCents / 100)} />)}
       {isBacked(a) && r?.recommendedBps !== undefined && <Line id="objective-reserve" label={t('qReserve')} value={pct(r.recommendedBps)} />}
       <YearNote a={a} />
       <Unbacked a={a} id="objective-unbacked" />
@@ -62,7 +64,10 @@ function Answer({ a }: { a: TaxAssessment }) {
 
 export function Objective() {
   // The names of the farm products and of what the simplified VAT of farming tells apart.
-  const c = useEngine(() => spanishObjectiveActivities(''), []).data ?? NONE;
+  const { vault } = useApp();
+  const all = useEngine(() => spanishObjectiveActivities(''), []).data ?? NONE;
+  // The order of Canarias has fewer kinds than that of the State.
+  const c = vault && vaultRequest(vault).region === 'CN' ? { ...all, farmVatKinds: all.farmVatKinds.filter((x) => x.igic) } : all;
   return (
     <Sheet
       id="objective" title="obTitle" intro="obIntro"

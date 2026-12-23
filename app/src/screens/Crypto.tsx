@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
-import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, provisionsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
+import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, incomeSaid, provisionsSaid, savingsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
@@ -39,6 +39,7 @@ function Answer({ a }: { a: TaxAssessment }) {
           <p style={{ fontWeight: 600 }}>{t('crAnswer')}</p>
           {s.ledger && <Line id="cr-es-gains" label={t('crEsGains')} value={eur(s.ledger.gainsCents / 100)} />}
           {s.ledger && <Line id="cr-es-yields" label={t('crEsYields')} value={eur(s.ledger.yieldsCents / 100)} />}
+          {s.ledger && s.ledger.generalGainsCents > 0 && <Line id="cr-es-general" label={t('crEsGeneral')} value={eur(s.ledger.generalGainsCents / 100)} />}
           <Line id="cr-es-base" label={t('crEsBase')} value={eur(s.withActivity.baseCents / 100)} />
           <Line id="cr-es-tax" label={t('crEsTax')} value={eur(s.withActivity.taxCents.total / 100)} />
           {s.withActivity.taxCents.total > s.addedByActivityCents && <p className="card warn small" data-testid="cr-apart">{t('crApart', { amount: eur((s.withActivity.taxCents.total - s.addedByActivityCents) / 100) })}</p>}
@@ -71,7 +72,7 @@ export function Crypto() {
     setFacts(null);
     setGap(null);
   };
-  const money = (k: 'otherSales' | 'otherServices' | 'priorLosses' | 'otherProvisions', field: string) => <Money id={`cr-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
+  const money = (k: 'otherSales' | 'otherServices' | 'priorLosses' | 'otherProvisions' | 'otherIncome' | 'savingsYields' | 'savingsGains', field: string) => <Money id={`cr-${k}`} label={name(field)} value={f[k]} onChange={(v) => set({ [k]: v })} />;
   const work = () => {
     try {
       setFacts((spain ? spanishCryptoFacts : germanCryptoFacts)(f, base));
@@ -105,6 +106,9 @@ export function Crypto() {
                 <Check id="cr-inRevenue" label={t('crInRevenue')} on={f.inRevenue} onChange={(inRevenue) => set({ inRevenue })} />
               </>
             )}
+            {!incomeSaid(base) && money('otherIncome', spain ? 'otherIncome' : 'hdOtherIncome')}
+            {spain && !savingsSaid(base) && money('savingsYields', 'savingsYields')}
+            {spain && !savingsSaid(base) && money('savingsGains', 'savingsGains')}
             {!spain && money('otherSales', 'cOtherSales')}
             {!spain && money('otherServices', 'cOtherServices')}
             {!spain && money('priorLosses', 'cPriorLosses')}

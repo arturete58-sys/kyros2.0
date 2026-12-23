@@ -14,10 +14,19 @@ type AmountKey = (typeof AMOUNTS)[number] | (typeof HOME)[number] | (typeof ENER
 
 export interface HouseholdForm {
   age: string;
+  /** '' not said; none: no spouse; separate or joint. */
   filing: string;
   singleParent: boolean;
   spouseIncome: string;
   spouseDeductions: string;
+  spouseInsurances: string;
+  /** The insurance of the husband, wife or partner, in either kind of return. */
+  partnerHealth: string;
+  partnerHealthIncome: string;
+  otherIncome: string;
+  otherDeductions: string;
+  otherInsurances: string;
+  exemptShares: string;
   spouseChurch: string;
   spouseOtherBody: boolean;
   /** Who bore the deductions, to compare with separate returns. */
@@ -28,6 +37,8 @@ export interface HouseholdForm {
   confession: string;
   churchMonths: string;
   capGranted: boolean;
+  capPct: string;
+  noKirchgeld: boolean;
   amounts: Partial<Record<AmountKey, string>>;
   childcare: Row[];
   school: Row[];
@@ -38,7 +49,7 @@ export interface HouseholdForm {
   survivors: string;
 }
 export const emptyHousehold = (): HouseholdForm => ({
-  age: '', filing: 'single', singleParent: false, spouseIncome: '', spouseDeductions: '', spouseChurch: '', spouseOtherBody: false, borneBy: '', children: [], member: '', land: '', confession: 'hd-ev', churchMonths: '', capGranted: false,
+  age: '', filing: '', singleParent: false, spouseIncome: '', spouseDeductions: '', spouseInsurances: '', partnerHealth: '', partnerHealthIncome: '', otherIncome: '', otherDeductions: '', otherInsurances: '', exemptShares: '', spouseChurch: '', spouseOtherBody: false, borneBy: '', children: [], member: '', land: '', confession: 'hd-ev', churchMonths: '', capGranted: false, capPct: '', noKirchgeld: false,
   amounts: {}, childcare: [], school: [], disability: [], care: [], support: [], away: [], survivors: '',
 });
 
@@ -108,6 +119,7 @@ export function householdFacts(f: HouseholdForm, base: Record<string, unknown>):
   const joint = f.filing === 'joint';
   const { special: _s, personal: _p, church: _c, ...de } = (base.de as Record<string, unknown> | undefined) ?? {};
   const before = (base.household as Record<string, unknown> | undefined) ?? {};
+  if (!f.filing) throw new FormGap('dePartner');
   if (!f.member) throw new FormGap('hdMember');
   if (joint && !f.spouseChurch) throw new FormGap('hdSpouseChurch');
   const church = f.member === 'yes' || (joint && f.spouseChurch === 'yes');
@@ -133,25 +145,50 @@ export function householdFacts(f: HouseholdForm, base: Record<string, unknown>):
   const gifts = GIFTS.some((k) => k !== 'turnoverPayroll' && said(f.amounts[k]));
   if (gifts && !said(f.amounts.turnoverPayroll) && (said(f.amounts.donations) || said(f.amounts.carry))) throw new FormGap('hd_turnoverPayroll');
   const deductions = gifts || filled(personal);
-  const { spouse: s, children: _k, singleParent: _g, borneBy: _b, compareEligible: _e, ...rest } = before;
-  const spouse = joint
-    ? { ...((s as Record<string, unknown> | undefined) ?? {}), income: euros(f.spouseIncome, 'hdSpouseIncome'), ...opt('deductions', f.spouseDeductions, (x) => euros(x, 'hdSpouseDeductions')), church: f.spouseChurch === 'yes' }
+  const { spouse: s, partner: w, children: _k, singleParent: _g, borneBy: _b, compareEligible: _e, ...rest } = before;
+  const cover = f.partnerHealth === 'private' ? { health: 'private', healthIncome: euros(f.partnerHealthIncome, 'spouseHealthIncome') } : f.partnerHealth ? { health: f.partnerHealth } : {};
+  const spouse: { income?: number; [k: string]: unknown } | undefined = joint
+    ? { ...((s as Record<string, unknown> | undefined) ?? {}), income: euros(f.spouseIncome, 'hdSpouseIncome'), ...opt('deductions', f.spouseDeductions, (x) => euros(x, 'hdSpouseDeductions')), ...opt('otherProvisions', f.spouseInsurances, (x) => euros(x, 'hdInsurances')), church: f.spouseChurch === 'yes', ...cover }
     : undefined;
+  // Without other income the rest is not asked; with it, or with a spouse's, its deductions have to be said.
+  const general = euros(f.otherIncome, 'hdOtherIncome'), besides = general > 0 || (spouse?.income ?? 0) > 0;
+  if (spouse && (spouse.income as number) > 0 && !said(f.spouseDeductions)) throw new FormGap('hdSpouseDeductions');
+  const otherIncome = {
+    // No other income, nothing to deduct from it.
+    general, deductions: 0, ...(general > 0 ? { deductions: euros(f.otherDeductions, 'hdOtherDeductions'), ...opt('otherProvisions', f.otherInsurances, (x) => euros(x, 'hdInsurances')) } : {}),
+    ...(besides && church ? { exemptShares: euros(f.exemptShares, 'hdExempt') } : {}),
+  };
   return {
     ...base,
     region: f.member === 'yes' ? (f.land === 'by' || f.land === 'bw' ? 'church-by-bw' : 'church-other') : 'none',
-    otherIncome: { general: 0, deductions: 0, ...((base.otherIncome as Record<string, unknown> | undefined) ?? {}) },
+    otherIncome,
     household: {
       ...rest, age: int(f.age || rest.age, 'hdAge'), children: f.children.map((r) => child(r, joint)),
       ...(!joint && f.singleParent ? { singleParent: true } : {}),
+      ...(joint ? {} : { partner: f.filing === 'none' ? 'none' : { ...(w && typeof w === 'object' ? w : {}), ...cover } }),
       ...(spouse ? { spouse, compareEligible: true, ...(deductions && f.borneBy ? { borneBy: f.borneBy } : {}) } : {}),
     },
     de: {
       ...de, personal,
       ...(gifts ? { special: { donations: v('donations'), carry: v('carry'), churchPaid: v('churchPaid'), churchRefund: v('churchRefund'), activityTurnoverPayroll: v('turnoverPayroll'), otherTurnoverPayroll: 0, confirmed: true } } : {}),
-      ...(church ? { church: { land: f.land, confession: cut(f.confession), ...opt('months', f.churchMonths, (x) => int(x, 'hdChurchMonths')), ...(joint && f.spouseOtherBody ? { spouseOtherBody: true } : {}), ...(f.capGranted ? { capGranted: true } : {}) } } : {}),
+      ...(church ? { church: { land: f.land, confession: cut(f.confession), ...opt('months', f.churchMonths, (x) => int(x, 'hdChurchMonths')), ...(joint && f.spouseOtherBody ? { spouseOtherBody: true } : {}), ...(f.capGranted ? { capGranted: true, ...opt('capPct', f.capPct, (x) => euros(x, 'hdCapPct')) } : {}), ...(joint && f.noKirchgeld ? { kirchgeld: false } : {}) } } : {}),
     },
   };
+}
+
+/** What the profile already says, for the fields nobody has typed here yet. */
+export function startHousehold(f: HouseholdForm, base: Record<string, unknown>): HouseholdForm {
+  const facts = (x: unknown) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+  const h = facts(base.household), s = facts(h.spouse), o = facts(base.otherIncome), w = facts(h.spouse ?? h.partner);
+  const text = (v: unknown) => (typeof v === 'number' ? String(v).replace('.', ',') : typeof v === 'string' ? v : '');
+  const known: Partial<HouseholdForm> = {
+    age: text(h.age), filing: h.spouse ? 'joint' : h.partner === 'none' ? 'none' : h.partner ? 'separate' : '', spouseIncome: text(s.income), spouseDeductions: text(s.deductions), spouseInsurances: text(s.otherProvisions),
+    spouseChurch: s.church === true ? 'yes' : s.church === false ? 'no' : '', partnerHealth: text(w.health), partnerHealthIncome: text(w.healthIncome),
+    otherIncome: text(o.general), otherDeductions: text(o.deductions), otherInsurances: text(o.otherProvisions), exemptShares: text(o.exemptShares),
+  };
+  // Forms kept from before said "single" without asking whether there is a partner.
+  const kept = f.filing === 'single' ? { ...f, filing: '' } : f;
+  return { ...kept, ...Object.fromEntries(Object.entries(known).filter(([k, v]) => v && !kept[k as keyof HouseholdForm])) };
 }
 
 const key = (vault: string) => `kyros.household-de.${vault}`;

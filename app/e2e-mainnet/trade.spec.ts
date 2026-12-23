@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'de', region: 'none', year: 2026, activity: 'software', client: 'business-local', revenue: 120_000, expenses: 20_000, vatScope: 'domestic', vatSmallEnterprise: 'outside', lastYearTurnover: 100_000,
-  household: { age: 40, children: [] }, otherIncome: { general: 0 }, de: { trade: false, health: { kind: 'statutory', addOnBps: 280 }, pension: { kind: 'none' } }, setup: { activity: 'software', client: 'business-local' },
+  household: { age: 40, children: [], partner: 'none' }, otherIncome: { general: 0 }, de: { trade: false, health: { kind: 'statutory', addOnBps: 280 }, pension: { kind: 'none' } }, setup: { activity: 'software', client: 'business-local' },
 };
 
 async function open(page: Page, profile: object = base) {

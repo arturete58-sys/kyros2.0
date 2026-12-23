@@ -8,7 +8,7 @@ import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
-const profile = (region: string) => ({ jurisdiction: 'es', region, year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum', household: {}, otherIncome: { general: 0 }, es: { bonuses: 'none' }, setup: { activity: 'software', client: 'business-local' } });
+const profile = (region: string) => ({ jurisdiction: 'es', region, year: 2026, activity: 'software', client: 'business-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum', household: { joint: { mode: 'individual' } }, otherIncome: { general: 0, rentas: 0 }, es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 } }, setup: { activity: 'software', client: 'business-local' } });
 async function open(page: Page, region: string, link: string, form: string) {
   await madeUpMainnet(page);
   await ownerAccount(page);
@@ -18,6 +18,19 @@ async function open(page: Page, region: string, link: string, form: string) {
   await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
   await page.getByTestId(link).click();
   await expect(page.getByTestId(form)).toBeVisible();
+}
+/** What the rest of the year adds is asked, never taken as none: other income, savings and the kind of return. */
+async function rest(page: Page, before = false) {
+  for (const k of ['foWages', 'foOther', 'foRentas', 'savingsYields', 'savingsGains']) await page.getByTestId(`fo-${k}`).fill('0');
+  if (before) {
+    await page.getByTestId('foral-work').click();
+    await expect(page.getByTestId('foral-gap')).toContainText('hace dos años');
+    await page.getByTestId('fo-foBefore').fill('20.000');
+    await page.getByTestId('fo-foBeforeWithheld').fill('0');
+  }
+  await page.getByTestId('foral-work').click();
+  await expect(page.getByTestId('foral-gap')).toContainText('conjunta');
+  await page.getByTestId('fo-foJoint').selectOption('j-none');
 }
 const money = async (page: Page, id: string) => (await page.getByTestId(id).innerText()).replace(/[\s€.]/g, '');
 
@@ -30,10 +43,7 @@ for (const [region, city] of [['VI', 'Vitoria-Gasteiz'], ['SS', 'Donostia']])
     // Nothing is taken as zero: the expenses the method replaces are asked for, and then the profit of two years ago.
     await expect(page.getByTestId('foral-gap')).toBeVisible();
     await page.getByTestId('fo-foExcluded').fill('0');
-    await page.getByTestId('foral-work').click();
-    await expect(page.getByTestId('foral-gap')).toContainText('hace dos años');
-    await page.getByTestId('fo-foBefore').fill('20.000');
-    await page.getByTestId('fo-foBeforeWithheld').fill('0');
+    await rest(page, true);
     await page.getByTestId('foral-work').click();
     // 80 % is 23,098.78: 5,563.66 by the scale, less 1,615.
     await expect(page.getByTestId('foral-tax')).toBeVisible();
@@ -50,6 +60,7 @@ test('Pamplona: the instalments on the profit of this year, by the second modali
   await open(page, 'NC', 'foral-link', 'foral-faYou');
   await page.getByTestId('fo-age').fill('40');
   await page.getByTestId('fo-foCurrent').check();
+  await rest(page);
   await expect(page.getByTestId('fo-foBefore')).toHaveCount(0);
   await page.getByTestId('foral-work').click();
   // 95 % is 27,429.81: 6,342.98 by the scale, less 1,466.35.
@@ -77,9 +88,17 @@ test('Las Palmas: the quarters with the IGIC and its form 420', async ({ page })
   for (const n of [1, 2, 3, 4]) expect(await money(page, `form420-${n}`)).toBe('595,00');
   expect(await money(page, 'form130-1')).toBe('1371,49');
   await expect(page.getByTestId('quarters-reserve')).toContainText('15,9');
+  // Into the farming regime: the 7 % of 1,000 not used yet and 1 % of 5,000 of crops not delivered.
+  await page.getByTestId('schemes-add').click();
+  await page.getByTestId('schemes-0-goods-add').click();
+  await page.getByTestId('schemes-0-goods-0-costCents').fill('1000');
+  await page.getByTestId('schemes-0-products-add').click();
+  await page.getByTestId('schemes-0-products-0-valueCents').fill('5000');
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('form420-4')).toContainText('715,00');
 });
 
-test('a new vault in Álava asks for what its law needs, and in the Canary Islands the plan has the IGIC', async ({ page }) => {
+test('a new vault in Álava asks for what its law needs, and in the Canary Islands and Melilla the plan has the IGIC and the IPSI', async ({ page }) => {
   await madeUpMainnet(page);
   await ownerAccount(page);
   await wallet(page, false);
@@ -98,10 +117,12 @@ test('a new vault in Álava asks for what its law needs, and in the Canary Islan
     for (const [id, v] of [['q-vatScope', 'domestic'], ['q-socialBase', 'minimum'], ['q-regime', 'simplified']]) if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v);
     await page.getByTestId('q-hh-none').check();
     await page.getByTestId('q-es-nobonus').check();
-    await page.getByTestId('q-otherIncome').fill('0');
+    for (const k of ['q-otherIncome', 'q-other-rentas', 'q-es-yields', 'q-es-gains']) if (await page.getByTestId(k).count()) await page.getByTestId(k).fill('0');
   };
   await plan('VI');
   await page.getByTestId('profile-apply').click();
+  // The answers given are no longer asked: what is typed from here on is not cleared by the new plan.
+  await expect(page.getByTestId('q-expenses')).toHaveCount(0);
   await expect(page.getByTestId('q-foBefore')).toBeVisible();
   await expect(page.getByTestId('create-vault')).toBeDisabled();
   await page.getByTestId('q-foExcluded').fill('0');
@@ -119,4 +140,37 @@ test('a new vault in Álava asks for what its law needs, and in the Canary Islan
   await expect(page.getByTestId('plan-vat')).toContainText('70');
   await expect(page.getByText('IGIC 7 %')).toBeVisible();
   await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+
+  await page.reload();
+  await connect(page);
+  await plan('ML');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('plan-vat')).toContainText('40');
+  await expect(page.getByText('IPSI 4 %')).toBeVisible();
+  await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+});
+
+test('Melilla: the quarters with the IPSI, never deducted, and the 60 % off the income tax', async ({ page }) => {
+  await open(page, 'ML', 'quarters-link', 'quarters-year');
+  // One regime: neither the systems of the VAT nor its deduction are asked for.
+  await expect(page.getByTestId('quarters-ipsi')).toBeVisible();
+  for (const x of ['vat-regime', 'vat-deduct', 'margins', 'corrections', 'schemes']) await expect(page.getByTestId(x)).toHaveCount(0);
+  await page.getByTestId('last-year-withheld').fill('0');
+  for (const n of [1, 2, 3, 4]) {
+    await page.getByRole('button', { name: `${n}.º trim.` }).click();
+    await page.getByTestId('sales-add').click();
+    await page.getByTestId('sales-0-netCents').fill('10.000');
+    await page.getByTestId('quarter-expenses').fill('1500');
+    await page.getByTestId('purchases-add').click();
+    await page.getByTestId('purchases-0-ipsiKind').selectOption('ipsi-electronic');
+    await page.getByTestId('purchases-0-netCents').fill('1000');
+  }
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('quarter-forms')).toBeVisible();
+  // 4 % of 10,000, and 0.5 % of 1,000 bought outside.
+  for (const n of [1, 2, 3, 4]) expect(await money(page, `formIPSI-${n}`)).toBe('405,00');
+  // 1,371.49 less 60 %.
+  expect(await money(page, 'form130-1')).toBe('548,60');
+  // 4.91 %, four points and 0.05 %.
+  await expect(page.getByTestId('quarters-reserve')).toContainText('8,96');
 });

@@ -98,14 +98,15 @@ export function insuranceFacts(f: InsuranceForm, base: Record<string, unknown>):
   else de.health = { kind: 'employee' };
 
   const h = (base.household as Record<string, unknown> | undefined) ?? {};
-  const { careParent: _c, spouse: s, ...home } = h;
-  let spouse = s as Record<string, unknown> | undefined;
+  const { careParent: _c, spouse: s, partner: w, ...home } = h;
+  const joint = s !== undefined;
+  let spouse = (joint ? s : w && w !== 'none' ? w : undefined) as Record<string, unknown> | undefined;
   if (spouse && f.spouseHealth) {
     const { health: _a, healthIncome: _b, healthChildren: _g, ...rest } = spouse;
     const kids = { common: f.kidsCommon, commonFamily: f.kidsCommonFamily, own: f.kidsSpouse, ownFamily: f.kidsSpouseFamily };
     spouse = { ...rest, health: f.spouseHealth, ...(f.spouseHealth === 'private' ? { healthIncome: amount(f.spouseHealthIncome, 'spouseHealthIncome'), healthChildren: Object.fromEntries(Object.entries(kids).filter(([, v]) => v.trim()).map(([k, v]) => [k, whole(v, 'kidsCommon')])) } : {}) };
   }
-  return { ...base, de, household: { ...home, ...(f.careParent ? { careParent: true } : {}), ...(spouse ? { spouse } : {}) } };
+  return { ...base, de, household: { ...home, ...(f.careParent ? { careParent: true } : {}), ...(joint ? { spouse } : w !== undefined ? { partner: spouse ?? 'none' } : {}) } };
 }
 
 const key = (vault: string) => `kyros.insurance.${vault}`;

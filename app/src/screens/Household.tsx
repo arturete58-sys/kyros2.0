@@ -7,8 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
 import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
-import { AMOUNTS, AWAY, CARE, CHILDREN, DISABILITY, emptyHousehold, ENERGY, GIFTS, HOME, householdFacts, LAENDER, loadHousehold, PAID, saveHousehold, SUPPORT, type HouseholdForm } from '../household-de';
-import { emptyYear, FormGap, type Field, type Row } from '../quarters';
+import { AMOUNTS, AWAY, CARE, CHILDREN, DISABILITY, emptyHousehold, ENERGY, GIFTS, HOME, householdFacts, LAENDER, loadHousehold, PAID, saveHousehold, startHousehold, SUPPORT, type HouseholdForm } from '../household-de';
+import { emptyYear, FormGap, toCents, type Field, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { t, type Key } from '../i18n';
@@ -53,13 +53,11 @@ function Answer({ a }: { a: TaxAssessment }) {
   );
 }
 
+const above = (v: string) => (toCents(v) ?? 0) > 0;
+
 export function Household() {
   const { vault, go, setVault } = useApp();
-  const [f, setForm] = useState<HouseholdForm>(() => {
-    const kept = vault ? loadHousehold(vault.vault) : emptyHousehold();
-    const age = vault ? (vaultRequest(vault).household as { age?: number } | undefined)?.age : undefined;
-    return kept.age || age === undefined ? kept : { ...kept, age: String(age) };
-  });
+  const [f, setForm] = useState<HouseholdForm>(() => (vault ? startHousehold(loadHousehold(vault.vault), vaultRequest(vault)) : emptyHousehold()));
   const [facts, setFacts] = useState<Record<string, unknown> | null>(null);
   const [gap, setGap] = useState<string | null>(null);
   const answer = useEngine(() => (facts ? taxAssess(facts) : null), [facts]);
@@ -77,7 +75,7 @@ export function Household() {
     setFacts(null);
     setGap(null);
   };
-  const choose = (k: 'filing' | 'spouseChurch' | 'member' | 'land' | 'confession' | 'borneBy', label: string, options: Choice) => (
+  const choose = (k: 'filing' | 'spouseChurch' | 'member' | 'land' | 'confession' | 'borneBy' | 'partnerHealth', label: string, options: Choice) => (
     <label className="tiny">
       <span>{label}</span>
       <select className="input" data-testid={`hd-${k}`} value={f[k]} onChange={(e) => set({ [k]: e.target.value })}>
@@ -110,15 +108,30 @@ export function Household() {
 
         <section className="card" data-testid="hd-form">
           <Money id="hd-age" label={name('hdAge')} value={f.age} onChange={(age) => set({ age })} />
-          {choose('filing', name('hdFiling'), [['single', t('hdFilingSingle')], ['joint', t('hdFilingJoint')]])}
+          {choose('filing', name('dePartner'), [['', t('trUnsaid')], ...['none', 'separate', 'joint'].map((o): [string, string] => [o, t(`dePartner_${o}` as Key)])])}
           {joint && (
             <>
               <Money id="hd-spouseIncome" label={name('hdSpouseIncome')} value={f.spouseIncome} onChange={(spouseIncome) => set({ spouseIncome })} />
               <Money id="hd-spouseDeductions" label={name('hdSpouseDeductions')} value={f.spouseDeductions} onChange={(spouseDeductions) => set({ spouseDeductions })} />
+              <Money id="hd-spouseInsurances" label={name('hdInsurances')} value={f.spouseInsurances} onChange={(spouseInsurances) => set({ spouseInsurances })} />
             </>
           )}
+          {(joint || f.filing === 'separate') && choose('partnerHealth', name('spouseHealth'), [['', t('trUnsaid')], ['statutory', t('inHealthStatutory')], ['private', t('inSpousePrivate')]])}
+          {(joint || f.filing === 'separate') && f.partnerHealth === 'private' && <Money id="hd-partnerHealthIncome" label={name('spouseHealthIncome')} value={f.partnerHealthIncome} onChange={(partnerHealthIncome) => set({ partnerHealthIncome })} />}
           {!joint && <Check id="hd-singleParent" label={name('hdSingleParent')} on={f.singleParent} onChange={(singleParent) => set({ singleParent })} />}
           {rows('children', CHILDREN)}
+          <p className="tiny muted">{t('listNone')}</p>
+        </section>
+
+        <section className="card">
+          <Money id="hd-otherIncome" label={name('hdOtherIncome')} value={f.otherIncome} onChange={(otherIncome) => set({ otherIncome })} />
+          {above(f.otherIncome) && (
+            <>
+              <Money id="hd-otherDeductions" label={name('hdOtherDeductions')} value={f.otherDeductions} onChange={(otherDeductions) => set({ otherDeductions })} />
+              <Money id="hd-otherInsurances" label={name('hdInsurances')} value={f.otherInsurances} onChange={(otherInsurances) => set({ otherInsurances })} />
+            </>
+          )}
+          {church && (above(f.otherIncome) || (joint && above(f.spouseIncome))) && <Money id="hd-exemptShares" label={name('hdExempt')} value={f.exemptShares} onChange={(exemptShares) => set({ exemptShares })} />}
         </section>
 
         <section className="card">
@@ -132,6 +145,8 @@ export function Household() {
               <Money id="hd-churchMonths" label={name('hdChurchMonths')} value={f.churchMonths} onChange={(churchMonths) => set({ churchMonths })} />
               {joint && f.member !== f.spouseChurch && <Check id="hd-spouseOtherBody" label={name('hdSpouseOtherBody')} on={f.spouseOtherBody} onChange={(spouseOtherBody) => set({ spouseOtherBody })} />}
               <Check id="hd-capGranted" label={name('hdCapGranted')} on={f.capGranted} onChange={(capGranted) => set({ capGranted })} />
+              {f.capGranted && <Money id="hd-capPct" label={name('hdCapPct')} value={f.capPct} onChange={(capPct) => set({ capPct })} />}
+              {joint && f.member !== f.spouseChurch && !f.spouseOtherBody && <Check id="hd-noKirchgeld" label={name('hdNoKirchgeld')} on={f.noKirchgeld} onChange={(noKirchgeld) => set({ noKirchgeld })} />}
             </>
           )}
         </section>

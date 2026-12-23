@@ -4,7 +4,7 @@ import type { ProfileQuestion, TaxAssessment } from './tax-service';
 import { t, type Key } from './i18n';
 import { Button } from './ui';
 import { firstFacts, firstFields } from './foral';
-import { Input } from './screens/Quarters';
+import { Input, Money, name } from './screens/Quarters';
 
 /** A list of ages typed as "34, 7": the numbers given, nothing assumed for the rest. */
 const ages = (s: string) =>
@@ -19,6 +19,12 @@ const amount = (s: string): number | undefined => {
   if (x === '') return undefined;
   const n = Number(x);
   return Number.isFinite(n) && n >= 0 ? n : undefined;
+};
+
+/** Gains less losses: they can be below zero. */
+const signed = (s: string): number | undefined => {
+  const n = amount(s.trim().replace(/^-/, ''));
+  return n === undefined ? undefined : s.trim().startsWith('-') ? -n : n;
 };
 
 /** A date from a date input (YYYY-MM-DD), or nothing: the service checks it is a real date. */
@@ -36,23 +42,43 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
   const [people, setPeople] = useState<Record<string, { disability?: number; assistance?: boolean; alone?: boolean }>>({});
   const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
   const [deNoKids, setDeNoKids] = useState(false);
-  const [deJoint, setDeJoint] = useState(false);
+  const [deNoPersonal, setDeNoPersonal] = useState(false);
+  // Spain: an individual return, stated and never assumed.
+  const [individual, setIndividual] = useState(false);
   useEffect(() => {
     setText({});
     setNoFamily(false);
     setPeople({});
     setDeNoKids(false);
+    setDeNoPersonal(false);
+    setIndividual(false);
     setEsFlags({ reduced: false, noBonus: false });
   }, [assessment.token]);
   const qs = assessment.questions;
   if (qs.length === 0 && assessment.notModelled.length === 0) return null;
   const set = (k: string, v: string) => setText((x) => ({ ...x, [k]: v }));
-  const label = (q: ProfileQuestion) => t(`q_${q.field}` as Key);
+  const asks = (q: ProfileQuestion, k: string) => q.missing?.includes(k) ?? true;
+  /** Spain: whether the people of the household are still to be told. */
+  const counts = (q: ProfileQuestion) => ['you', 'descendants', 'ascendants'].some((k) => asks(q, k));
+  const label = (q: ProfileQuestion) => q.kind === 'other-income-de' ? name('hdOtherIncome') : t((q.kind === 'activity-es' && !asks(q, 'bonuses') ? 'pfSavings' : `q_${q.field}`) as Key);
   const option = (q: ProfileQuestion, o: string) => (q.field === 'region' ? pack.regions?.find((r) => r.id === o)?.name ?? o : t(`opt_${o.replace('-', '_')}` as Key));
 
   // Álava, Gipuzkoa and Navarra: their own profit and instalments.
   const region = String(lives ?? profile.region ?? '');
   const regime = text.regime || String(profile.regime ?? 'simplified');
+
+  type Facts = Record<string, unknown>;
+  const facts = (x: unknown): Facts => (x && typeof x === 'object' ? (x as Facts) : {});
+  const home = facts(profile.household), spouseSaid = home.spouse as Facts | undefined, incomeSaid = facts(profile.otherIncome), deSaid = facts(profile.de);
+  const typed = (k: string) => amount(text[k] ?? '');
+  const put = (k: string, v: unknown): Facts => (v === undefined ? {} : { [k]: v });
+  // Germany: with other income, or a spouse with income, its deductions and the personal ones decide what the activity adds.
+  const joint = !!spouseSaid || text.dePartner === 'joint';
+  const general = typed('otherIncome') ?? (incomeSaid.general as number | undefined) ?? 0;
+  const spouseIncome = typed('deSpouseIncome') ?? (spouseSaid?.income as number | undefined);
+  const besides = general > 0 || (joint && (spouseIncome ?? 0) > 0);
+  const church = String(lives ?? profile.region ?? 'none').startsWith('church') || text.region?.startsWith('church') || spouseSaid?.church === true || text.deSpouseChurch === 'yes';
+  const insurer = ['', 'statutory'].includes(text.deHealth || String(facts(deSaid.health).kind ?? ''));
 
   const collect = (): Record<string, unknown> => {
     const out: Record<string, unknown> = { ...profile };
@@ -65,9 +91,12 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
       } else if (q.kind === 'date') {
         const d = date(text[q.field] ?? '');
         if (d) out[q.field] = d;
-      } else if (q.kind === 'other-income-es' || q.kind === 'other-income-de') {
-        const n = amount(text.otherIncome ?? '');
-        if (n !== undefined) out.otherIncome = { general: n };
+      } else if (q.kind === 'other-income-es') {
+        const said = { ...put('general', typed('otherIncome')), ...put('rentas', typed('rentas')), ...put('wages', typed('wages')), ...put('art20', typed('art20')) };
+        if (Object.keys(said).length) out.otherIncome = { ...incomeSaid, ...said };
+      } else if (q.kind === 'other-income-de') {
+        const said = { ...put('general', typed('otherIncome')), ...put('deductions', typed('otherDeductions')), ...put('otherProvisions', typed('otherInsurances')), ...put('exemptShares', typed('otherExempt')) };
+        if (Object.keys(said).length) out.otherIncome = { ...incomeSaid, ...said };
       } else if (q.kind === 'household-es') {
         const age = amount(text.hhAge ?? '');
         const kids = ages(text.hhChildren ?? '');
@@ -77,24 +106,28 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
           return { ...(p.disability ? { disability: p.disability } : {}), ...(p.disability && p.assistance ? { assistance: true } : {}), ...(p.alone ? { shared: false } : {}) };
         };
         const you = { ...(age !== undefined ? { age: Math.floor(age) } : {}), ...more('you') };
-        if (Object.keys(you).length || kids.length || parents.length)
+        if (Object.keys(you).length || kids.length || parents.length || individual || noFamily)
           out.household = {
+            ...home,
+            // Whoever was already stated stays: "nobody" answers only for what was not.
+            ...(noFamily ? { descendants: home.descendants ?? [], ascendants: home.ascendants ?? [] } : {}),
+            ...(individual || noFamily ? { joint: home.joint ?? { mode: 'individual' } } : {}),
             ...(Object.keys(you).length ? { you } : {}),
             ...(kids.length ? { descendants: kids.map((a, i) => ({ age: a, ...more(`child-${i}`) })) } : {}),
             ...(parents.length ? { ascendants: parents.map((a, i) => ({ age: a, ...more(`parent-${i}`) })) } : {}),
           };
-        // Stated, not assumed: an individual return with nobody in the household to count.
-        else if (noFamily) out.household = {};
       } else if (q.kind === 'household-de') {
-        // Germany: the age (childless care surcharge) and the children; with none, an individual return.
-        const age = amount(text.hhAge ?? '');
+        // Germany: the age (childless care surcharge), the children and the partner; what is not said stays unknown.
+        const age = typed('hhAge');
         const kids = ages(text.hhChildren ?? '');
-        // Joint assessment (§§ 26, 26b EStG): only with the spouse's income stated, never assumed zero.
-        const spouseIncome = amount(text.deSpouseIncome ?? '');
-        // The spouse's church (church tax on their share, special Kirchgeld): only as stated; unknown stays absent.
         const spouseChurch = text.deSpouseChurch === 'yes' ? true : text.deSpouseChurch === 'no' ? false : undefined;
-        if (age !== undefined && (kids.length || deNoKids) && (!deJoint || spouseIncome !== undefined))
-          out.household = { age: Math.floor(age), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : { children: [] }), ...(deJoint ? { spouse: { income: spouseIncome, ...(spouseChurch === undefined ? {} : { church: spouseChurch }) } } : {}) };
+        const cover = text.deSpouseHealth === 'statutory' ? { health: 'statutory' } : text.deSpouseHealth === 'private' && typed('deSpouseHealthIncome') !== undefined ? { health: 'private', healthIncome: typed('deSpouseHealthIncome') } : {};
+        // Joint assessment (§§ 26, 26b EStG): only with the spouse's income stated, never assumed zero.
+        const partner: Facts = joint
+          ? spouseIncome === undefined ? {} : { spouse: { ...spouseSaid, income: spouseIncome, ...put('deductions', typed('deSpouseDeductions')), ...put('otherProvisions', typed('deSpouseInsurances')), ...put('church', spouseChurch), ...cover } }
+          : text.dePartner === 'none' ? { partner: 'none' } : text.dePartner === 'separate' || (home.partner && Object.keys(cover).length) ? { partner: { ...facts(home.partner), ...cover } } : {};
+        const said = { ...(age === undefined ? {} : { age: Math.floor(age) }), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : deNoKids ? { children: [] } : {}), ...partner };
+        if (Object.keys(said).length) out.household = { ...home, ...said };
       } else if (q.kind === 'activity-de') {
         // Only a complete answer is sent: the service refuses a health or pension kind without its amounts.
         const trade = text.deTrade;
@@ -111,7 +144,9 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
           : health === 'employee' ? { kind: 'employee' } : undefined;
         const p = pension === 'none' ? { kind: 'none' } : pension === 'compulsory' ? { kind: 'compulsory' } : pension === 'voluntary' && pensionAmount !== undefined ? { kind: 'voluntary', amount: pensionAmount } : undefined;
         if ((trade === 'no' || (trade === 'yes' && multiplier !== undefined)) && h && p)
-          out.de = { trade: trade === 'yes', ...(trade === 'yes' ? { multiplierPct: multiplier } : {}), health: h, pension: p };
+          out.de = { ...deSaid, trade: trade === 'yes', ...(trade === 'yes' ? { multiplierPct: multiplier } : {}), health: h, pension: p };
+        const insurances = typed('deInsurances');
+        if (deNoPersonal || (insurances !== undefined && deSaid.personal)) out.de = { ...facts(out.de), personal: { ...facts(deSaid.personal), ...put('otherProvisions', insurances) } };
       } else if (q.kind === 'activity-es') {
         // Only what was answered: the alta counts as the year's alta when it falls in it.
         const year = typeof profile.year === 'number' ? profile.year : new Date().getFullYear();
@@ -122,7 +157,9 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
         if (alta && Number(alta.slice(0, 4)) === year) reta.from = alta;
         if (baja && Number(baja.slice(0, 4)) === year) reta.to = baja;
         if (esFlags.reduced && alta) reta.reduced = { alta, ...(monthly !== undefined ? { monthly } : {}) };
-        const es = { ...(esFlags.noBonus ? { bonuses: 'none' } : {}), ...(Object.keys(reta).length ? { reta } : {}) };
+        const yields = typed('esYields'), gains = signed(text.esGains ?? '');
+        const savings = yields !== undefined && gains !== undefined ? { savings: { ...facts(facts(profile.es).savings), yieldsCents: Math.round(yields * 100), gainsCents: Math.round(gains * 100) } } : {};
+        const es = { ...savings, ...(esFlags.noBonus ? { bonuses: 'none' } : {}), ...(Object.keys(reta).length ? { reta } : {}) };
         // The quarters and other facts already given for Spain stay.
         if (Object.keys(es).length) out.es = { ...((out.es as object | undefined) ?? {}), ...es };
       } else if (q.kind === 'foral-es') {
@@ -132,6 +169,8 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
     }
     return out;
   };
+
+  const money = (id: string, k: string, field: string) => <Money id={id} label={name(field)} value={text[k] ?? ''} onChange={(v) => set(k, v)} />;
 
   return (
     <div className="card" data-testid="profile-form">
@@ -159,11 +198,31 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
               ))}
             </select>
           )}
-          {(q.kind === 'other-income-es' || q.kind === 'other-income-de') && (
+          {(q.kind === 'other-income-es' || q.kind === 'other-income-de') && asks(q, 'general') && (
             <input inputMode="decimal" data-testid="q-otherIncome" placeholder={t('profileUnknown')} value={text.otherIncome ?? ''} onChange={(e) => set('otherIncome', e.target.value)} />
           )}
+          {q.kind === 'other-income-es' && (
+            <>
+              {asks(q, 'rentas') && money('q-other-rentas', 'rentas', region === 'NC' || region === 'VI' || region === 'SS' ? 'foRentas' : 'rentas')}
+              {(q.missing?.includes('wages') || (typed('rentas') ?? 0) > 0) && money('q-other-wages', 'wages', 'wagesOf')}
+              {(q.missing?.includes('art20') || (typed('rentas') ?? 0) > 0) && money('q-other-art20', 'art20', 'art20')}
+            </>
+          )}
+          {q.kind === 'other-income-de' && (
+            <>
+              {(q.missing?.includes('deductions') || general > 0) && money('q-other-deductions', 'otherDeductions', 'hdOtherDeductions')}
+              {(q.missing?.includes('deductions') || general > 0) && money('q-other-insurances', 'otherInsurances', 'hdInsurances')}
+              {(q.missing?.includes('exemptShares') || (besides && church)) && money('q-other-exempt', 'otherExempt', 'hdExempt')}
+            </>
+          )}
           {q.kind === 'foral-es' && firstFields(text, region, regime).map((f) => <Input key={f.k} id={`q-${f.k}`} field={f} value={text[f.k]} onChange={(v) => set(f.k, v)} />)}
-          {q.kind === 'activity-es' && (
+          {q.kind === 'activity-es' && (asks(q, 'savings') || asks(q, 'savings.yieldsCents') || asks(q, 'savings.gainsCents')) && (
+            <>
+              {money('q-es-yields', 'esYields', 'savingsYields')}
+              {money('q-es-gains', 'esGains', 'savingsGains')}
+            </>
+          )}
+          {q.kind === 'activity-es' && asks(q, 'bonuses') && (
             <>
               <input type="date" data-testid="q-es-alta" aria-label={t('esAlta')} title={t('esAlta')} value={text.esAlta ?? ''} onChange={(e) => set('esAlta', e.target.value)} />
               <span className="tiny muted">{t('esAlta')}</span>
@@ -184,27 +243,49 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
           )}
           {q.kind === 'household-de' && (
             <>
-              <input inputMode="numeric" data-testid="q-hh-age" placeholder={t('hhAge')} value={text.hhAge ?? ''} onChange={(e) => set('hhAge', e.target.value)} />
-              <input data-testid="q-hh-children" placeholder={t('hhChildren')} value={text.hhChildren ?? ''} onChange={(e) => set('hhChildren', e.target.value)} />
-              <label className="row tiny">
-                <input type="checkbox" data-testid="q-de-nokids" checked={deNoKids} onChange={(e) => setDeNoKids(e.target.checked)} />
-                <span className="grow">{t('deNoChildren')}</span>
-              </label>
-              <label className="row tiny">
-                <input type="checkbox" data-testid="q-de-joint" checked={deJoint} onChange={(e) => setDeJoint(e.target.checked)} />
-                <span className="grow">{t('deJoint')}</span>
-              </label>
-              {deJoint && <input inputMode="decimal" data-testid="q-de-spouse-income" placeholder={t('deSpouseIncome')} value={text.deSpouseIncome ?? ''} onChange={(e) => set('deSpouseIncome', e.target.value)} />}
-              {deJoint && (
+              {asks(q, 'age') && <input inputMode="numeric" data-testid="q-hh-age" placeholder={t('hhAge')} value={text.hhAge ?? ''} onChange={(e) => set('hhAge', e.target.value)} />}
+              {asks(q, 'children') && (
+                <>
+                  <input data-testid="q-hh-children" placeholder={t('hhChildren')} value={text.hhChildren ?? ''} onChange={(e) => set('hhChildren', e.target.value)} />
+                  <label className="row tiny">
+                    <input type="checkbox" data-testid="q-de-nokids" checked={deNoKids} onChange={(e) => setDeNoKids(e.target.checked)} />
+                    <span className="grow">{t('deNoChildren')}</span>
+                  </label>
+                </>
+              )}
+              {asks(q, 'partner') && (
+                <select data-testid="q-de-partner" aria-label={name('dePartner')} value={text.dePartner ?? ''} onChange={(e) => set('dePartner', e.target.value)}>
+                  <option value="">{name('dePartner')}</option>
+                  {['none', 'separate', 'joint'].map((o) => <option key={o} value={o}>{t(`dePartner_${o}` as Key)}</option>)}
+                </select>
+              )}
+              {joint && (spouseSaid?.income === undefined || q.missing?.includes('spouse.income')) && money('q-de-spouse-income', 'deSpouseIncome', 'hdSpouseIncome')}
+              {joint && (q.missing?.includes('spouse.deductions') || (spouseSaid?.deductions === undefined && (spouseIncome ?? 0) > 0)) && (
+                <>
+                  {money('q-de-spouse-deductions', 'deSpouseDeductions', 'hdSpouseDeductions')}
+                  {money('q-de-spouse-insurances', 'deSpouseInsurances', 'hdInsurances')}
+                </>
+              )}
+              {joint && spouseSaid?.church === undefined && (
                 <select data-testid="q-de-spouse-church" aria-label={t('deSpouseChurch')} value={text.deSpouseChurch ?? ''} onChange={(e) => set('deSpouseChurch', e.target.value)}>
                   <option value="">{t('deSpouseChurch')}</option>
                   <option value="no">{t('deSpouseChurchNo')}</option>
                   <option value="yes">{t('deSpouseChurchYes')}</option>
                 </select>
               )}
+              {insurer && (text.dePartner === 'joint' || text.dePartner === 'separate' || q.missing?.some((x) => x.endsWith('.health'))) && (
+                <>
+                  <select data-testid="q-de-spouse-health" aria-label={name('spouseHealth')} value={text.deSpouseHealth ?? ''} onChange={(e) => set('deSpouseHealth', e.target.value)}>
+                    <option value="">{name('spouseHealth')}</option>
+                    <option value="statutory">{t('inHealthStatutory')}</option>
+                    <option value="private">{t('inSpousePrivate')}</option>
+                  </select>
+                  {text.deSpouseHealth === 'private' && money('q-de-spouse-health-income', 'deSpouseHealthIncome', 'spouseHealthIncome')}
+                </>
+              )}
             </>
           )}
-          {q.kind === 'activity-de' && (
+          {q.kind === 'activity-de' && ['trade', 'health', 'pension'].some((k) => asks(q, k)) && (
             <>
               <select data-testid="q-de-trade" aria-label={t('deTrade')} value={text.deTrade ?? ''} onChange={(e) => set('deTrade', e.target.value)}>
                 <option value="">{t('deTrade')}</option>
@@ -240,8 +321,19 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
               )}
             </>
           )}
+          {q.kind === 'activity-de' && (q.missing?.includes('personal') || (besides && deSaid.personal === undefined)) && (
+            <>
+              <label className="row tiny">
+                <input type="checkbox" data-testid="q-de-nopersonal" checked={deNoPersonal} onChange={(e) => setDeNoPersonal(e.target.checked)} />
+                <span className="grow">{t('deNoPersonal')}</span>
+              </label>
+              {deNoPersonal && money('q-de-insurances', 'deInsurances', 'hdInsurancesOwn')}
+            </>
+          )}
           {q.kind === 'household-es' && (
             <>
+              {counts(q) && (
+                <>
               <input inputMode="numeric" data-testid="q-hh-age" placeholder={t('hhAge')} value={text.hhAge ?? ''} onChange={(e) => set('hhAge', e.target.value)} />
               <input data-testid="q-hh-children" placeholder={t('hhChildren')} value={text.hhChildren ?? ''} onChange={(e) => set('hhChildren', e.target.value)} />
               <input data-testid="q-hh-parents" placeholder={t('hhParents')} value={text.hhParents ?? ''} onChange={(e) => set('hhParents', e.target.value)} />
@@ -277,10 +369,20 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
                   </div>
                 );
               })}
-              <label className="row tiny">
-                <input type="checkbox" data-testid="q-hh-none" checked={noFamily} onChange={(e) => setNoFamily(e.target.checked)} />
-                <span className="grow">{t('hhNone')}</span>
-              </label>
+                </>
+              )}
+              {asks(q, 'joint') && !noFamily && (
+                <label className="row tiny">
+                  <input type="checkbox" data-testid="q-hh-individual" checked={individual} onChange={(e) => setIndividual(e.target.checked)} />
+                  <span className="grow">{t('hhIndividual')}</span>
+                </label>
+              )}
+              {counts(q) && (
+                <label className="row tiny">
+                  <input type="checkbox" data-testid="q-hh-none" checked={noFamily} onChange={(e) => setNoFamily(e.target.checked)} />
+                  <span className="grow">{t(asks(q, 'joint') && asks(q, 'descendants') ? 'hhNone' : 'hhNobodyElse')}</span>
+                </label>
+              )}
             </>
           )}
         </div>

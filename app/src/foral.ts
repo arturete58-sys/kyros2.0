@@ -28,19 +28,21 @@ export const SECTIONS: { title: 'faYou' | 'foActivity' | 'foPaid' | 'foHome' | '
     fields: [
       { k: 'age', type: 'int' },
       ...degree('foDegree'),
-      { k: 'foWages', type: 'money', optional: true },
-      { k: 'foOther', type: 'money', optional: true },
-      { k: 'savingsYields', type: 'money', optional: true },
-      { k: 'savingsGains', type: 'money', optional: true },
-      { k: 'foJoint', type: 'choice', options: ['j-none', 'j-spouse', 'j-children'] },
+      // Asked even when there is none: with any of them the activity owes more.
+      { k: 'foWages', type: 'money' },
+      { k: 'foOther', type: 'money' },
+      { k: 'foRentas', type: 'money' },
+      { k: 'savingsYields', type: 'money' },
+      { k: 'savingsGains', type: 'money' },
+      { k: 'foJoint', type: 'choice', options: ['j-unsaid', 'j-none', 'j-spouse', 'j-children'] },
       { k: 'unit', type: 'flag', when: (r) => r.foJoint === 'j-spouse' || r.foJoint === 'j-children' },
       { k: 'livesWithOtherParent', type: 'flag', when: (r) => r.foJoint === 'j-children' },
       { k: 'spAge', type: 'int', when: (r) => r.foJoint === 'j-spouse' },
       ...degree('foSpDegree', (r) => r.foJoint === 'j-spouse'),
-      { k: 'foSpWages', type: 'money', optional: true, when: (r) => r.foJoint === 'j-spouse' },
-      { k: 'foSpOther', type: 'money', optional: true, when: (r) => r.foJoint === 'j-spouse' },
-      { k: 'spYields', type: 'money', optional: true, when: (r) => r.foJoint === 'j-spouse' },
-      { k: 'spGains', type: 'money', optional: true, when: (r) => r.foJoint === 'j-spouse' },
+      { k: 'foSpWages', type: 'money', when: (r) => r.foJoint === 'j-spouse' },
+      { k: 'foSpOther', type: 'money', when: (r) => r.foJoint === 'j-spouse' },
+      { k: 'spYields', type: 'money', when: (r) => r.foJoint === 'j-spouse' },
+      { k: 'spGains', type: 'money', when: (r) => r.foJoint === 'j-spouse' },
     ],
   },
   {
@@ -132,23 +134,25 @@ export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<
   const negative = ([k, v]: [string, unknown]) => typeof v === 'number' && v < 0 && !['savingsYields', 'savingsGains', 'spYields', 'spGains', 'foAssets', 'foBefore'].includes(k);
   const bad = Object.entries(x).find(negative);
   if (bad) throw new FormGap(bad[0]);
+  if (String(x.foJoint) === 'j-unsaid') throw new FormGap('foJoint');
   const joint = x.foJoint === 'j-none' ? undefined : String(x.foJoint).slice(2);
   if (joint && !x.unit) throw new FormGap('unit');
   if (x.foStartedOn && !String(x.foStartedOn).startsWith(`${year}-`)) throw new FormGap('foStartedOn');
   const cents = (v?: number) => Math.round((v ?? 0) * 100);
   const sum = (...v: (number | undefined)[]) => Math.round(v.reduce<number>((a, y) => a + (y ?? 0), 0) * 100) / 100;
-  const savings = [x.savingsYields, x.savingsGains, x.spYields, x.spGains].some((v) => v !== undefined);
   const relative = (r: Row) => {
     const y = read(relatives(region), r);
     return { age: y.fAge, ...(y.fRight === 'right-both' ? { shared: true } : { shared: false, of: y.fRight === 'right-you' ? 'you' : 'spouse' }), ...degreeOf(y.foDegree), ...(y.fHasIncome ? { income: { general: y.fGeneral, files: y.fFiles } } : {}) };
   };
   const household = {
     you: { age: x.age, ...degreeOf(x.foDegree ?? x.foDegreeNc) },
-    ...(f.children.length ? { descendants: f.children.map(relative) } : {}),
-    ...(f.parents.length ? { ascendants: f.parents.map(relative) } : {}),
+    // An empty list states that there is nobody, as the screen says.
+    descendants: f.children.map(relative),
+    ascendants: f.parents.map(relative),
+    ...(joint ? {} : { joint: { mode: 'individual' } }),
     ...(joint === 'children' ? { joint: { mode: 'monoparental', unit: true, livesWithOtherParent: !!x.livesWithOtherParent } } : {}),
     ...(joint === 'spouse'
-      ? { joint: { mode: 'biparental', unit: true, spouse: { age: x.spAge, ...degreeOf(x.foSpDegree ?? x.foSpDegreeNc), general: sum(x.foSpWages, x.foSpOther), ...(region === 'NC' ? { wages: x.foSpWages ?? 0 } : {}), ...(savings ? { savings: { yieldsCents: cents(x.spYields), gainsCents: cents(x.spGains) } } : {}) } } }
+      ? { joint: { mode: 'biparental', unit: true, spouse: { age: x.spAge, ...degreeOf(x.foSpDegree ?? x.foSpDegreeNc), general: sum(x.foSpWages, x.foSpOther), ...(region === 'NC' ? { wages: x.foSpWages ?? 0 } : {}), savings: { yieldsCents: cents(x.spYields), gainsCents: cents(x.spGains) } } } }
       : {}),
     ...(x.foDependent ? { dependentActivity: true } : {}),
   };
@@ -173,10 +177,10 @@ export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<
     ...rest,
     regime: method === 'normal' ? 'normal' : 'simplified',
     household,
-    otherIncome: { general, wages: x.foWages ?? 0 },
+    otherIncome: { general, wages: x.foWages ?? 0, rentas: x.foRentas },
     es: {
       ...(reta !== undefined ? { reta } : {}), ...(bonuses !== undefined ? { bonuses } : {}), ...(vat !== undefined ? { vat } : {}), ...(quarters !== undefined ? { prepayment: { quarters } } : {}),
-      ...(savings ? { savings: { yieldsCents: cents(x.savingsYields), gainsCents: cents(x.savingsGains) } } : {}),
+      savings: { yieldsCents: cents(x.savingsYields), gainsCents: cents(x.savingsGains) },
       foral: foral ?? {},
     },
   };

@@ -10,7 +10,7 @@ test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
 
 const base = {
   jurisdiction: 'es', region: 'MD', year: 2026, activity: 'software', client: 'consumer-local', regime: 'simplified', revenue: 40_000, expenses: 6_000, vatScope: 'domestic', socialBase: 'minimum',
-  household: { you: { age: 40 } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'consumer-local' }, es: { bonuses: 'none', deductions: { confirmed: true }, regionalDeductions: { claims: [] } },
+  household: { you: { age: 40 }, descendants: [], ascendants: [], joint: { mode: 'individual' } }, otherIncome: { general: 0, rentas: 0 }, setup: { activity: 'software', client: 'consumer-local' }, es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true }, regionalDeductions: { claims: [] } },
 };
 async function open(page: Page, link: string, profile: object = base) {
   await madeUpMainnet(page);
@@ -45,7 +45,7 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
   await id(page, `${a}vInput`).fill('4000');
   await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
   await id(page, 'objective-work').click();
-  await expect(id(page, 'objective-gap')).toContainText('IVA que cobras');
+  await expect(id(page, 'objective-gap')).toContainText('que cobras en tus facturas');
   await four(page, 'objective-oCharged', ['100', '2000', '3000', '2000']);
   await fill(page, { 'objective-lastYearNet': '20000', 'objective-yRevenue': '80000', 'objective-yPurchases': '30000', 'objective-yPeople': '3' });
   await id(page, 'objective-work').click();
@@ -56,6 +56,46 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
   await expect(id(page, 'objective-reserve')).toContainText('13,23');
   await id(page, 'objective-split').click();
   await expect(id(page, 'objective-answer')).toHaveCount(0);
+});
+
+test('módulos in Melilla: the IPSI on their yield in place of the simplified VAT', async ({ page }) => {
+  await open(page, 'objective', { ...base, region: 'ML', es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true } } });
+  await pick(page, 'cafeterías', 'e672_1');
+  const a = 'objective-oActivities-0-';
+  await expect(id(page, `${a}oVat`)).toHaveCount(0);
+  await id(page, `${a}oIpsi`).selectOption('ipsi-bars');
+  await fill(page, { [`${a}u_powerKW`]: '20', [`${a}u_tables`]: '5', [`${a}u_machinesA`]: '0', [`${a}u_machinesB`]: '2', [`${a}oStaffLastYear`]: '2' });
+  for (const n of [0, 1]) {
+    await id(page, `${a}oEmployees-add`).click();
+    await id(page, `${a}oEmployees-${n}-wHours`).fill('1800');
+  }
+  await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
+  await four(page, 'objective-oCharged', ['100', '200', '300', '200']);
+  await id(page, 'objective-work').click();
+  // 33,475.62 by 1.5 at 1 %: 502.13, a quarter of it each time.
+  await expect(id(page, 'objective-vat-1')).toContainText('125,53');
+  await expect(id(page, 'objective-vat-4')).toContainText('125,54');
+  await expect(id(page, 'form131-1')).toContainText('535,61');
+});
+
+test('módulos in the Canary Islands: the simplified scheme of the IGIC on the form 420', async ({ page }) => {
+  await open(page, 'objective', { ...base, region: 'CN', es: { bonuses: 'none', savings: { yieldsCents: 0, gainsCents: 0 }, deductions: { confirmed: true } } });
+  await pick(page, 'cafeterías', 'e672_1');
+  const a = 'objective-oActivities-0-';
+  await id(page, `${a}oVat`).check();
+  await expect(id(page, `${a}vForeign`)).toHaveCount(0);
+  await fill(page, { [`${a}u_powerKW`]: '20', [`${a}u_tables`]: '5', [`${a}u_machinesA`]: '0', [`${a}u_machinesB`]: '2', [`${a}oStaffLastYear`]: '2', [`${a}vInput`]: '3000' });
+  for (const n of [0, 1]) {
+    await id(page, `${a}oEmployees-add`).click();
+    await id(page, `${a}oEmployees-${n}-wHours`).fill('1800');
+  }
+  await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
+  await four(page, 'objective-oCharged', ['900', '1400', '2100', '1400']);
+  await id(page, 'objective-work').click();
+  // 12 % of 8,850.05 on account and the rest of 5,761.55 in January.
+  await expect(page.getByTestId('objective-answer')).toContainText('420');
+  await expect(id(page, 'objective-vat-1')).toContainText('1062,01');
+  await expect(id(page, 'objective-vat-4')).toContainText('2575,52');
 });
 
 test('módulos in farming: the products by their official names, and the farming system of contributions', async ({ page }) => {
@@ -262,6 +302,31 @@ test('crypto-assets: fees in USDC, bitcoin sold by the order of purchase and a l
   // 4,143 less the 1,093.13 the activity adds.
   await expect(id(page, 'cr-apart')).toContainText('3049,87');
   await expect(id(page, 'cr-reserve')).toContainText('18,19');
+});
+
+test('crypto-assets: staking to the savings base, an airdrop to the general base, and lending never signed', async ({ page }) => {
+  await open(page, 'crypto');
+  const add = async (i: number, kind: string, x: Record<string, string>, reward?: string) => {
+    await id(page, 'cr-moves-add').click();
+    await id(page, `cr-moves-${i}-cKind`).selectOption(`c-${kind}`);
+    if (reward) await id(page, `cr-moves-${i}-cReward`).selectOption(`cr-${reward}`);
+    await fill(page, Object.fromEntries(Object.entries(x).map(([k, v]) => [`cr-moves-${i}-${k}`, v])));
+  };
+  await add(0, 'buy', { cDate: '2023-04-10', cAsset: 'BTC', cAmount: '0,5', cEuros: '10000' });
+  await add(1, 'buy', { cDate: '2026-01-15', cAsset: 'BTC', cAmount: '0,5', cEuros: '40000' });
+  await add(2, 'sell', { cDate: '2026-06-10', cAsset: 'BTC', cAmount: '0,75', cEuros: '52500' });
+  await add(3, 'yield', { cDate: '2026-07-01', cAsset: 'ETH', cAmount: '0,1', cEuros: '300', cMarket: 'Kraken' }, 'staking');
+  await add(4, 'yield', { cDate: '2026-07-01', cAsset: 'XYZ', cAmount: '10', cEuros: '200', cMarket: 'Kraken' }, 'airdrop');
+  await id(page, 'cr-work').click();
+  // 22,500 and 300 in the savings base, 200 in the general one: 14.23 % and 4 points (case 44 b).
+  await expect(id(page, 'cr-es-yields')).toContainText('300,00');
+  await expect(id(page, 'cr-es-general')).toContainText('200,00');
+  await expect(id(page, 'cr-es-tax')).toContainText('4668,00');
+  await expect(id(page, 'cr-reserve')).toContainText('18,23');
+  await id(page, 'cr-moves-3-cReward').selectOption('cr-lending');
+  await id(page, 'cr-work').click();
+  await expect(id(page, 'cr-unbacked')).toBeVisible();
+  await expect(id(page, 'cr-reserve')).toHaveCount(0);
 });
 
 test('Canarias: the reserve for investments and new equipment take off the tax due', async ({ page }) => {

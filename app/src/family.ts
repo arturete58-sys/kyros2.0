@@ -19,12 +19,17 @@ export interface FamilyForm {
   disability: string;
   assistance: boolean;
   otherIncome: string;
+  /** All of it before reductions, and the salary in it with its reduction (arts. 20 and 32.2 LIRPF). */
+  rentas: string;
+  wages: string;
+  art20: string;
   savingsYields: string;
   savingsGains: string;
   children: Row[];
   parents: Row[];
   childMaintenance: string;
-  joint: '' | 'biparental' | 'monoparental';
+  /** '' not said; individual: stated, without comparing it. */
+  joint: '' | 'individual' | 'biparental' | 'monoparental';
   unit: boolean;
   livesWithOtherParent: boolean;
   spAge: string;
@@ -60,7 +65,7 @@ export interface FamilyForm {
   regional: RegionalForm[];
 }
 export const emptyFamily = (): FamilyForm => ({
-  age: '', disability: '0', assistance: false, otherIncome: '', savingsYields: '', savingsGains: '', children: [], parents: [], childMaintenance: '', joint: '', unit: false, livesWithOtherParent: false,
+  age: '', disability: '0', assistance: false, otherIncome: '', rentas: '', wages: '', art20: '', savingsYields: '', savingsGains: '', children: [], parents: [], childMaintenance: '', joint: '', unit: false, livesWithOtherParent: false,
   spAge: '', spDisability: '0', spAssistance: false, spIncome: '', spYields: '', spGains: '', netWork: '', spNetWork: '', reductions: [], spReductions: [], deductions: [], spDeductions: [], met: false,
   maternity: [], maternityAdvance: '', family: [], altaFrom: '1', altaTo: '12', famBenefitFrom: '', famBenefitTo: '', contributions: '', familyAdvance: '', withoutActivity: '', irregular: '', artistic: '', artistic1: '', artistic2: '', artistic3: '',
   othersBases: '', members: '', regional: [],
@@ -383,21 +388,25 @@ export function regionalClaim(c: RegionalForm, d: RegionalDeduction): Record<str
 /** The profile's facts for the tax service, with what this form says in place of what was said before about the same. */
 export function familyFacts(f: FamilyForm, base: Record<string, unknown>, catalogue: RegionalDeduction[] | undefined): Record<string, unknown> {
   const own = (age: string, disability: string, assistance: boolean, k: string) => clean({ age: whole(age, k), disability: Number(disability) || undefined, assistance: disability === '33' && assistance ? true : undefined });
-  const savings = typed(f.savingsYields) || typed(f.savingsGains) || typed(f.spYields) || typed(f.spGains) || f.children.some((r) => typed(String(r.fSavings ?? '')) && r.fHasIncome === 'yes');
-  const cents = (s: string, k: string) => (typed(s) ? Math.round(signed(s, k) * 100) : 0);
-  if (f.joint && !f.unit) throw new FormGap('unit');
+  const cents = (s: string, k: string) => {
+    if (!typed(s)) throw new FormGap(k);
+    return Math.round(signed(s, k) * 100);
+  };
+  if (!f.joint) throw new FormGap('foJoint');
+  if (f.joint !== 'individual' && !f.unit) throw new FormGap('unit');
   const mine = deductionFacts(f.deductions, f.met), theirs = f.joint === 'biparental' ? deductionFacts(f.spDeductions, f.met) : {};
   const spReductions = f.joint === 'biparental' ? reductionFacts(f.spReductions, f.spNetWork) : undefined;
-  const joint = !f.joint
-    ? undefined
+  const joint = f.joint === 'individual'
+    ? { mode: 'individual' }
     : f.joint === 'monoparental'
       ? { mode: 'monoparental', unit: true, livesWithOtherParent: f.livesWithOtherParent }
-      : { mode: 'biparental', unit: true, spouse: { ...own(f.spAge, f.spDisability, f.spAssistance, 'spAge'), general: euros(f.spIncome, 'spIncome'), ...(savings ? { savings: { yieldsCents: cents(f.spYields, 'spYields'), gainsCents: cents(f.spGains, 'spGains') } } : {}), ...(spReductions ? { reductions: spReductions } : {}), ...theirs } };
+      : { mode: 'biparental', unit: true, spouse: { ...own(f.spAge, f.spDisability, f.spAssistance, 'spAge'), general: euros(f.spIncome, 'spIncome'), savings: { yieldsCents: cents(f.spYields, 'spYields'), gainsCents: cents(f.spGains, 'spGains') }, ...(spReductions ? { reductions: spReductions } : {}), ...theirs } };
   const household = {
     you: own(f.age, f.disability, f.assistance, 'age'),
-    ...(f.children.length ? { descendants: f.children.map((r) => person(r, CHILD)) } : {}),
-    ...(f.parents.length ? { ascendants: f.parents.map((r) => person(r, PARENT)) } : {}),
-    ...(joint ? { joint } : {}),
+    // Always both lists, even empty: in Ceuta and Melilla the service needs to be told that there is nobody.
+    descendants: f.children.map((r) => person(r, CHILD)),
+    ascendants: f.parents.map((r) => person(r, PARENT)),
+    joint,
   };
   const state = f.maternity.length || f.family.length;
   if (state && !f.withoutActivity) throw new FormGap('withoutActivity');
@@ -429,15 +438,16 @@ export function familyFacts(f: FamilyForm, base: Record<string, unknown>, catalo
   // The crypto ledger, if there is one, stays: what is typed here is the savings income outside it.
   const ledger = (before as { ledger?: unknown } | undefined)?.ledger;
   const { donations: _o, ...rest } = base;
-  const other = typed(f.otherIncome) ? euros(f.otherIncome, 'otherIncome') : 0;
+  // Asked even when there is none: with other income, or savings, the activity owes more.
+  const rentas = euros(f.rentas, 'rentas');
   return {
     ...rest,
     household,
-    otherIncome: { general: other, rentas: other },
+    otherIncome: { general: euros(f.otherIncome, 'otherIncome'), rentas, ...(rentas > 0 ? { wages: euros(f.wages, 'wagesOf'), art20: euros(f.art20, 'art20') } : {}) },
     ...(mine.donations ? { donations: mine.donations } : {}),
     es: {
       ...es,
-      ...(savings || ledger ? { savings: { ...(ledger ? { ledger } : {}), yieldsCents: cents(f.savingsYields, 'savingsYields'), gainsCents: cents(f.savingsGains, 'savingsGains') } } : {}),
+      savings: { ...(ledger ? { ledger } : {}), yieldsCents: cents(f.savingsYields, 'savingsYields'), gainsCents: cents(f.savingsGains, 'savingsGains') },
       ...(reductions ? { reductions } : {}),
       // Both lists are sent even when empty: the owner has seen them and claims nothing else.
       deductions: mine.deductions ?? { confirmed: true },
@@ -448,6 +458,18 @@ export function familyFacts(f: FamilyForm, base: Record<string, unknown>, catalo
       ...(stateDeductions ? { stateDeductions } : {}),
     },
   };
+}
+
+/** What the profile already says, for the fields nobody has typed here yet. */
+export function startFamily(f: FamilyForm, base: Record<string, unknown>): FamilyForm {
+  const facts = (x: unknown) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {});
+  const h = facts(base.household), o = facts(base.otherIncome), s = facts(facts(base.es).savings);
+  const text = (v: unknown, per = 1) => (typeof v === 'number' ? String(v / per).replace('.', ',') : '');
+  const known: Partial<FamilyForm> = {
+    age: text(facts(h.you).age), otherIncome: text(o.general), rentas: text(o.rentas), wages: text(o.wages), art20: text(o.art20), savingsYields: text(s.yieldsCents, 100), savingsGains: text(s.gainsCents, 100),
+    joint: facts(h.joint).mode === 'individual' ? 'individual' : '',
+  };
+  return { ...f, ...Object.fromEntries(Object.entries(known).filter(([k, v]) => v && !f[k as keyof FamilyForm])) };
 }
 
 const key = (vault: string) => `kyros.family.${vault}`;

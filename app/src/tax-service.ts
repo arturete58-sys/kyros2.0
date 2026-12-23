@@ -154,9 +154,11 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'foral';
   kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
   options?: string[];
+  /** What is still missing of a household, an income or an activity (`partner`, `spouse.deductions`): only that is asked. */
+  missing?: string[];
   affects: string[];
   optional?: boolean;
 }
@@ -195,7 +197,7 @@ export interface TaxAssessment {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
     /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
-    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number } };
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
     /** Álava, Gipuzkoa and Navarra: the return by their own law. */
     foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };
@@ -262,7 +264,7 @@ export const regionalCatalogue = (region: string, year: number, lang: string) =>
 export interface ObjectiveCatalogue {
   activities: { id: string; iae: string; name: string; modules: string[]; twoKindsOfStaff: boolean; simplifiedVat: boolean; vatModules?: string[]; commissions?: boolean }[];
   farmProducts: { id: string; name: string; transformed: boolean }[];
-  farmVatKinds: { id: string; name: string }[];
+  farmVatKinds: { id: string; name: string; igic?: boolean }[];
 }
 export const spanishObjectiveActivities = (q: string) => call<ObjectiveCatalogue>('spanishObjectiveActivities', q);
 /** Whether someone is a tax resident of Spain in a year, and by what. */
@@ -289,7 +291,7 @@ export const germanMunicipalities = (q: string) => call<{ id: string; name: stri
 
 /** German statutory health funds by name, each with its add-on rate in the official list, and the date of the list. */
 /** Germany: the places of the official table of meals on trips. */
-export const germanTravelPlaces = () => call<{ place: string; name: string }[]>('germanTravelPlaces');
+export const germanTravelPlaces = (year: number) => call<{ place: string; name: string }[]>('germanTravelPlaces', year);
 export const germanHealthFunds = (q: string) => call<{ asOf: string; funds: { name: string; addOnBps: number }[] }>('germanHealthFunds', q);
 
 /** The tax profile the service computes on; only what the user gave. */

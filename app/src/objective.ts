@@ -66,10 +66,11 @@ export const ACTIVITY: Field[] = [
   { k: 'oJanuary', type: 'flag' },
   ...people('j_'),
   { k: 'oNoData', to: 'salesByQuarter', type: 'four', optional: true },
+  { k: 'oIpsi', to: 'ipsi', type: 'choice', prefix: 'ipsi-', options: ['ipsi-services', 'ipsi-bars', 'ipsi-hospitality', 'ipsi-taxi', 'ipsi-renovation', 'ipsi-housing-works', 'ipsi-electronic', 'ipsi-advertising', 'ipsi-vehicle-rental', 'ipsi-coach-transport', 'ipsi-unsaid'], when: is('melilla', 'yes') },
   { k: 'oVat', type: 'flag', when: is('simplifiedVat', 'yes') },
   ...vatOf((r) => r.oVat === 'yes' && r.simplifiedVat === 'yes'),
   { k: 'vCommissions', to: 'vat.commissions', type: 'four', optional: true, when: (r) => r.oVat === 'yes' && r.commissions === 'yes' },
-  { k: 'vForeign', to: 'vat.foreignRefunds', type: 'money', optional: true, when: on('oVat') },
+  { k: 'vForeign', to: 'vat.foreignRefunds', type: 'money', optional: true, when: (r) => r.oVat === 'yes' && r.igic !== 'yes' },
 ];
 const chosen = (list: { id: string; name: string }[]) => ({ options: list.map((x) => x.id), names: Object.fromEntries(list.map((x) => [x.id, x.name])) });
 const farm = (c: ObjectiveCatalogue): Field[] => [
@@ -100,7 +101,7 @@ const farm = (c: ObjectiveCatalogue): Field[] => [
   { k: 'fLines', to: 'vat.lines', type: 'rows', rows: [{ k: 'lKind', to: 'kind', type: 'choice', ...chosen(c.farmVatKinds) }, { k: 'lQuarters', to: 'quarters', type: 'four' }], when: on('oVat') },
   ...vatOf(on('oVat')),
 ];
-const vatIn = (r: Row) => [...((r.oActivities as Row[] | undefined) ?? []), ...((r.oFarms as Row[] | undefined) ?? [])].some((a) => a.oVat === 'yes');
+const vatIn = (r: Row) => [...((r.oActivities as Row[] | undefined) ?? []), ...((r.oFarms as Row[] | undefined) ?? [])].some((a) => a.oVat === 'yes' || (a.melilla === 'yes' && a.oIpsi !== 'ipsi-unsaid'));
 const some = (k: string) => (r: Row) => ((r[k] as Row[] | undefined) ?? []).length > 0;
 export const WORK = (c: ObjectiveCatalogue): Field[] => [
   { k: 'oActivities', to: 'activities', type: 'rows', rows: ACTIVITY, optional: true },
@@ -129,8 +130,8 @@ export const LIMITS: Field[] = [
 ];
 
 /** The activity chosen in the search, as a row: the service's own words on what it asks for. */
-export const activityRow = (a: ObjectiveCatalogue['activities'][number]): Row => ({
-  id: a.id, name: `${a.iae} · ${a.name}`, modules: a.modules.join(','), twoKinds: a.twoKindsOfStaff ? 'yes' : 'no', simplifiedVat: a.simplifiedVat ? 'yes' : 'no', vatModules: (a.vatModules ?? []).join(','), commissions: a.commissions ? 'yes' : 'no',
+export const activityRow = (a: ObjectiveCatalogue['activities'][number], region?: string): Row => ({
+  id: a.id, name: `${a.iae} · ${a.name}`, modules: a.modules.join(','), twoKinds: a.twoKindsOfStaff ? 'yes' : 'no', simplifiedVat: a.simplifiedVat && region !== 'ML' && region !== 'CE' ? 'yes' : 'no', ...(region === 'CN' ? { igic: 'yes' } : {}), ...(region === 'ML' ? { melilla: 'yes', oIpsi: 'ipsi-services' } : {}), vatModules: (a.vatModules ?? []).join(','), commissions: a.commissions ? 'yes' : 'no',
 });
 const cents = (xs: number[]) => Math.round(xs.reduce((a, x) => a + x, 0) * 100) / 100;
 

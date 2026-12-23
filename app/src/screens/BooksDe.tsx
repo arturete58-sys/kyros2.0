@@ -46,7 +46,8 @@ export function GermanBooks() {
   const [f, setForm] = useState<GermanBooksForm>(() => (vault ? loadGermanBooks(vault.vault) : emptyGermanBooks()));
   const [facts, setFacts] = useState<Record<string, unknown> | null>(null);
   const [gap, setGap] = useState<string | null>(null);
-  const places = useEngine(() => germanTravelPlaces(), []);
+  const year = vault ? Number(vaultRequest(vault).year ?? 2026) : 2026;
+  const places = useEngine(() => germanTravelPlaces(year), [year]);
   const answer = useEngine(() => (facts ? taxAssess(facts) : null), [facts]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -85,7 +86,7 @@ export function GermanBooks() {
           <span className="tiny muted">{t('gbCarHint')}</span>
         </section>
         <section className="card">
-          <Rows id="gb-assets" title={t('bkAssets')} fields={germanAsset(Number(base.year ?? 2026))} rows={f.assets} form={FORM} onChange={(assets) => set({ assets })} />
+          <Rows id="gb-assets" title={t('bkAssets')} fields={germanAsset(year)} rows={f.assets} form={FORM} onChange={(assets) => set({ assets })} />
           <span className="tiny muted">{t('gbAssetsHint')}</span>
         </section>
         <section className="card">

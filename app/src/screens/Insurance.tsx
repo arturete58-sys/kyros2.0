@@ -89,7 +89,9 @@ export function Insurance() {
     if (gap || answer.data || answer.error !== undefined) end.current?.scrollIntoView({ block: 'start' });
   }, [gap, answer.data, answer.error]);
   if (!vault) return null;
-  const joint = !!(vaultRequest(vault).household as { spouse?: unknown } | undefined)?.spouse;
+  const home = vaultRequest(vault).household as { spouse?: unknown; partner?: unknown } | undefined;
+  // The insurance of the husband, wife or partner counts in either kind of return (§ 240 (5) SGB V).
+  const joint = !!home?.spouse || (!!home?.partner && home.partner !== 'none');
   const set = (x: Partial<InsuranceForm>) => {
     const next = { ...f, ...x };
     setForm(next);
