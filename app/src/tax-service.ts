@@ -289,7 +289,7 @@ export const germanMunicipalities = (q: string) => call<{ id: string; name: stri
 
 /** German statutory health funds by name, each with its add-on rate in the official list, and the date of the list. */
 /** Germany: the places of the official table of meals on trips. */
-export const germanTravelPlaces = () => call<{ place: string; name: string }[]>('germanTravelPlaces');
+export const germanTravelPlaces = (year: number) => call<{ place: string; name: string }[]>('germanTravelPlaces', year);
 export const germanHealthFunds = (q: string) => call<{ asOf: string; funds: { name: string; addOnBps: number }[] }>('germanHealthFunds', q);
 
 /** The tax profile the service computes on; only what the user gave. */
