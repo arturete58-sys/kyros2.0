@@ -22,6 +22,7 @@ function Answer({ a, f }: { a: TaxAssessment; f: BooksForm }) {
   const b = a.books;
   if (!b) return null;
   const instalments = a.result?.prepayment?.quarters;
+  const depreciation = b.expenses?.depreciation && !Array.isArray(b.expenses.depreciation) ? b.expenses.depreciation.items : [];
   return (
     <>
       <section className="card" data-testid="books-year">
@@ -50,13 +51,13 @@ function Answer({ a, f }: { a: TaxAssessment; f: BooksForm }) {
           ))}
         </section>
       )}
-      {!!b.expenses && (b.expenses.items.length > 0 || !!b.expenses.depreciation?.items.length) && (
+      {!!b.expenses && (b.expenses.items.length > 0 || depreciation.length > 0) && (
         <section className="card" data-testid="books-each">
           <p style={{ fontWeight: 600 }}>{t('bkEach')}</p>
           {b.expenses.items.map((x, i) => (
             <Line key={x.id} id={`books-expense-${i}`} label={t(`qo_${String(f.expenses[i]?.expense ?? '').replace(/-/g, '_')}` as Key)} value={t('bkOf', { part: cents(x.deductibleCents), whole: cents(x.bookCents) })} />
           ))}
-          {b.expenses.depreciation?.items.map((x, i) => <Line key={x.id} id={`books-asset-${i}`} label={String(f.assets[i]?.assetName ?? x.id)} value={eur(x.amount)} />)}
+          {depreciation.map((x, i) => <Line key={x.id} id={`books-asset-${i}`} label={String(f.assets[i]?.assetName ?? x.id)} value={eur(x.amount)} />)}
         </section>
       )}
     </>

@@ -8,6 +8,8 @@ import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLin
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
 import { BooksLink } from './Books';
+import { GermanBooksLink } from './BooksDe';
+import { GermanVatLink } from './VatDe';
 import { FamilyLink } from './Family';
 import { ContributionsLink } from './Contributions';
 import { TradeLink } from './Trade';
@@ -821,6 +823,8 @@ export function Settings() {
         <TradeLink />
         <InsuranceLink />
         <HouseholdLink />
+        <GermanBooksLink />
+        <GermanVatLink />
         <FamilyLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (

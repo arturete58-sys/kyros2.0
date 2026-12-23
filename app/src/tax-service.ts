@@ -181,10 +181,10 @@ export interface TaxAssessment {
     lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
-    prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[] };
+    prepayment?: { requiredBps?: number; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
     /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
-    vatReturns?: { form: '303' | '309'; extraBps: number; creditCents?: number; quarters: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
+    vatReturns?: Partial<GermanReturns> & { form: string; extraBps: number; creditCents?: number; quarters?: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
   };
   /** Spain: the income tax of the activity with the family, and what each deduction takes off. */
   incomeTax?: {
@@ -212,9 +212,22 @@ export interface TaxAssessment {
   books?: {
     quarters?: { quarter: number; revenueCents: number; expensesCents: number; inputVatCents: number; withheldCents: number }[];
     income?: { clients: { client: string; cents: number; withheldCents: number; legalCents: number; creditCents: number }[]; revenueCents: number };
-    expenses?: { items: { id: string; bookCents: number; deductibleCents: number; notes?: string[] }[]; deductibleCents: number; depreciation?: { items: { id: string; amount: number }[] } };
+    expenses?: { items: { id: string; bookCents: number; deductibleCents: number; notes?: string[] }[]; deductibleCents: number; depreciation?: { items: { id: string; amount: number }[] } | GermanAssetLine[]; privateUseCents?: number; stated?: string[] };
   };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
+}
+
+export interface GermanAssetLine { id: string; deductibleCents: number }
+/** Germany: the VAT returns of the year, line by line, and every payment on its day. */
+export interface GermanReturns {
+  frequency: 'month' | 'quarter' | 'none';
+  small: { turnoverCents: number; capCents: number; endedOn?: string; nextYearExempt?: boolean };
+  payments: { due: string; what: string; period: string; cents: number; shortCents: number }[];
+  returns: { period: string; due: string; resultCents: number; lines: { line: number; baseEur?: number; cents?: number }[] }[];
+  recapitulative: { period: string; due: string; goodsCents: number; servicesCents: number; triangularCents?: number }[];
+  oneStopShop: { quarter: number; due: string; cents: number }[];
+  annual: { taxCents: number; balanceCents: number };
+  limitations: string[];
 }
 
 /** A deduction of a Spanish community as the service describes it: its conditions, and the data it asks for. */
@@ -237,6 +250,8 @@ export const regionalCatalogue = (region: string, year: number, lang: string) =>
 export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
 
 /** German statutory health funds by name, each with its add-on rate in the official list, and the date of the list. */
+/** Germany: the places of the official table of meals on trips. */
+export const germanTravelPlaces = () => call<{ place: string; name: string }[]>('germanTravelPlaces');
 export const germanHealthFunds = (q: string) => call<{ asOf: string; funds: { name: string; addOnBps: number }[] }>('germanHealthFunds', q);
 
 /** The tax profile the service computes on; only what the user gave. */

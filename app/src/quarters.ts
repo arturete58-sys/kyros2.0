@@ -11,6 +11,8 @@ export interface Field {
   type: FieldType;
   /** For a choice, its values; the first is the default when there is no `empty`. */
   options?: string[];
+  /** Names of its values that are proper names, not words of the app: they are shown as given. */
+  names?: Record<string, string>;
   optional?: boolean;
   when?: (r: Row, f: YearForm) => boolean;
   rows?: Field[];
