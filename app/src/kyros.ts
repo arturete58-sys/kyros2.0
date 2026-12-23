@@ -89,6 +89,7 @@ import {
 } from 'kyros';
 import { loadHolidays, loadPack } from './packs';
 import { Chain, localKey, store } from './chain';
+import { withoutBooks } from './books';
 import type { Wallet } from './wallet/types';
 import type { EvmWallet } from './wallet/evm';
 
@@ -206,6 +207,12 @@ export function vaultRequest(v: VaultInfo): Record<string, unknown> {
   return { jurisdiction: a.packId, activity: a.activity, client: a.client, revenue: a.revenue, ...(a.region ? { region: a.region } : {}), ...(v.presetId ? { presetId: v.presetId } : {}) };
 }
 
+/** Answers changed on a profile. Figures typed by hand take the place of the books that gave them (Spain). */
+export function changeProfile(base: Record<string, unknown>, changes: Record<string, unknown>): Record<string, unknown> {
+  const typed = ['revenue', 'expenses', 'withheld'].some((k) => changes[k] !== undefined && changes[k] !== base[k]);
+  return { ...(typed ? withoutBooks(base) : base), ...changes };
+}
+
 /** Keeps the user's answers with the vault without changing its split (that needs a signed rule). */
 export function saveProfile(v: VaultInfo, profile: Record<string, unknown>): VaultInfo {
   const next = { ...v, profile };
@@ -301,7 +308,7 @@ export async function proposeTaxRule(chain: Chain, wallet: Wallet, v: VaultInfo,
   // A vault from before tax profiles changes only through its upgrade, where the user sees and compares the new split.
   const base = v.profile ?? v.taxBasis?.request ?? (o.upgrade ? vaultRequest(v) : undefined);
   if (!base) throw new Error(t('profileNeeded'));
-  const request = { ...base, ...changes };
+  const request = changeProfile(base, changes);
   const operation: TaxOperation = { kind: 'rule-update', network: networkOf(chain), owner: wallet.address, vault: v.vault, current: v.rule };
   // The choice to keep only the year's tax stays with the vault until the owner changes it.
   const less = o.less ?? v.taxBasis?.less ?? false;

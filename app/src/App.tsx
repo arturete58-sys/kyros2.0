@@ -1,4 +1,18 @@
 import { TaxProfile } from './screens/TaxProfile';
+import { Books } from './screens/Books';
+import { GermanBooks } from './screens/BooksDe';
+import { GermanVat } from './screens/VatDe';
+import { Crypto } from './screens/Crypto';
+import { Family } from './screens/Family';
+import { Foral } from './screens/Foral';
+import { Filings } from './screens/Filings';
+import { Objective } from './screens/Objective';
+import { Residence } from './screens/Residence';
+import { Contributions } from './screens/Contributions';
+import { Trade } from './screens/Trade';
+import { Insurance } from './screens/Insurance';
+import { Household } from './screens/Household';
+import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
 import { isMainnet, loadConfig, type AppConfig } from './config';
@@ -224,6 +238,20 @@ export default function App() {
   else if (screen === 'payout') page = <Payout />;
   else if (screen === 'public') page = <PublicMoney />;
   else if (screen === 'profile') page = <TaxProfile />;
+  else if (screen === 'quarters') page = <Quarters />;
+  else if (screen === 'objective') page = <Objective />;
+  else if (screen === 'filings') page = <Filings />;
+  else if (screen === 'residence') page = <Residence />;
+  else if (screen === 'contributions') page = <Contributions />;
+  else if (screen === 'books') page = <Books />;
+  else if (screen === 'family') page = <Family />;
+  else if (screen === 'foral') page = <Foral />;
+  else if (screen === 'trade') page = <Trade />;
+  else if (screen === 'insurance') page = <Insurance />;
+  else if (screen === 'household-de') page = <Household />;
+  else if (screen === 'books-de') page = <GermanBooks />;
+  else if (screen === 'vat-de') page = <GermanVat />;
+  else if (screen === 'crypto') page = <Crypto />;
   else page = <Home />;
 
   return (

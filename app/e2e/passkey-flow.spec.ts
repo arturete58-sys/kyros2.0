@@ -59,7 +59,8 @@ async function answerProfile(page: Page, o: { expenses?: string } = {}) {
   if (await page.getByTestId('q-hh-none').count()) await page.getByTestId('q-hh-none').check();
   // Spain: no RETA bonus besides the ones stated, or the contributions could be lower and the income tax higher.
   if (await page.getByTestId('q-es-nobonus').count()) await page.getByTestId('q-es-nobonus').check();
-  await fill('q-otherIncome', '0');
+  // Spain: the rest of the year is stated, even as none: with other income or savings the activity owes more.
+  for (const id of ['q-otherIncome', 'q-other-rentas', 'q-es-yields', 'q-es-gains']) await fill(id, '0');
   await page.getByTestId('profile-apply').click();
   await settle(page);
 }
@@ -497,14 +498,14 @@ test('Spain: the plan counts the whole household, warns of what is outside the l
   await page.getByTestId('q-hh-alone-child-0').check();
   await answerProfile(page);
   await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
-  expect(sent.some((x) => x.includes('"household":{"you":{"disability":33},"descendants":[{"age":7,"disability":65,"assistance":true,"shared":false}]}'))).toBe(true);
+  expect(sent.some((x) => x.includes('"you":{"disability":33}') && x.includes('"descendants":[{"age":7,"disability":65,"assistance":true,"shared":false}]'))).toBe(true);
   expect(await reserve()).toBeLessThan(alone);
 
-  // The Canary Islands have the IGIC: told, and no split can be set.
+  // Ceuta has the IPSI, which is not modelled: told, and no split can be set.
   await page.reload();
-  await plan('CN');
+  await plan('CE');
   await answerProfile(page);
-  await expect(page.getByTestId('launch-region-canarias')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('launch-region-ceuta-melilla')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
 
@@ -633,6 +634,7 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   await fill('q-activityStart', '2020-01-15');
   await fill('q-hh-age', '35');
   await page.getByTestId('q-de-nokids').check();
+  await page.getByTestId('q-de-partner').selectOption('none');
   await fill('q-otherIncome', '0');
   await page.getByTestId('q-de-trade').selectOption('no');
   await page.getByTestId('q-de-health').selectOption('statutory');
@@ -676,8 +678,9 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
     await fill('q-lastYearTurnover', '60000');
     await fill('q-hh-age', '35');
     if (await page.getByTestId('q-de-nokids').count()) await page.getByTestId('q-de-nokids').check();
-    // Joint assessment is stated, never assumed: the box and the spouse's income.
-    await page.getByTestId('q-de-joint').check();
+    // Joint assessment is stated, never assumed: the partner, the return and the spouse's income.
+    await page.getByTestId('q-de-partner').selectOption('joint');
+    await page.getByTestId('q-de-spouse-health').selectOption('statutory');
     await page.getByTestId('q-de-spouse-income').fill(spouseIncome);
     // Not a member of a church that levies church tax: no church tax on her share and no special Kirchgeld.
     await page.getByTestId('q-de-spouse-church').selectOption('no');
@@ -696,6 +699,36 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
   const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
   expect(await num('plan-vat')).toBeCloseTo(190, 2);
   expect(await num('plan-reserve')).toBeGreaterThan(0);
+});
+
+test('Germany: a couple with a salary signs once its contributions are said; what they do not know takes the dearest case', async ({ page }) => {
+  page.on('dialog', (d) => void d.dismiss());
+  await enterWithoutNetwork(page);
+  await page.getByLabel('País').selectOption('de');
+  await page.getByTestId('next-1').click();
+  await page.getByTestId('activity-software').click();
+  await page.getByTestId('next-2').click();
+  await page.getByTestId('client-business-local').click();
+  await page.getByTestId('next-3').click();
+  await expect(page.getByText('Tu plan está listo')).toBeVisible();
+  const choose = async (o: Record<string, string>) => { for (const [id, v] of Object.entries(o)) if (await page.getByTestId(id).count()) await page.getByTestId(id).selectOption(v); };
+  const write = async (o: Record<string, string>) => { for (const [id, v] of Object.entries(o)) if (await page.getByTestId(id).count()) await page.getByTestId(id).fill(v); };
+  await choose({ 'q-vatScope': 'domestic', 'q-region': 'none', 'q-vatSmallEnterprise': 'outside', 'q-de-trade': 'no', 'q-de-health': 'statutory', 'q-de-pension': 'none', 'q-de-partner': 'joint' });
+  await write({ 'q-expenses': '6000', 'q-lastYearTurnover': '60000', 'q-activityStart': '2020-01-15', 'q-hh-age': '35', 'q-de-addon': '2,5', 'q-otherIncome': '0', 'q-de-spouse-income': '50000' });
+  await page.getByTestId('q-de-nokids').check();
+  await choose({ 'q-de-spouse-church': 'no', 'q-de-spouse-health': 'statutory' });
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+  // The contributions of the salary are not said: nothing to sign, and the form asks for them.
+  await expect(page.getByTestId('q-de-spouse-deductions')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  await page.getByTestId('q-de-spouse-deductions').fill('9000');
+  await page.getByTestId('q-de-nopersonal').check();
+  await page.getByTestId('profile-apply').click();
+  await settle(page);
+  // The other insurances were left empty: an upper bound, which the owner accepts, never less than what is due.
+  await expect(page.getByTestId('blocked-reserve')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
 });
 
 test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the owner to confirm the scheme’s conditions', async ({ page }) => {

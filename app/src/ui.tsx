@@ -20,7 +20,7 @@ export interface Ctx {
   setLang(l: Lang): void;
 }
 
-export type Screen = 'home' | 'request' | 'pay' | 'settings' | 'activity' | 'alerts' | 'assistant' | 'expenses' | 'move' | 'shop' | 'wallets' | 'clients' | 'fixed' | 'payout' | 'public' | 'profile';
+export type Screen = 'objective' | 'filings' | 'residence' | 'crypto' | 'home' | 'request' | 'pay' | 'settings' | 'activity' | 'alerts' | 'assistant' | 'expenses' | 'move' | 'shop' | 'wallets' | 'clients' | 'fixed' | 'payout' | 'public' | 'profile' | 'quarters' | 'contributions' | 'books' | 'family' | 'foral' | 'trade' | 'insurance' | 'household-de' | 'books-de' | 'vat-de';
 
 /** What a screen opens with when another one sends the user there (the assistant's move button). */
 export const prefill: { move?: { country: string; date: string } } = {};
@@ -143,6 +143,8 @@ export function TxLink(p: { hash: string }) {
   );
 }
 
+/** The name of the tax on sales: in the Canary Islands, the IGIC. */
+export const salesTax = (pack: { country?: string; vatName?: string } | null | undefined, region?: unknown) => (pack?.country === 'ES' && region === 'CN' ? 'IGIC' : pack?.country === 'ES' && region === 'ML' ? 'IPSI' : pack?.vatName ?? t('vat'));
 export const pct = (bps: number) => `${fmtNumber(bps / 100, { maximumFractionDigits: 2 })} %`;
 
 /** The language picker: on the first screen and in Settings. */

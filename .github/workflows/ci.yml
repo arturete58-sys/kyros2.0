@@ -9,6 +9,22 @@ permissions:
   contents: read
 
 jobs:
+  workflows:
+    # GitHub drops a workflow it cannot read without failing any check: this one does.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Every workflow is valid (actionlint)
+        # The syntax, the expressions and the inputs of the actions; the style of the shell scripts is not judged here.
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint" -shellcheck= -color
+
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30

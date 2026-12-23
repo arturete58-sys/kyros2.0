@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
 import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, guardStopOp, payLinkHash } from 'kyros';
-import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, provisionalOf, withholdingCounted, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
+import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, provisionalOf, withholdingCounted, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, vaultRequest, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
-import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
+import { Button, LangPicker, LegalLinks, pct, salesTax, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
+import { BooksLink } from './Books';
+import { GermanBooksLink } from './BooksDe';
+import { GermanVatLink } from './VatDe';
+import { CryptoLink } from './Crypto';
+import { FamilyLink } from './Family';
+import { FilingsLink } from './Filings';
+import { ForalLink } from './Foral';
+import { ObjectiveLink } from './Objective';
+import { ResidenceLink } from './Residence';
+import { ContributionsLink } from './Contributions';
+import { TradeLink } from './Trade';
+import { InsuranceLink } from './Insurance';
+import { HouseholdLink } from './Household';
+import { QuartersLink } from './Quarters';
 import { useEngine, useTaxEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { ArchivedBanner, MoveCard, PreviousVaults } from './Move';
@@ -189,7 +203,7 @@ function MixedPayers() {
   const asked = new Set(abroadSuspects(vault, snap).map((x) => x.from));
   const list = mixedOf(vault, snap).filter((m) => !asked.has(m.from));
   if (!list.length) return null;
-  const vatName = snap.pack?.vatName ?? t('vat');
+  const vatName = salesTax(snap.pack, vaultRequest(vault).region);
   const cur = (token: string) => (token === chain.cfg.tokens.eur.contract ? 'EURC' : 'USDC');
   const sum = (xs: { amount: bigint }[]) => xs.reduce((a, x) => a + x.amount, 0n);
   return (
@@ -445,7 +459,7 @@ export function Home() {
 }
 
 export function Request() {
-  const { vault, chain, wallet, run, go, refresh } = useApp();
+  const { vault, snap, chain, wallet, run, go, refresh } = useApp();
   const [client, setClient] = useState('Acme Software SL');
   const [number, setNumber] = useState(`2026A-${String(Math.floor(Math.random() * 900) + 100)}`);
   const [base, setBase] = useState('1000');
@@ -497,7 +511,7 @@ export function Request() {
                 </div>
                 <div className="row spread small">
                   <span className="muted">
-                    {t('vat')} {pct(vatBps)} <span className="badge ok">{t('automatic')}</span>
+                    {salesTax(snap?.pack, vaultRequest(vault).region)} {pct(vatBps)} <span className="badge ok">{t('automatic')}</span>
                   </span>
                   <b>{cents(tot.tax)} €</b>
                 </div>
@@ -808,6 +822,20 @@ export function Settings() {
             <span className="small muted">{t('payoutLink')}</span>
           </button>
         )}
+        <QuartersLink />
+        <BooksLink />
+        <ContributionsLink />
+        <TradeLink />
+        <InsuranceLink />
+        <HouseholdLink />
+        <GermanBooksLink />
+        <GermanVatLink />
+        <CryptoLink />
+        <FamilyLink />
+        <ForalLink />
+        <ObjectiveLink />
+        <FilingsLink />
+        <ResidenceLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
           <button className="card link-card" data-testid="sell-online" onClick={() => go('shop')}>
@@ -932,14 +960,14 @@ function download(name: string, text: string) {
 
 /** A small card for the accountant (gestor): each period's base, VAT and reserve, to download or share. Kyros does not file or pay. */
 function AccountantCard() {
-  const { snap, chain } = useApp();
+  const { snap, chain, vault } = useApp();
   const [copied, setCopied] = useState(false);
   if (!snap) return null;
   const cfg = chain.cfg;
   const symbol = (token: string) =>
     token === cfg.tokens.usd.contract ? cfg.tokens.usd.code : token === cfg.tokens.eur.contract ? cfg.tokens.eur.code : token === cfg.cctp?.usdc.contract ? 'USDC' : token.slice(0, 6);
   const period = String(snap.pack?.calendar.period ?? 'Quarter');
-  const vatName = snap.pack?.vatName ?? t('vat');
+  const vatName = salesTax(snap.pack, vault ? vaultRequest(vault).region : undefined);
   const sums = accountantSummary(snap.events, period, symbol);
   if (!sums.length) return null;
   const shown = sums.slice(0, 4);

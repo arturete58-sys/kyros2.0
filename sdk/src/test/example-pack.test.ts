@@ -63,3 +63,10 @@ test('example pack: a shop outside the EU needs its own rates and zero', () => {
   assert.deepEqual(shopOwnRates(xx, 'standard', '2027-01-01'), [1000, 2000]);
   assert.deepEqual(shopRatesNeeded(xx, { presetId: 'standard', date: '2027-01-01' }), [0, 1000, 2000]);
 });
+
+test('checkout: with two regional taxes in a country, each shop gets only the rates of its own', () => {
+  const vatRates = [{ from: '2020-01-01', rates: { standard: 2000, regional_one_general: 700, regional_one_low: 300, regional_two_general: 400, regional_two_low: 50 } }];
+  const preset = (id: string, vatRate: string) => ({ ...xx.presets[0], id, vatRate });
+  const two = { ...xx, vatRates, presets: [preset('all', 'standard'), preset('one', 'regional_one_general'), preset('two', 'regional_two_general')] } as typeof xx;
+  assert.deepEqual([shopOwnRates(two, 'all'), shopOwnRates(two, 'one'), shopOwnRates(two, 'two')], [[2000], [300, 700], [50, 400]]);
+});

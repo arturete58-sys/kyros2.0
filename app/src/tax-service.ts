@@ -135,6 +135,8 @@ export interface CalcEligibility {
   amount?: number;
   reason?: string;
   limitations: { what: string; effect: string; direction?: string }[];
+  /** What the owner stated and the figure rests on. */
+  conditions?: string[];
 }
 
 /** What an assessment is bound to: the figures given, tax year, currency and rule version. */
@@ -152,9 +154,11 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved';
-  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'foral';
+  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
   options?: string[];
+  /** What is still missing of a household, an income or an activity (`partner`, `spouse.deductions`): only that is asked. */
+  missing?: string[];
   affects: string[];
   optional?: boolean;
 }
@@ -164,7 +168,7 @@ export interface TaxAssessment {
   complete: boolean;
   /** Figures the user has not given, and what each changes (`field`: the question that answers it). */
   missing: { what: string; effect: string; field?: string }[];
-  eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[] } };
+  eligibility: { calculations: CalcEligibility[]; reserve: { actionable: string[]; provisional: string[]; /** Provisional only because rules of the year are not published: the owner can accept them in express terms. */ awaiting?: string[] } };
   /** What the user can still answer; unknown stays unknown, never zero. */
   questions: ProfileQuestion[];
   /** Spain: what of the case is outside the profile Kyros launches with; `blocked`: no split is set with it; `confirm`: only a provisional one the owner accepts. */
@@ -173,8 +177,122 @@ export interface TaxAssessment {
   notModelled: string[];
   binding: TaxBinding;
   token: string;
+  /** The estimate itself; Spain: the forms of each quarter with it. */
+  result?: {
+    /** The year's figures by name, in euros. */
+    lines?: { name: string; amount: number }[];
+    recommendedBps?: number;
+    annualTaxBps?: number;
+    prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; form?: string; payments?: { date: string; form: string; quarter: number; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
+    /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
+    reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
+    vatReturns?: Partial<GermanReturns> & { form: string; extraBps: number; creditCents?: number; quarters?: { quarter: number; toPayCents: number; creditCents?: number; recapitulative?: boolean; boxes?: Record<string, number> }[] };
+  };
+  /** Spain, módulos: the yield of each activity and of the year. */
+  objective?: { net: number; contributionBase: number; activities: { name: string; net: number }[]; farms: { name: string; net: number }[] };
+  /** Spain: the income tax of someone who is not a resident. */
+  nonResident?: { treaty: 'loaded' | 'not-loaded' | 'none'; tax: number; refund: number; income: { quarter: number; payer?: string; status: 'taxed' | 'exempt-by-treaty' | 'not-spanish-source'; capBps?: number; tax: number }[] };
+  /** Spain: the income tax of the activity with the family, and what each deduction takes off. */
+  incomeTax?: {
+    attributable: number;
+    withActivity: { base: number; minimum: { state: number; regional: number } };
+    /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number } };
+    joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
+    /** Álava, Gipuzkoa and Navarra: the return by their own law. */
+    foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };
+    baseReductions?: { withActivity: { lines: { id: string; article: string; amount: number }[]; carried: { id: string; year: number; amount: number; until: number }[] }[] };
+    deductions?: { withActivity: { lines: { id: string; article: string; amount: number; applied: number }[]; carried: { id: string; year: number; amount: number; until: number }[] } };
+    donations?: { withActivity: { deduction: number; applied: number } };
+    stateDeductions?: { applied: { withActivity: number } };
+    regional?: { withActivity: { lines: { id: string; title: string; computed: number; applied: number; pending?: { year: number; amountEur: number; until: number }[] }[] } };
+  };
+  /** Álava, Gipuzkoa and Navarra: the instalments of the year, each with its days. */
+  instalments?: { by: 'authority' | 'self'; total: number; needs?: string; instalments: { quarter: number; payment: number; from: string; until: string }[] };
+  /** Germany: what the work is, the trade tax and its credit against the income tax. */
+  germany?: {
+    attributable: number;
+    qualification?: { result: 'liberal' | 'trade' | 'undetermined'; code: string };
+    /** Whether the pension insurance is compulsory for the work described (§ 2 SGB VI). */
+    pensionDuty?: { result: 'compulsory' | 'none' | 'ksk' | 'undetermined'; mayApply?: string };
+    tradeTax?: { base: number; measure: number; amount: number; income?: { lossUsed: number; lossCarryForward: number }; shares?: { multiplierPct: number; measure: number; amount: number }[] };
+    withActivity: { taxable: number; childAllowances: boolean; incomeTax: number; soli: number; church: number; tradeCredit: number };
+    /** Crypto-assets held privately: what is taxed, with the order of the lots taken, and the tax they add on their own. */
+    crypto?: { privateSalesNet: number; privateSales: number; otherIncome: number; contributions: number; order: 'any' | 'named' | 'dearest'; ownTaxEur: number };
+    /** A couple: the whole household’s tax with a joint return and with separate ones, or what is missing to compare. */
+    filingComparison?: { currentJointEur: number | null; separateEur: number | null; pending: string[] };
+  };
+  /** Spain, with books: how each invoice, expense and asset was read, and the year by quarter. */
+  books?: {
+    quarters?: { quarter: number; revenueCents: number; expensesCents: number; inputVatCents: number; withheldCents: number }[];
+    income?: { clients: { client: string; cents: number; withheldCents: number; legalCents: number; creditCents: number }[]; revenueCents: number };
+    expenses?: { items: { id: string; bookCents: number; deductibleCents: number; notes?: string[] }[]; deductibleCents: number; depreciation?: { items: { id: string; amount: number }[] } | GermanAssetLine[]; privateUseCents?: number; stated?: string[] };
+  };
   meta: { taxYear?: number; provisional: boolean; limitations: { what: string; effect: string }[] };
 }
+
+export interface GermanAssetLine { id: string; deductibleCents: number }
+/** Germany: the VAT returns of the year, line by line, and every payment on its day. */
+export interface GermanReturns {
+  frequency: 'month' | 'quarter' | 'none';
+  small: { turnoverCents: number; capCents: number; endedOn?: string; nextYearExempt?: boolean };
+  payments: { due: string; what: string; period: string; cents: number; shortCents: number }[];
+  returns: { period: string; due: string; resultCents: number; lines: { line: number; baseEur?: number; cents?: number }[] }[];
+  recapitulative: { period: string; due: string; goodsCents: number; servicesCents: number; triangularCents?: number }[];
+  oneStopShop: { quarter: number; due: string; cents: number }[];
+  annual: { taxCents: number; balanceCents: number };
+  limitations: string[];
+}
+
+/** A deduction of a Spanish community as the service describes it: its conditions, and the data it asks for. */
+export interface RegionalDeduction {
+  id: string;
+  title: string;
+  article: string;
+  requires: { id: string; text: string }[];
+  /** Conditions that lift or change its income limit. */
+  optional?: { id: string; text: string }[];
+  /** Circumstances that change its figures; `on: 'unit'` for one child or good. */
+  options?: { id: string; text: string; on?: 'claim' | 'unit' }[];
+  parts?: string[];
+  inputs: { claim: string[]; optional: string[]; units: boolean; unit: string[]; maxUnits?: number; household: string[] };
+}
+/** The deductions of a community and year. Their names are the official ones; the conditions, in Spanish or English. */
+export const regionalCatalogue = (region: string, year: number, lang: string) => call<{ modelled: RegionalDeduction[] }>('regionalCatalogue', region, year, lang === 'es' ? 'es' : 'en').then((c) => c.modelled);
+
+/** What each activity of the módulos asks for; the names are those of the official tables. */
+export interface ObjectiveCatalogue {
+  activities: { id: string; iae: string; name: string; modules: string[]; twoKindsOfStaff: boolean; simplifiedVat: boolean; vatModules?: string[]; commissions?: boolean }[];
+  farmProducts: { id: string; name: string; transformed: boolean }[];
+  farmVatKinds: { id: string; name: string; igic?: boolean }[];
+}
+export const spanishObjectiveActivities = (q: string) => call<ObjectiveCatalogue>('spanishObjectiveActivities', q);
+/** Whether someone is a tax resident of Spain in a year, and by what. */
+export interface SpanishResidence {
+  year: number;
+  status: 'resident' | 'non-resident' | 'undetermined';
+  reasons: string[];
+  missing: string[];
+  tax: 'irpf' | 'irnr' | null;
+  treaty?: { decidedBy?: 'home' | 'vital-interests' | 'abode' | 'nationality' };
+}
+export const spanishResidence = (facts: Record<string, unknown>) => call<SpanishResidence>('spanishResidence', facts);
+/** The other returns of the year with their days, and the books to keep. */
+export interface SpanishFilings {
+  filings: { form: string; period: string; date: string; amount?: number; lines?: { party?: string; total?: number; base?: number; paid?: number }[] }[];
+  excused: { form: string; why: string }[];
+  books: string[];
+  eligibility: { calculations: { limitations: { what: string; effect: string }[] }[] };
+}
+export const spanishFilings = (facts: Record<string, unknown>) => call<SpanishFilings>('spanishFilings', facts);
+
+/** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
+export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
+
+/** German statutory health funds by name, each with its add-on rate in the official list, and the date of the list. */
+/** Germany: the places of the official table of meals on trips. */
+export const germanTravelPlaces = (year: number) => call<{ place: string; name: string }[]>('germanTravelPlaces', year);
+export const germanHealthFunds = (q: string) => call<{ asOf: string; funds: { name: string; addOnBps: number }[] }>('germanHealthFunds', q);
 
 /** The tax profile the service computes on; only what the user gave. */
 export interface TaxProfile {
@@ -192,7 +310,7 @@ export interface TaxProfile {
 export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment: TaxAssessment; request: Record<string, unknown> }>('setup', profile);
 
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
-export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & { result: { recommendedBps?: number; annualTaxBps?: number } }>('assess', request);
+export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & Required<Pick<TaxAssessment, 'result'>>>('assess', request);
 
 /** What the split configures: a new vault or a new rule for one, for this owner on this network. */
 export interface TaxOperation {
