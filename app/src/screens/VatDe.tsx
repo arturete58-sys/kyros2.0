@@ -18,7 +18,8 @@ import { Day, Line } from './Contributions';
 const FORM = emptyYear();
 const cents = (x: number) => eur(x / 100);
 const date = (d: string) => fmtDate(new Date(`${d}T12:00:00Z`));
-export const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true && a.eligibility.reserve.provisional.length === 0;
+/** In Spain, quarters not given are only supposed even: the plan says so before signing (LaunchNotice), and it is no gap of the tax. */
+export const isBacked = (a: TaxAssessment) => a.eligibility.calculations.find((c) => c.calc === 'incomeTax')?.actionable === true && (a.binding.jurisdiction === 'es' || a.eligibility.reserve.provisional.length === 0);
 
 /** What the reserve still lacks, as the service says it. */
 export function Unbacked({ a, id }: { a: TaxAssessment; id: string }) {

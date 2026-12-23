@@ -108,11 +108,11 @@ export const DEDUCTION: Field[] = [
     type: 'choice',
     options: [
       'd-donation', 'd-other-donation', 'd-party', 'd-rent', 'd-old-rent', 'd-mortgage', 'd-access', 'd-demand', 'd-consumption', 'd-building', 'd-electric-car', 'd-charger', 'd-solar', 'd-solar-building', 'd-new-company', 'd-heritage', 'd-foreign',
-      'd-work', 'd-ceuta-melilla', 'd-la-palma', 'd-investment', 'd-investment-last', 'd-rd', 'd-innovation', 'd-jobs33', 'd-jobs65', 'd-film', 'd-live', 'd-pending',
+      'd-work', 'd-ceuta-melilla', 'd-la-palma', 'd-investment', 'd-investment-last', 'd-rd', 'd-innovation', 'd-jobs33', 'd-jobs65', 'd-film', 'd-live', 'd-pending', 'd-canarias', 'd-balears',
     ],
   },
   { k: 'dEntity', type: 'text', when: kind('d-donation') },
-  { k: 'dAmount', type: 'money', when: (r) => !kind('d-foreign', 'd-work', 'd-ceuta-melilla', 'd-la-palma', 'd-electric-car', 'd-jobs33', 'd-jobs65')(r) },
+  { k: 'dAmount', type: 'money', when: (r) => !kind('d-canarias', 'd-balears', 'd-foreign', 'd-work', 'd-ceuta-melilla', 'd-la-palma', 'd-electric-car', 'd-jobs33', 'd-jobs65')(r) },
   { k: 'dLastYear', type: 'money', optional: true, when: kind('d-donation') },
   { k: 'dYearBefore', type: 'money', optional: true, when: kind('d-donation') },
   { k: 'dPriority', type: 'flag', when: kind('d-donation') },
@@ -124,6 +124,16 @@ export const DEDUCTION: Field[] = [
   { k: 'dForeignIncome', type: 'money', when: kind('d-foreign') },
   { k: 'dForeignTax', type: 'money', when: kind('d-foreign') },
   { k: 'dFromActivity', type: 'flag', when: kind('d-foreign') },
+  { k: 'dIslandTurnover', type: 'money', when: kind('d-canarias') },
+  { k: 'dSector', type: 'choice', options: ['ds-general', 'ds-farming', 'ds-fishing'], when: kind('d-balears') },
+  { k: 'dOtherAid', type: 'money', when: kind('d-canarias') },
+  { k: 'dMinimis', type: 'money', when: kind('d-balears') },
+  { k: 'dReserve', type: 'money', optional: true, when: kind('d-canarias', 'd-balears') },
+  { k: 'dGoods', type: 'money', optional: true, when: kind('d-canarias', 'd-balears') },
+  { k: 'dMoreStaff', type: 'flag', when: kind('d-balears') },
+  { k: 'dFixedAssets', type: 'money', optional: true, when: kind('d-canarias') },
+  { k: 'dSmallIslands', type: 'flag', when: kind('d-canarias') },
+  { k: 'dPendingAssets', type: 'rows', optional: true, rows: [{ k: 'dYear', type: 'int' }, { k: 'dCents', type: 'money' }], when: kind('d-canarias') },
   { k: 'dGross', type: 'money', when: kind('d-work') },
   { k: 'dNet', type: 'money', when: kind('d-work') },
   { k: 'dActivityThere', type: 'flag', when: kind('d-ceuta-melilla', 'd-la-palma') },
@@ -308,7 +318,14 @@ export function deductionFacts(list: Row[], met: boolean): { donations?: object[
     else if (k === 'd-foreign') push(out, 'foreign', clean({ kind: String(x.dForeignKind).slice(2), income: x.dForeignIncome, taxPaid: x.dForeignTax, fromActivity: x.dFromActivity }));
     else if (k === 'd-work') out.work = { gross: x.dGross, net: x.dNet };
     else if (k === 'd-ceuta-melilla' || k === 'd-la-palma') out.territory = { place: k.slice(2), activityThere: !!x.dActivityThere, ...clean({ generalThere: x.dGeneralThere, savingsThere: x.dSavingsThere, threeYears: x.dThreeYears }) };
-    else if (k === 'd-investment') inside('investment', { current: a });
+    else if (k === 'd-canarias' || k === 'd-balears') {
+      const pending = (x.dPendingAssets as unknown as { dYear: number; dCents: number }[] | undefined ?? []).map((p) => ({ year: p.dYear, amount: p.dCents / 100 }));
+      out.islands = clean({
+        place: k.slice(2), turnover: x.dIslandTurnover, sector: x.dSector === undefined ? undefined : String(x.dSector).slice(3), otherAid: x.dOtherAid ?? x.dMinimis, reserve: x.dReserve,
+        goods: x.dGoods === undefined ? undefined : { net: x.dGoods, ...(x.dMoreStaff ? { moreStaff: true } : {}) },
+        fixedAssets: x.dFixedAssets === undefined && !pending.length ? undefined : { ...(x.dFixedAssets === undefined ? {} : { invested: x.dFixedAssets }), smallIslands: !!x.dSmallIslands, ...(pending.length ? { pending } : {}) },
+      });
+    } else if (k === 'd-investment') inside('investment', { current: a });
     else if (k === 'd-investment-last') inside('investment', { previous: { invested: a, baseLimit: x.dBaseLimit, quotaLimit: x.dQuotaLimit, reduced: !!x.dReduced } });
     else if (k === 'd-rd') inside('incentives', { rd: clean({ expenses: a, averageTwoYears: x.dAverage, staff: x.dStaff, assets: x.dAssets }) });
     else if (k === 'd-innovation') inside('incentives', { innovation: { expenses: a, raised: !!x.dRaised } });

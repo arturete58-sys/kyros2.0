@@ -5,7 +5,8 @@
 import { normalizeAmount } from 'kyros';
 
 export type Row = { [k: string]: string | Row[] };
-export type FieldType = 'text' | 'money' | 'int' | 'date' | 'choice' | 'flag' | 'rows';
+/** `four`: one amount for each quarter; one left empty among others is zero. */
+export type FieldType = 'text' | 'money' | 'int' | 'date' | 'choice' | 'flag' | 'rows' | 'four';
 export interface Field {
   k: string;
   type: FieldType;
@@ -14,6 +15,10 @@ export interface Field {
   /** Names of its values that are proper names, not words of the app: they are shown as given. */
   names?: Record<string, string>;
   optional?: boolean;
+  /** For the forms of `sheet.ts`: its place in what the service takes (its own name without it), what its values have before the word the service knows, and a no that has to be said. */
+  to?: string;
+  prefix?: string;
+  always?: boolean;
   when?: (r: Row, f: YearForm) => boolean;
   rows?: Field[];
 }
@@ -27,6 +32,11 @@ export interface QuarterForm {
   sales: Row[];
   purchases: Row[];
   corrections: Row[];
+  /** Farming, forestry or fishing income of the quarter, and what was withheld on it. */
+  farmRevenue: string;
+  farmExpenses: string;
+  farmWithheld: string;
+  schemes: Row[];
 }
 export interface YearForm {
   regime: 'general' | 'cash' | 'surcharge' | 'small-business' | 'retail';
@@ -41,16 +51,19 @@ export interface YearForm {
   laPalma: boolean;
   lastYearNet: string;
   lastYearWithheldPct: string;
+  lastYearFarmWithheldPct: string;
   quarters: QuarterForm[];
   goods: Row[];
   cashSales: Row[];
   cashPurchases: Row[];
+  /** Used goods whose margin is taken all together, one row for each rate. */
+  margins: Row[];
 }
 
-const quarter = (): QuarterForm => ({ revenue: '', expenses: '', withheld: '', casilla05: '', lateNet: '', lateVat: '', sales: [], purchases: [], corrections: [] });
+const quarter = (): QuarterForm => ({ revenue: '', expenses: '', withheld: '', casilla05: '', lateNet: '', lateVat: '', sales: [], purchases: [], corrections: [], farmRevenue: '', farmExpenses: '', farmWithheld: '', schemes: [] });
 export const emptyYear = (): YearForm => ({
-  regime: 'general', priorTurnover: '', deduct: 'full', provisionalPct: '', chooseSpecial: false, carried: '', started: false, homeLoan: false, laPalma: false, lastYearNet: '', lastYearWithheldPct: '',
-  quarters: [quarter(), quarter(), quarter(), quarter()], goods: [], cashSales: [], cashPurchases: [],
+  regime: 'general', priorTurnover: '', deduct: 'full', provisionalPct: '', chooseSpecial: false, carried: '', started: false, homeLoan: false, laPalma: false, lastYearNet: '', lastYearWithheldPct: '', lastYearFarmWithheldPct: '',
+  quarters: [quarter(), quarter(), quarter(), quarter()], goods: [], cashSales: [], cashPurchases: [], margins: [],
 });
 
 const RATES = ['2100', '1000', '400', '0'];
@@ -147,6 +160,31 @@ export const CASH_PURCHASE: Field[] = [
   { k: 'payments', type: 'rows', rows: PAYMENT },
 ];
 
+const FARMING = is('scheme', 'farming');
+/** Into or out of the equivalence surcharge or the flat-rate scheme of farming: the inventory of the day before. */
+export const SCHEME: Field[] = [
+  { k: 'scheme', type: 'choice', options: ['surcharge', 'farming'] },
+  { k: 'event', type: 'choice', options: ['start', 'end'] },
+  { k: 'goods', type: 'rows', rows: [{ k: 'costCents', type: 'money' }, { k: 'rateBps', type: 'choice', options: ['2100', '1000', '400'] }, { k: 'tobacco', type: 'flag' }] },
+  { k: 'products', type: 'rows', rows: [{ k: 'valueCents', type: 'money' }, { k: 'produce', type: 'choice', options: ['crops', 'animals'] }], when: FARMING },
+];
+export const MARGIN: Field[] = [
+  { k: 'marginKind', type: 'choice', options: ['authorised', 'stamps-coins', 'recordings', 'books'] },
+  { k: 'rateBps', type: 'choice', options: ['2100', '1000', '400'] },
+  { k: 'mSales', type: 'four' },
+  { k: 'mPurchases', type: 'four' },
+  { k: 'openingStockCents', type: 'money' },
+  { k: 'closingStockCents', type: 'money' },
+  { k: 'marginCarried', type: 'money', optional: true },
+];
+const margin = (r: Record<string, unknown>) => {
+  const { marginKind, mSales, mPurchases, marginCarried, ...x } = r as { marginKind: string; mSales: number[]; mPurchases: number[]; marginCarried?: number };
+  return { kind: marginKind, ...x, quarters: mSales.map((salesCents, i) => ({ salesCents, purchasesCents: mPurchases[i] })), ...(marginCarried !== undefined ? { carriedCents: marginCarried } : {}) };
+};
+/** Rows the service takes without the number each one has here. */
+const bare = (rows: unknown) => (rows as Record<string, unknown>[] | undefined)?.map(({ id: _i, ...x }) => x);
+const change = (r: Record<string, unknown>) => ({ ...r, goods: bare(r.goods), ...(r.products ? { products: bare(r.products)!.map(({ produce, ...p }) => ({ ...p, kind: produce === 'animals' ? 'livestock' : produce })) } : {}) });
+
 /** A new row, with the first value of each choice. */
 export const newRow = (fields: Field[]): Row => Object.fromEntries(fields.filter((f) => f.type === 'choice').map((f) => [f.k, f.options![0]]));
 export const shown = (fields: Field[], r: Row, f: YearForm) => fields.filter((x) => !x.when || x.when(r, f));
@@ -175,7 +213,13 @@ export function send(fields: Field[], r: Row, f: YearForm, q?: number): Record<s
   for (const x of shown(fields, r, f)) {
     const v = r[x.k];
     if (x.type === 'rows') out[x.k] = ((v as Row[] | undefined) ?? []).map((y, i) => ({ id: `p${i + 1}`, ...send(x.rows!, y, f, q) }));
-    else if (x.type === 'flag') out[x.k] = v === 'yes';
+    else if (x.type === 'four') {
+      const each = [0, 1, 2, 3].map((i) => (String(v ?? '').split('|')[i] ?? '').trim());
+      if (each.every((s) => !s)) {
+        if (!x.optional) throw new FormGap(x.k, q);
+      } else out[x.k] = each.map((s) => (s ? toCents(s) ?? NaN : 0));
+      if ((out[x.k] as number[] | undefined)?.some(Number.isNaN)) throw new FormGap(x.k, q);
+    } else if (x.type === 'flag') out[x.k] = v === 'yes';
     else if (x.type === 'choice') out[x.k] = x.k === 'rateBps' || x.k === 'u_months' ? Number(v) : v;
     else {
       const s = String(v ?? '').trim();
@@ -217,12 +261,18 @@ export function incomeOf(f: YearForm, i: number): number | undefined {
 /** The profile's facts for the tax service: the year's income and expenses, `es.prepayment` and `es.vat`. */
 export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<string, unknown> {
   const region = String(base.region ?? ''), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
+  // Under the módulos only the VAT is worked out here: the yield and the instalments are of the tables.
+  const { objective, ...es } = (base.es as { objective?: Record<string, unknown>; nonResident?: unknown } | undefined) ?? {};
+  delete es.nonResident;
   const quarters = f.quarters.map((q, i) => {
     const revenue = incomeOf(f, i);
     if (revenue === undefined || revenue < 0) throw new FormGap('revenue', i + 1);
     const withheld = maybe(q.withheld, (s) => euros(s, 'withheld', i + 1));
     const casilla05 = i ? maybe(q.casilla05, (s) => euros(s, 'casilla05', i + 1)) : undefined;
-    return clean({ revenue, expenses: euros(q.expenses, 'expenses', i + 1), withheld, casilla05 });
+    const farmRevenue = foral ? undefined : maybe(q.farmRevenue, (s) => euros(s, 'farmRevenue', i + 1));
+    const farmWithheld = farmRevenue === undefined ? undefined : maybe(q.farmWithheld, (s) => euros(s, 'farmWithheld', i + 1));
+    const farmExpenses = farmRevenue === undefined || objective ? undefined : euros(q.farmExpenses, 'farmExpenses', i + 1);
+    return clean({ revenue, expenses: objective ? 0 : euros(q.expenses, 'expenses', i + 1), withheld, casilla05, farmRevenue, farmExpenses, farmWithheld });
   });
   const sum = (k: 'revenue' | 'expenses' | 'withheld') => Math.round(quarters.reduce((a, q) => a + (q[k] ?? 0), 0) * 100) / 100;
   const anyWithheld = quarters.some((q) => q.withheld !== undefined);
@@ -233,6 +283,7 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
     quarters: byQuarter,
     lastYearNet: maybe(f.lastYearNet, (s) => euros(s, 'lastYearNet')),
     lastYearWithheldPct: pct,
+    lastYearFarmWithheldPct: f.quarters.some((q) => q.farmRevenue.trim()) ? maybe(f.lastYearFarmWithheldPct, (s) => euros(s, 'oFarmWithheldPct')) : undefined,
     ...(f.started ? { started: true } : {}),
     ...(f.homeLoan ? { homeLoan: true } : {}),
     ...(f.laPalma ? { laPalma: true } : {}),
@@ -250,8 +301,10 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
             sales: q.sales.map((r) => send(rows.SALE, r, f, i + 1)),
             purchases: q.purchases.map((r) => send(rows.PURCHASE, r, f, i + 1)),
             ...(q.corrections.length ? { corrections: q.corrections.map((r) => correction(send(rows.CORRECTION, r, f, i + 1))) } : {}),
+            ...(q.schemes.length ? { schemeChanges: q.schemes.map((r) => change(send(SCHEME, r, f, i + 1))) } : {}),
             ...(q.lateNet.trim() || q.lateVat.trim() ? { outstanding: { netCents: Math.round(euros(q.lateNet, 'lateNet', i + 1) * 100), vatCents: Math.round(euros(q.lateVat, 'lateVat', i + 1) * 100) } } : {}),
           })),
+          ...(f.margins.length && region !== 'CN' ? { globalMargin: f.margins.map((r) => margin(send(MARGIN, r, f))) } : {}),
           ...(f.goods.length ? { capitalGoods: f.goods.map((r) => good(send(GOOD, r, f))) } : {}),
           ...(f.regime === 'cash'
             ? { cash: { sales: f.cashSales.map((r, i) => ({ id: `s${i + 1}`, ...send(rows.CASH_SALE, r, f) })), purchases: f.cashPurchases.map((r, i) => ({ id: `c${i + 1}`, ...send(CASH_PURCHASE, r, f) })) } }
@@ -259,7 +312,11 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
         });
   // Figures typed by quarter take the place of the books.
   const { withheld: _w, incomeBook: _i, expenseBook: _x, ...rest } = base;
-  return { ...rest, revenue: sum('revenue'), expenses: sum('expenses'), ...(anyWithheld ? { withheld: sum('withheld') } : base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...((base.es as object | undefined) ?? {}), prepayment, vat } };
+  if (objective) {
+    const { expenses: _e, regime: _g, ...own } = rest;
+    return { ...own, revenue: sum('revenue'), ...(base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...es, vat, objective: { ...objective, revenueByQuarter: quarters.map((q) => q.revenue) } } };
+  }
+  return { ...rest, revenue: sum('revenue'), expenses: sum('expenses'), ...(anyWithheld ? { withheld: sum('withheld') } : base.withheld !== undefined ? { withheld: base.withheld } : {}), es: { ...es, prepayment, vat } };
 }
 
 const key = (vault: string) => `kyros.quarters.${vault}`;

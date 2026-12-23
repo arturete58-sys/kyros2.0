@@ -3,17 +3,17 @@
  * service answers with the forms 130 and 303 (309, or 420 in Canarias) one by one and with the reserve that covers them. The figures
  * stay in this browser and go only to the tax service. This screen files and pays nothing.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { taxAssess, type TaxAssessment } from '../tax-service';
-import { CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
+import { CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, SCHEME, shown, yearFacts, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { TaxEngineUnavailable } from '../tax-service';
 import { fmtNumber, t, type Key } from '../i18n';
 import { Button, pct, Seg, Top, useApp } from '../ui';
 
-export const name = (k: string) => t(`qf_${k.replace(/^u_/, '').replace(/-/g, '_')}` as Key);
+export const name = (k: string) => t(`qf_${k.replace(/^[uj]_/, '').replace(/-/g, '_')}` as Key);
 const option = (k: string, o: string) => (k === 'rateBps' ? pct(Number(o)) : t(`qo_${o.replace(/-/g, '_')}` as Key));
 export const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
@@ -26,6 +26,20 @@ export function Input({ id, field: f, value: v, onChange }: { id: string; field:
         <span className="grow">{name(f.k)}</span>
       </label>
     );
+  if (f.type === 'four') {
+    const each = String(v ?? '').split('|');
+    return (
+      <div className="tiny">
+        <span>{name(f.k)}</span>
+        <div className="row">
+          {[0, 1, 2, 3].map((i) => (
+            <input key={i} className="input" inputMode="decimal" data-testid={`${id}-${i + 1}`} aria-label={`${name(f.k)} · ${t('qQuarter', { n: i + 1 })}`} placeholder={t('qQuarter', { n: i + 1 })} style={{ minWidth: 0 }} value={each[i] ?? ''}
+              onChange={(e) => onChange([0, 1, 2, 3].map((j) => (j === i ? e.target.value.replace(/\|/g, '') : each[j] ?? '')).join('|'))} />
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <label className="tiny">
       <span>{name(f.k)}</span>
@@ -42,7 +56,7 @@ export function Input({ id, field: f, value: v, onChange }: { id: string; field:
   );
 }
 
-export function Rows({ id, title, fields, rows, form, numbered, onChange }: { id: string; title: string; fields: Field[]; rows: Row[]; form: YearForm; /** Each row shows its number, to name it from another. */ numbered?: boolean; onChange: (r: Row[]) => void }) {
+export function Rows({ id, title, fields, rows, form, numbered, add, head, onChange }: { id: string; title: string; /** In place of the button that adds an empty row. */ add?: ReactNode; /** What the row is, when it was chosen from a list. */ head?: (r: Row) => string | undefined; fields: Field[]; rows: Row[]; form: YearForm; /** Each row shows its number, to name it from another. */ numbered?: boolean; onChange: (r: Row[]) => void }) {
   const put = (i: number, k: string, v: string | Row[]) => onChange(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   return (
     <div className="field" data-testid={id}>
@@ -50,6 +64,7 @@ export function Rows({ id, title, fields, rows, form, numbered, onChange }: { id
       {rows.map((r, i) => (
         <div className="panel" key={i} data-testid={`${id}-${i}`}>
           {numbered && <b className="tiny">{i + 1}</b>}
+          {head?.(r) && <b className="tiny">{head(r)}</b>}
           {shown(fields, r, form).map((f) => {
             const tid = `${id}-${i}-${f.k}`;
             const v = r[f.k];
@@ -59,7 +74,7 @@ export function Rows({ id, title, fields, rows, form, numbered, onChange }: { id
           <button className="link tiny" data-testid={`${id}-${i}-remove`} onClick={() => onChange(rows.filter((_, j) => j !== i))}>{t('qRemove')}</button>
         </div>
       ))}
-      <Button small kind="secondary" testid={`${id}-add`} onClick={() => onChange([...rows, newRow(fields)])}>{t('qAdd')}</Button>
+      {add ?? <Button small kind="secondary" testid={`${id}-add`} onClick={() => onChange([...rows, newRow(fields)])}>{t('qAdd')}</Button>}
     </div>
   );
 }
@@ -98,7 +113,7 @@ function Forms({ a, foral }: { a: TaxAssessment; foral: boolean }) {
             <b className="small">{t('qQuarter', { n: i + 1 })}</b>
             {p && (
               <div className="row spread small">
-                <span>{foral ? t('foInstalment') : t('qForm', { form: '130' })}</span>
+                <span>{foral ? t('foInstalment') : t('qForm', { form: r?.prepayment?.form ?? '130' })}</span>
                 <b className="num" data-testid={`form130-${i + 1}`}>{eur(p.payment)}</b>
               </div>
             )}
@@ -157,10 +172,11 @@ export function Quarters() {
     setGap(null);
   };
   const region = String(vaultRequest(vault).region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f);
+  const tables = (vaultRequest(vault).es as { objective?: object } | undefined)?.objective !== undefined;
   const i = Number(q) - 1;
   const now = f.quarters[i];
   const setQuarter = (x: Partial<QuarterForm>) => set({ quarters: f.quarters.map((y, j) => (j === i ? { ...y, ...x } : y)) });
-  const money = (k: 'revenue' | 'expenses' | 'withheld' | 'casilla05' | 'lateNet' | 'lateVat', hint?: string) => <Money id={`quarter-${k}`} label={name(k)} value={now[k]} hint={hint} onChange={(v) => setQuarter({ [k]: v })} />;
+  const money = (k: 'revenue' | 'expenses' | 'withheld' | 'casilla05' | 'lateNet' | 'lateVat' | 'farmRevenue' | 'farmExpenses' | 'farmWithheld', hint?: string) => <Money id={`quarter-${k}`} label={name(k)} value={now[k]} hint={hint} onChange={(v) => setQuarter({ [k]: v })} />;
   const added = incomeOf(f, i);
   const work = () => {
     try {
@@ -206,10 +222,12 @@ export function Quarters() {
               <Money id="vat-carried" label={name('carried')} value={f.carried} onChange={(v) => set({ carried: v })} />
             </>
           )}
-          {!foral && (
+          {tables && <p className="tiny muted" data-testid="quarters-tables">{t('qTables')}</p>}
+          {!foral && !tables && (
             <>
           <Money id="last-year-net" label={name('lastYearNet')} value={f.lastYearNet} onChange={(v) => set({ lastYearNet: v })} />
           <Money id="last-year-withheld" label={name('lastYearWithheldPct')} value={f.lastYearWithheldPct} onChange={(v) => set({ lastYearWithheldPct: v })} />
+          {f.quarters.some((x) => x.farmRevenue.trim()) && <Money id="last-year-farm" label={name('oFarmWithheldPct')} value={f.lastYearFarmWithheldPct} onChange={(v) => set({ lastYearFarmWithheldPct: v })} />}
           <Check id="year-started" label={t('qf_started')} on={f.started} onChange={(v) => set({ started: v })} />
           <Check id="year-home" label={t('qf_homeLoan')} on={f.homeLoan} onChange={(v) => set({ homeLoan: v })} />
           <Check id="year-lapalma" label={t('qf_laPalma')} on={f.laPalma} onChange={(v) => set({ laPalma: v })} />
@@ -217,6 +235,7 @@ export function Quarters() {
           )}
           {foral && <p className="tiny muted" data-testid="quarters-foral">{t('foElsewhere')}</p>}
           {!none && f.deduct !== 'full' && <Rows id="goods" title={t('qGoods')} fields={GOOD} rows={f.goods} form={f} onChange={(goods) => set({ goods })} />}
+          {!none && region !== 'CN' && <Rows id="margins" title={t('qMargins')} fields={MARGIN} rows={f.margins} form={f} onChange={(margins) => set({ margins })} />}
           {f.regime === 'cash' && (
             <>
               <Rows id="cash-sales" title={t('qCashSales')} fields={place.CASH_SALE} rows={f.cashSales} form={f} onChange={(cashSales) => set({ cashSales })} />
@@ -228,9 +247,12 @@ export function Quarters() {
         <Seg value={q} options={(['1', '2', '3', '4'] as const).map((n) => [n, t('qQuarter', { n })])} onChange={setQ} />
         <section className="card" data-testid="quarter">
           {money('revenue', now.revenue === '' && added !== undefined ? eur(added) : undefined)}
-          {money('expenses')}
-          {money('withheld')}
-          {i > 0 && !foral && money('casilla05')}
+          {!tables && money('expenses')}
+          {!tables && money('withheld')}
+          {i > 0 && !foral && !tables && money('casilla05')}
+          {!foral && !tables && money('farmRevenue')}
+          {!foral && !tables && now.farmRevenue.trim() !== '' && money('farmExpenses')}
+          {!foral && !tables && now.farmRevenue.trim() !== '' && money('farmWithheld')}
           {none ? (
             <Rows id="purchases" title={t(f.regime === 'surcharge' ? 'qPurchases309' : 'qPurchasesIgic')} fields={f.regime === 'surcharge' ? PURCHASE_309 : PURCHASE_IGIC} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
           ) : (
@@ -238,6 +260,7 @@ export function Quarters() {
               <Rows id="sales" title={t('qSales')} fields={place.SALE} rows={now.sales} form={f} onChange={(sales) => setQuarter({ sales })} />
               <Rows id="purchases" title={t('qPurchases')} fields={place.PURCHASE} rows={now.purchases} form={f} onChange={(purchases) => setQuarter({ purchases })} />
               <Rows id="corrections" title={t('qCorrections')} fields={place.CORRECTION} rows={now.corrections} form={f} onChange={(corrections) => setQuarter({ corrections })} />
+              {region !== 'CN' && <Rows id="schemes" title={t('qSchemes')} fields={SCHEME} rows={now.schemes} form={f} onChange={(schemes) => setQuarter({ schemes })} />}
               {f.regime === 'general' && (
                 <>
                   <span className="tiny muted">{t('qLate')}</span>
