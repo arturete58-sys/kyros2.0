@@ -45,7 +45,7 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
   await id(page, `${a}vInput`).fill('4000');
   await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
   await id(page, 'objective-work').click();
-  await expect(id(page, 'objective-gap')).toContainText('IVA que cobras');
+  await expect(id(page, 'objective-gap')).toContainText('que cobras en tus facturas');
   await four(page, 'objective-oCharged', ['100', '2000', '3000', '2000']);
   await fill(page, { 'objective-lastYearNet': '20000', 'objective-yRevenue': '80000', 'objective-yPurchases': '30000', 'objective-yPeople': '3' });
   await id(page, 'objective-work').click();
@@ -56,6 +56,46 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
   await expect(id(page, 'objective-reserve')).toContainText('13,23');
   await id(page, 'objective-split').click();
   await expect(id(page, 'objective-answer')).toHaveCount(0);
+});
+
+test('módulos in Melilla: the IPSI on their yield in place of the simplified VAT', async ({ page }) => {
+  await open(page, 'objective', { ...base, region: 'ML', es: { bonuses: 'none', deductions: { confirmed: true } } });
+  await pick(page, 'cafeterías', 'e672_1');
+  const a = 'objective-oActivities-0-';
+  await expect(id(page, `${a}oVat`)).toHaveCount(0);
+  await id(page, `${a}oIpsi`).selectOption('ipsi-bars');
+  await fill(page, { [`${a}u_powerKW`]: '20', [`${a}u_tables`]: '5', [`${a}u_machinesA`]: '0', [`${a}u_machinesB`]: '2', [`${a}oStaffLastYear`]: '2' });
+  for (const n of [0, 1]) {
+    await id(page, `${a}oEmployees-add`).click();
+    await id(page, `${a}oEmployees-${n}-wHours`).fill('1800');
+  }
+  await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
+  await four(page, 'objective-oCharged', ['100', '200', '300', '200']);
+  await id(page, 'objective-work').click();
+  // 33,475.62 by 1.5 at 1 %: 502.13, a quarter of it each time.
+  await expect(id(page, 'objective-vat-1')).toContainText('125,53');
+  await expect(id(page, 'objective-vat-4')).toContainText('125,54');
+  await expect(id(page, 'form131-1')).toContainText('535,61');
+});
+
+test('módulos in the Canary Islands: the simplified scheme of the IGIC on the form 420', async ({ page }) => {
+  await open(page, 'objective', { ...base, region: 'CN', es: { bonuses: 'none', deductions: { confirmed: true } } });
+  await pick(page, 'cafeterías', 'e672_1');
+  const a = 'objective-oActivities-0-';
+  await id(page, `${a}oVat`).check();
+  await expect(id(page, `${a}vForeign`)).toHaveCount(0);
+  await fill(page, { [`${a}u_powerKW`]: '20', [`${a}u_tables`]: '5', [`${a}u_machinesA`]: '0', [`${a}u_machinesB`]: '2', [`${a}oStaffLastYear`]: '2', [`${a}vInput`]: '3000' });
+  for (const n of [0, 1]) {
+    await id(page, `${a}oEmployees-add`).click();
+    await id(page, `${a}oEmployees-${n}-wHours`).fill('1800');
+  }
+  await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
+  await four(page, 'objective-oCharged', ['900', '1400', '2100', '1400']);
+  await id(page, 'objective-work').click();
+  // 12 % of 8,850.05 on account and the rest of 5,761.55 in January.
+  await expect(page.getByTestId('objective-answer')).toContainText('420');
+  await expect(id(page, 'objective-vat-1')).toContainText('1062,01');
+  await expect(id(page, 'objective-vat-4')).toContainText('2575,52');
 });
 
 test('módulos in farming: the products by their official names, and the farming system of contributions', async ({ page }) => {

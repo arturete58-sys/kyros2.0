@@ -39,7 +39,7 @@ export interface QuarterForm {
   schemes: Row[];
 }
 export interface YearForm {
-  regime: 'general' | 'cash' | 'surcharge' | 'small-business' | 'retail';
+  regime: 'general' | 'cash' | 'surcharge' | 'small-business' | 'retail' | 'ipsi';
   /** Canarias, small business: what was invoiced last year. */
   priorTurnover: string;
   deduct: 'full' | 'general' | 'special';
@@ -102,14 +102,26 @@ export const PURCHASE: Field[] = [
 /** Canarias: the same rows with the rates of the IGIC, and without what only the VAT has. */
 const igic = (fields: Field[]): Field[] => fields.filter((f) => f.k !== 'surcharge').map((f) => (f.k === 'rateBps' ? { ...f, options: IGIC } : f.k === 'treatment' ? { ...f, options: f.options!.filter((o) => IGIC_SALES.includes(o)) } : f.k === 'from' ? { ...f, options: IGIC_FROM } : f));
 const IGIC_SALES = ['domestic-taxed', 'export', 'outside-scope', 'domestic-reverse-charge', 'exempt'];
-const IGIC_FROM = ['domestic', 'non-eu', 'domestic-reverse-charge', 'import'];
+const IGIC_FROM = ['domestic', 'non-eu', 'domestic-reverse-charge', 'import', 'farmer'];
 /** Canarias, a small business or a retailer: only what they buy accounting for the IGIC themselves. */
 export const PURCHASE_IGIC: Field[] = [
   { k: 'netCents', type: 'money' },
   { k: 'rateBps', type: 'choice', options: IGIC },
 ];
-/** The rows of the form of the place: the VAT, or the IGIC in Canarias. */
-export const fieldsOf = (region: string) => (region === 'CN' ? { SALE: igic(SALE), PURCHASE: igic(PURCHASE), CORRECTION: igic(CORRECTION), CASH_SALE: igic(CASH_SALE) } : { SALE, PURCHASE, CORRECTION, CASH_SALE });
+/** Melilla: the kind of each service decides its rate of the IPSI; nothing borne is deducted. */
+const IPSI = ['services', 'electronic', 'advertising', 'hospitality', 'bars', 'taxi', 'vehicle-rental', 'coach-transport', 'gaming-services', 'telecom', 'renovation', 'housing-works', 'new-housing-works', 'works'].map((k) => `ipsi-${k}`);
+export const SALE_IPSI: Field[] = [
+  { k: 'ipsiPlace', type: 'choice', options: ['ipsi-local', 'ipsi-outside', 'ipsi-exempt'] },
+  { k: 'netCents', type: 'money' },
+  { k: 'ipsiKind', type: 'choice', options: IPSI, when: is('ipsiPlace', 'ipsi-local') },
+];
+export const PURCHASE_IPSI: Field[] = [{ k: 'ipsiKind', type: 'choice', options: IPSI }, { k: 'netCents', type: 'money' }];
+/** The names of the service for a row: without the prefix that keeps its texts apart. */
+const ipsi = (r: Record<string, unknown>) => clean({ treatment: r.ipsiPlace === undefined ? undefined : String(r.ipsiPlace).slice(5), kind: r.ipsiKind === undefined ? undefined : String(r.ipsiKind).slice(5), netCents: r.netCents });
+/** Melilla has one regime; the form of a vault there is always it. */
+export const placed = (f: YearForm, region: string): YearForm => (region === 'ML' && f.regime !== 'ipsi' ? { ...f, regime: 'ipsi', deduct: 'full' } : f);
+/** The rows of the form of the place: the VAT, the IGIC in Canarias or the IPSI in Melilla. */
+export const fieldsOf = (region: string) => (region === 'ML' ? { SALE: SALE_IPSI, PURCHASE: PURCHASE_IPSI, CORRECTION, CASH_SALE, SCHEME } : region === 'CN' ? { SALE: igic(SALE), PURCHASE: igic(PURCHASE), CORRECTION: igic(CORRECTION), CASH_SALE: igic(CASH_SALE), SCHEME: SCHEME_IGIC } : { SALE, PURCHASE, CORRECTION, CASH_SALE, SCHEME });
 export const chargesNone = (f: YearForm) => ['surcharge', 'small-business', 'retail'].includes(f.regime);
 /** Purchases of a retailer under the equivalence surcharge that go in the form 309. */
 export const PURCHASE_309: Field[] = [
@@ -178,6 +190,8 @@ export const SCHEME: Field[] = [
   { k: 'goods', type: 'rows', rows: [{ k: 'costCents', type: 'money' }, { k: 'rateBps', type: 'choice', options: ['2100', '1000', '400'] }, { k: 'tobacco', type: 'flag' }] },
   { k: 'products', type: 'rows', rows: [{ k: 'valueCents', type: 'money' }, { k: 'produce', type: 'choice', options: ['crops', 'animals'] }], when: FARMING },
 ];
+/** Canarias: only the farming regime has an inventory (art. 67 DLeg 1/2025). */
+const SCHEME_IGIC: Field[] = SCHEME.map((f) => (f.k === 'scheme' ? { ...f, options: ['farming'] } : f.k === 'goods' ? { ...f, rows: [{ k: 'costCents', type: 'money' }, { k: 'rateBps', type: 'choice', options: IGIC }] } : f));
 export const MARGIN: Field[] = [
   { k: 'marginKind', type: 'choice', options: ['authorised', 'stamps-coins', 'recordings', 'books'] },
   { k: 'rateBps', type: 'choice', options: ['2100', '1000', '400'] },
@@ -272,11 +286,11 @@ export function incomeOf(f: YearForm, i: number): number | undefined {
 /** The tax year of the profile. */
 export const yearOf = (base: Record<string, unknown>) => Number(base.year ?? new Date().getFullYear());
 /** The annual VAT return: from 2027, in the common system and the general regime. */
-export const annualOpen = (f: YearForm, base: Record<string, unknown>) => yearOf(base) >= 2027 && f.regime === 'general' && !['VI', 'SS', 'NC', 'BI', 'CN'].includes(String(base.region ?? ''));
+export const annualOpen = (f: YearForm, base: Record<string, unknown>) => yearOf(base) >= 2027 && f.regime === 'general' && !['VI', 'SS', 'NC', 'BI', 'CN', 'ML', 'CE'].includes(String(base.region ?? ''));
 
 /** The profile's facts for the tax service: the year's income and expenses, `es.prepayment` and `es.vat`. */
-export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<string, unknown> {
-  const region = String(base.region ?? ''), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
+export function yearFacts(form: YearForm, base: Record<string, unknown>): Record<string, unknown> {
+  const region = String(base.region ?? ''), f = placed(form, region), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
   // Under the módulos only the VAT is worked out here: the yield and the instalments are of the tables.
   const { objective, ...es } = (base.es as { objective?: Record<string, unknown>; nonResident?: unknown } | undefined) ?? {};
   delete es.nonResident;
@@ -306,8 +320,11 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
     ...(f.homeLoan ? { homeLoan: true } : {}),
     ...(f.laPalma ? { laPalma: true } : {}),
   });
+  const outstanding = (q: QuarterForm, i: number) => (q.lateNet.trim() || q.lateVat.trim() ? { outstanding: { netCents: Math.round(euros(q.lateNet, 'lateNet', i + 1) * 100), vatCents: Math.round(euros(q.lateVat, 'lateVat', i + 1) * 100) } } : {});
   const vat =
-    f.regime === 'surcharge'
+    f.regime === 'ipsi'
+      ? { regime: 'ipsi', quarters: f.quarters.map((q, i) => ({ sales: q.sales.map((r) => ipsi(send(rows.SALE, r, f, i + 1))), purchases: q.purchases.map((r) => ipsi(send(rows.PURCHASE, r, f, i + 1))), ...outstanding(q, i) })) }
+      : f.regime === 'surcharge'
       ? { regime: 'surcharge', quarters: f.quarters.map((q, i) => ({ purchases: q.purchases.map((r) => send(PURCHASE_309, r, f, i + 1)) })) }
       : f.regime === 'small-business' || f.regime === 'retail'
         ? clean({ regime: f.regime, priorYearTurnoverEur: f.regime === 'small-business' ? euros(f.priorTurnover, 'priorTurnover') : undefined, quarters: f.quarters.map((q, i) => ({ purchases: q.purchases.map((r) => send(PURCHASE_IGIC, r, f, i + 1)) })) })
@@ -320,8 +337,8 @@ export function yearFacts(f: YearForm, base: Record<string, unknown>): Record<st
             sales: q.sales.map((r) => send(rows.SALE, r, f, i + 1)),
             purchases: q.purchases.map((r) => send(rows.PURCHASE, r, f, i + 1)),
             ...(q.corrections.length ? { corrections: q.corrections.map((r) => correction(send(rows.CORRECTION, r, f, i + 1))) } : {}),
-            ...(q.schemes.length ? { schemeChanges: q.schemes.map((r) => change(send(SCHEME, r, f, i + 1))) } : {}),
-            ...(q.lateNet.trim() || q.lateVat.trim() ? { outstanding: { netCents: Math.round(euros(q.lateNet, 'lateNet', i + 1) * 100), vatCents: Math.round(euros(q.lateVat, 'lateVat', i + 1) * 100) } } : {}),
+            ...(q.schemes.length ? { schemeChanges: q.schemes.map((r) => change(send(rows.SCHEME, r, f, i + 1))) } : {}),
+            ...outstanding(q, i),
           })),
           ...(f.margins.length && region !== 'CN' ? { globalMargin: f.margins.map((r) => margin(send(MARGIN, r, f))) } : {}),
           ...(f.goods.length ? { capitalGoods: f.goods.map((r) => good(send(GOOD, r, f))) } : {}),

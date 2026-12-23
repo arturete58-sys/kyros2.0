@@ -77,9 +77,17 @@ test('Las Palmas: the quarters with the IGIC and its form 420', async ({ page })
   for (const n of [1, 2, 3, 4]) expect(await money(page, `form420-${n}`)).toBe('595,00');
   expect(await money(page, 'form130-1')).toBe('1371,49');
   await expect(page.getByTestId('quarters-reserve')).toContainText('15,9');
+  // Into the farming regime: the 7 % of 1,000 not used yet and 1 % of 5,000 of crops not delivered.
+  await page.getByTestId('schemes-add').click();
+  await page.getByTestId('schemes-0-goods-add').click();
+  await page.getByTestId('schemes-0-goods-0-costCents').fill('1000');
+  await page.getByTestId('schemes-0-products-add').click();
+  await page.getByTestId('schemes-0-products-0-valueCents').fill('5000');
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('form420-4')).toContainText('715,00');
 });
 
-test('a new vault in Álava asks for what its law needs, and in the Canary Islands the plan has the IGIC', async ({ page }) => {
+test('a new vault in Álava asks for what its law needs, and in the Canary Islands and Melilla the plan has the IGIC and the IPSI', async ({ page }) => {
   await madeUpMainnet(page);
   await ownerAccount(page);
   await wallet(page, false);
@@ -119,4 +127,37 @@ test('a new vault in Álava asks for what its law needs, and in the Canary Islan
   await expect(page.getByTestId('plan-vat')).toContainText('70');
   await expect(page.getByText('IGIC 7 %')).toBeVisible();
   await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+
+  await page.reload();
+  await connect(page);
+  await plan('ML');
+  await page.getByTestId('profile-apply').click();
+  await expect(page.getByTestId('plan-vat')).toContainText('40');
+  await expect(page.getByText('IPSI 4 %')).toBeVisible();
+  await expect(page.getByTestId('launch-outside')).toHaveCount(0);
+});
+
+test('Melilla: the quarters with the IPSI, never deducted, and the 60 % off the income tax', async ({ page }) => {
+  await open(page, 'ML', 'quarters-link', 'quarters-year');
+  // One regime: neither the systems of the VAT nor its deduction are asked for.
+  await expect(page.getByTestId('quarters-ipsi')).toBeVisible();
+  for (const x of ['vat-regime', 'vat-deduct', 'margins', 'corrections', 'schemes']) await expect(page.getByTestId(x)).toHaveCount(0);
+  await page.getByTestId('last-year-withheld').fill('0');
+  for (const n of [1, 2, 3, 4]) {
+    await page.getByRole('button', { name: `${n}.º trim.` }).click();
+    await page.getByTestId('sales-add').click();
+    await page.getByTestId('sales-0-netCents').fill('10.000');
+    await page.getByTestId('quarter-expenses').fill('1500');
+    await page.getByTestId('purchases-add').click();
+    await page.getByTestId('purchases-0-ipsiKind').selectOption('ipsi-electronic');
+    await page.getByTestId('purchases-0-netCents').fill('1000');
+  }
+  await page.getByTestId('quarters-work').click();
+  await expect(page.getByTestId('quarter-forms')).toBeVisible();
+  // 4 % of 10,000, and 0.5 % of 1,000 bought outside.
+  for (const n of [1, 2, 3, 4]) expect(await money(page, `formIPSI-${n}`)).toBe('405,00');
+  // 1,371.49 less 60 %.
+  expect(await money(page, 'form130-1')).toBe('548,60');
+  // 4.91 %, four points and 0.05 %.
+  await expect(page.getByTestId('quarters-reserve')).toContainText('8,96');
 });

@@ -262,7 +262,7 @@ export const regionalCatalogue = (region: string, year: number, lang: string) =>
 export interface ObjectiveCatalogue {
   activities: { id: string; iae: string; name: string; modules: string[]; twoKindsOfStaff: boolean; simplifiedVat: boolean; vatModules?: string[]; commissions?: boolean }[];
   farmProducts: { id: string; name: string; transformed: boolean }[];
-  farmVatKinds: { id: string; name: string }[];
+  farmVatKinds: { id: string; name: string; igic?: boolean }[];
 }
 export const spanishObjectiveActivities = (q: string) => call<ObjectiveCatalogue>('spanishObjectiveActivities', q);
 /** Whether someone is a tax resident of Spain in a year, and by what. */
