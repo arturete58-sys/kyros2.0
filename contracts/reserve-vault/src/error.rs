@@ -96,4 +96,20 @@ pub enum VaultError {
     /// `MAINNET_BETA_MAX_HELD`, the beta's limit per vault. The payment or
     /// deposit is refused whole and nothing changes.
     OverBetaCap = 43,
+    /// This payment operation was already counted: a retry books and moves nothing.
+    PaymentAlreadyProcessed = 44,
+    /// The payment operation's `valid_until` has passed.
+    PaymentExpired = 45,
+    /// The payment operation is valid further ahead than `MAX_PAYMENT_WINDOW_SECS`.
+    InvalidPaymentWindow = 46,
+    /// The payment is more than what is still authorized for its invoice.
+    InvoiceOverpaid = 47,
+    /// The invoice's authorized amount has expired: the owner authorizes it again.
+    InvoiceExpired = 48,
+    /// The invoice's amount is authorized in another token.
+    InvoiceTokenMismatch = 49,
+    /// The invoice's amount is authorized for another payer.
+    InvoicePayerMismatch = 50,
+    /// The all-zero reference names no invoice (inbox sweeps carry it): it takes no authorized amount.
+    InvalidReference = 51,
 }

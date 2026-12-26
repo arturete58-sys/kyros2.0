@@ -44,23 +44,33 @@ jobs:
       - name: Build the SDK
         working-directory: sdk
         run: npm ci && npm run build
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Deploy on testnet
+        if: steps.tax.outputs.available == 'true'
         working-directory: sdk
         run: bash ../scripts/run-and-annotate.sh "app testnet deployment" node dist/deploy/app-testnet.js --wasm-dir ../contracts/target/wasm32v1-none/release --out ../app/public/testnet.json
       - name: Commit the deployment
+        if: steps.tax.outputs.available == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/public/testnet.json
           git commit -q -m "App testnet deployment" || exit 0
           # Another deployment may have committed meanwhile: this one is newer, so its testnet.json wins.
+          # The deployment goes back to the branch it was run from (main on push; a work branch when dispatched there).
+          branch="${GITHUB_REF_NAME}"
           for attempt in 1 2 3; do
-            if ! git pull --rebase origin main; then
+            if ! git pull --rebase origin "$branch"; then
               git checkout --theirs app/public/testnet.json
               git add app/public/testnet.json
               GIT_EDITOR=true git rebase --continue
             fi
-            git push origin HEAD:main && exit 0
+            git push origin "HEAD:$branch" && exit 0
             sleep 5
           done
           exit 1

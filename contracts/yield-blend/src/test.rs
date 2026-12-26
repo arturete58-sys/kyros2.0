@@ -292,6 +292,8 @@ fn a_vault_lends_half_its_reserve_through_blend_and_keeps_paying_tax() {
         &b.usdc,
         &(12_100 * UNIT),
         &BytesN::from_array(e, &[2; 32]),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
     );
     let year = v.current_period();
     assert_eq!(v.invest(), 2_050 * UNIT);
@@ -389,6 +391,8 @@ fn a_vault_payment_waits_with_a_clear_error_when_the_pool_has_no_cash() {
         &b.usdc,
         &(1_210 * UNIT),
         &BytesN::from_array(e, &[3; 32]),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
     );
     assert_eq!(v.invest(), 210 * UNIT);
     borrow(&b, 95_000 * UNIT);

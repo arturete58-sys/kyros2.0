@@ -16,6 +16,7 @@
 //! No admin.
 #![no_std]
 use kyros_types::{Split, VaultClient, TTL_EXTEND_TO, TTL_THRESHOLD};
+use soroban_sdk::xdr::ToXdr;
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype, token, vec, Address,
@@ -232,15 +233,31 @@ impl Inbox {
             }));
         }
         e.authorize_as_current_contract(auths);
-        let done = v.receive(&me, &token, &gross, &reference);
-        // A progress counter only: it wraps rather than ever blocking a sweep.
-        let n: u32 = e
+        // Each sweep is its own payment operation: the inbox and its sweep count. Only stored
+        // values go into the id (never the ledger sequence or time): the key it writes must be
+        // the same when the transaction is simulated and when it is applied, or it falls outside
+        // the transaction's footprint.
+        let count: u32 = e
             .storage()
             .instance()
             .get::<Key, u32>(&Key::Swept)
-            .unwrap_or(0)
-            .wrapping_add(1);
-        e.storage().instance().set(&Key::Swept, &n);
+            .unwrap_or(0);
+        let mut id = me.clone().to_xdr(&e);
+        id.extend_from_array(&count.to_be_bytes());
+        let payment: BytesN<32> = e.crypto().sha256(&id).to_bytes();
+        let done = v.receive(
+            &me,
+            &token,
+            &gross,
+            &reference,
+            &payment,
+            &e.ledger().timestamp(),
+        );
+        // The sweep count: it wraps rather than ever blocking a sweep (an id repeats only after
+        // 2^32 sweeps, long after the vault forgot the first).
+        e.storage()
+            .instance()
+            .set(&Key::Swept, &count.wrapping_add(1));
         bump(&e);
         Swept {
             token,

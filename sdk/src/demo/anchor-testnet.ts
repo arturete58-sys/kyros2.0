@@ -18,7 +18,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { Asset, BASE_FEE, Keypair, Networks, Operation, StellarToml, TransactionBuilder, type xdr } from '@stellar/stellar-sdk';
 import { anchorAuth, anchorInfo, anchorPayout, startWithdrawal, withdrawalStatus, type WithdrawalTarget } from '../anchor.js';
-import { invoiceReference, KyrosClient } from '../client.js';
+import { invoiceReference, KyrosClient, newPaymentId, paymentDeadline } from '../client.js';
 import { duesAfter } from '../periods.js';
 import { loadRulePack, termsFromPack } from '../rulepacks.js';
 import { formatAmount, parseAmount } from '../split.js';
@@ -187,7 +187,7 @@ async function main(): Promise<void> {
       tokens: [srtContract],
     });
     rows.push({ step: "A vault in SRT whose tax destination is the anchor's account", ok: true, result: vault.contractId, tx: vault.hash });
-    const paid = await c.send(k.client, c.payOp(cfg.router, { from: k.client.publicKey(), vault: vault.contractId, token: srtContract, amount: parseAmount('121'), reference: invoiceReference('INV-SRT-001') }));
+    const paid = await c.send(k.client, c.payOp(cfg.router, { from: k.client.publicKey(), vault: vault.contractId, token: srtContract, amount: parseAmount('121'), reference: invoiceReference('INV-SRT-001'), payment: newPaymentId(), validUntil: paymentDeadline() }));
     const period = await c.currentPeriod(vault.contractId);
     const book = await c.period(vault.contractId, period, srtContract);
     rows.push({ step: 'The client pays 121 SRT: VAT 21 and income tax 20 stay in the vault', ok: (book.buckets.vat ?? 0n) === parseAmount('21'), result: `VAT ${formatAmount(book.buckets.vat ?? 0n)}, income tax ${formatAmount(book.buckets.irpf ?? 0n)}`, tx: paid.hash });

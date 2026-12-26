@@ -13,15 +13,20 @@ impl ReserveVault {
         token: Address,
         gross: i128,
         reference: BytesN<32>,
+        payment: BytesN<32>,
+        valid_until: u64,
     ) -> Result<Split, VaultError> {
         from.require_auth();
         if gross <= 0 {
             return Err(VaultError::InvalidAmount);
         }
+        // The same operation twice, or an expired one, is refused before anything is read or moved.
+        let ttl = check_payment(&e, &from, &payment, valid_until)?;
         let mut c = effective(&e);
         if !c.tokens.contains(&token) {
             return Err(VaultError::TokenNotAccepted);
         }
+        let due = charge_invoice(&e, &from, &reference, &token, gross)?;
         let (rule, mut s) = split_for(&e, &c.rule, &from, &reference, gross)?;
         c.rule = rule;
         let id = period_of(&c.period, now(&e));
@@ -46,6 +51,10 @@ impl ReserveVault {
         p.withheld = add(p.withheld, sub(add(s.base, s.vat)?, s.gross)?)?;
         save_period(&e, id, &token, &p);
         add_held(&e, &token, s.reserve)?;
+        if let Some(d) = due {
+            save_invoice_due(&e, &reference, &d);
+        }
+        record_payment(&e, &from, &payment, ttl);
         bump_instance(&e);
         let t = token::Client::new(&e, &token);
         if s.net > 0 {
@@ -59,6 +68,7 @@ impl ReserveVault {
             period: id,
             from,
             reference,
+            payment,
             gross,
             net: s.net,
             vat: s.vat,

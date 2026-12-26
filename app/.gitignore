@@ -1,4 +1,6 @@
 e2e-report/
 test-results/
 dist/
+dist-mainnet/
 node_modules/
+vendor/kyros-tax/

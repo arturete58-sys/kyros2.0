@@ -105,3 +105,30 @@ proptest! {
         }
     }
 }
+
+/// A sweep's payment operation is the inbox and its sweep count, nothing that changes between
+/// simulating a transaction and applying it (the ledger sequence, the time): otherwise the
+/// vault's record of it would fall outside the transaction's footprint and the sweep would fail
+/// on a real network. Two sweeps get two operations.
+#[test]
+fn a_sweep_operation_depends_only_on_stored_values() {
+    use soroban_sdk::testutils::Ledger as _;
+    use soroban_sdk::xdr::ToXdr;
+    let w = World::new();
+    let i = inbox(&w);
+    let id = |n: u32| {
+        let mut b = i.address.clone().to_xdr(&w.e);
+        b.extend_from_array(&n.to_be_bytes());
+        w.e.crypto().sha256(&b).to_bytes()
+    };
+    w.e.ledger().set_sequence_number(1_234_567);
+    w.e.ledger().set_timestamp(FEB_10_2027 + 777);
+    w.mint(&i.address, 121 * UNIT);
+    i.sweep(&w.token);
+    assert!(w.v.payment_processed(&i.address, &id(0)));
+    w.e.ledger().set_sequence_number(7_654_321);
+    w.mint(&i.address, 121 * UNIT);
+    i.sweep(&w.token);
+    assert!(w.v.payment_processed(&i.address, &id(1)));
+    assert_eq!(i.sweeps(), 2);
+}

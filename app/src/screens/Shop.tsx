@@ -3,8 +3,9 @@
  * or a pay-per-use API (x402), and the settings to paste into the plugin.
  */
 import { useMemo, useState } from 'react';
-import { EU_STANDARD_VAT, shopOwnRates, shopRatesNeeded } from 'kyros-sdk';
+import { EU_STANDARD_VAT, shopOwnRates, shopRatesNeeded } from 'kyros';
 import { addShopInboxes, shopConfig } from '../kyros';
+import { EngineOff } from '../EngineOff';
 import { countryName } from '../packs';
 import { t } from '../i18n';
 import { Button, pct, Tabs, Top, useApp } from '../ui';
@@ -18,7 +19,19 @@ export function Shop() {
   const pack = snap?.pack ?? null;
   const rates = useMemo(() => (pack && vault ? shopRatesNeeded(pack, { oss, presetId: vault.presetId }) : []), [pack, oss, vault]);
   const [picked, setPicked] = useState<Set<number> | null>(null);
-  if (!vault || !wallet || !pack) return null;
+  if (!vault || !wallet) return null;
+  // The VAT rates come from the tax engine: without it the screen says so, and it can always be left.
+  if (!pack)
+    return (
+      <>
+        <div className="content" style={{ paddingBottom: 90 }} aria-busy={!snap}>
+          <Top onBack={() => go('settings')} />
+          <h1>{t('sellOnline')}</h1>
+          {snap && <EngineOff />}
+        </div>
+        <Tabs current="settings" />
+      </>
+    );
   const own = new Set(shopOwnRates(pack, vault.presetId));
   const made = vault.shopInboxes ?? {};
   const chosen = picked ?? new Set(rates.filter((r) => own.has(r) || r === 0 || oss));

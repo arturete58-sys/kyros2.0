@@ -137,6 +137,12 @@
                 },
                 {
                   "bytes": "0909090909090909090909090909090909090909090909090909090909090909"
+                },
+                {
+                  "bytes": "0ecaa9ab2d5e3c5a4f3d971a1889ab5c499d2539aa483bacf39067f23c4dea1b"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -208,6 +214,12 @@
                 },
                 {
                   "bytes": "0707070707070707070707070707070707070707070707070707070707070707"
+                },
+                {
+                  "bytes": "36988c53532bc0d42f2bd91d35af5369af3afc325f3773d19a067df7ab61738d"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -345,6 +357,12 @@
                 },
                 {
                   "bytes": "0808080808080808080808080808080808080808080808080808080808080808"
+                },
+                {
+                  "bytes": "9de779f3eeec783aba3703cbb81736c2d55f25ab57b012f30ec5d03d4fdc30a3"
+                },
+                {
+                  "u64": "1802264400"
                 }
               ]
             }
@@ -737,6 +755,96 @@
           "ext": "v0"
         },
         "live_until": 3110400
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  },
+                  {
+                    "bytes": "0ecaa9ab2d5e3c5a4f3d971a1889ab5c499d2539aa483bacf39067f23c4dea1b"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  },
+                  {
+                    "bytes": "36988c53532bc0d42f2bd91d35af5369af3afc325f3773d19a067df7ab61738d"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "vec": [
+                  {
+                    "symbol": "PaymentDone"
+                  },
+                  {
+                    "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4"
+                  },
+                  {
+                    "bytes": "9de779f3eeec783aba3703cbb81736c2d55f25ab57b012f30ec5d03d4fdc30a3"
+                  }
+                ]
+              },
+              "durability": "temporary",
+              "val": {
+                "bool": true
+              }
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 20880
       },
       {
         "entry": {

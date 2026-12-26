@@ -24,8 +24,9 @@ sequenceDiagram
   participant V as Reserve Vault
   participant T as Token (USDC SAC)
   participant O as Owner wallet
-  P->>R: pay(from, vault, token, 1210, ref)
-  R->>V: receive(from, token, 1210, ref)
+  P->>R: pay(from, vault, token, 1210, ref, payment, valid_until)
+  R->>V: receive(from, token, 1210, ref, payment, valid_until)
+  V->>V: refuse a payment already processed or past its deadline
   V->>V: split: net 800, VAT 210, income tax 200
   V->>T: transfer(from, owner, 800)
   T-->>O: +800
@@ -48,7 +49,7 @@ sequenceDiagram
   K->>I: sweep(token)
   I->>V: payout(), quote_in(inbox, token, 0x00.., 121)
   I->>I: authorize exactly two transfers for the vault
-  I->>V: receive(inbox, token, 121, 0x00..)
+  I->>V: receive(inbox, token, 121, 0x00.., sweep id, now)
   V-->>I: net 80 to the payout address, reserve 41 in the vault
 ```
 
@@ -66,7 +67,7 @@ stateDiagram-v2
   Releasable --> [*]: release() returns what is left to the owner
 ```
 
-Periods come from the rule pack: the VAT filing period in UTC (months, quarters, two-, four- or six-month periods, years), or a fixed number of seconds (used by the testnet demo). Each bucket has its own due date, from the country's official calendar ([rule packs](rule-packs.md)):
+Periods come from the rule pack: the VAT filing period in UTC (months, quarters, two-, four- or six-month periods, years), or a fixed number of seconds (used by the testnet demo). Each bucket has its own due date, from the country's official calendar (the rule packs, published apart from this repository; `sdk/examples/rule-packs` shows the format):
 
 - a day of a month after the period, with one exception by the period's last month (Spain's VAT: the 20th after each quarter, 30 January for the fourth);
 - a date after the fiscal year (Spain's income-tax reserve: 30 June of the next year; the UK's: 31 January two years after the tax year starts on 6 April);
@@ -76,14 +77,14 @@ Before its due date a bucket can only be paid to the tax destination; after it, 
 
 ### Weekends and public holidays
 
-A legal due date can fall on a day the tax office is closed. Each rule pack says what its country does (`calendar.workdays`, with sources): the deadline moves to the next working day (Spain, Germany, Italy, France, Portugal, the US, Canada, Australia, Japan, Korea, Mexico, Turkey, Indonesia), it must be met the working day before (the UK, South Africa), or it does not move (the Netherlands, for taxes paid on a return). Countries whose rule is not verified are treated as "does not move". Holidays come from `rule-packs/holidays/<cc>.json`, generated from the [`holidays`](https://github.com/vacanza/holidays) package for 2025-2035, in two sets per year: `pay` (the holidays that legally move the date: national ones, every state's in Australia, Washington DC's for the IRS) and `lock` (every holiday of the country and all its regions).
+A legal due date can fall on a day the tax office is closed. Each rule pack says what its country does (`calendar.workdays`, with sources): the deadline moves to the next working day (Spain, Germany, Italy, France, Portugal, the US, Canada, Australia, Japan, Korea, Mexico, Turkey, Indonesia), it must be met the working day before (the UK, South Africa), or it does not move (the Netherlands, for taxes paid on a return). Countries whose rule is not verified are treated as "does not move". Holidays come from the packs' `holidays/<cc>.json` files, generated from the [`holidays`](https://github.com/vacanza/holidays) package for 2025-2035, in two sets per year: `pay` (the holidays that legally move the date: national ones, every state's in Australia, Washington DC's for the IRS) and `lock` (every holiday of the country and all its regions).
 
 Two dates come out of every deadline, and each errs on the safe side:
 
 - the **date to pay by**, shown by the app: never later than the real deadline. With "next working day" it moves forward over the `pay` holidays only; otherwise it moves back to the last working day before the legal date (banks do not move money on closed days);
 - the **lock**, enforced by the vault: never earlier than the real deadline, wherever the user lives. `next_open` (in `kyros_types`) moves the end of the due day forward past the vault's closed weekdays (`Dues.closed`, a bitmask; Saturday and Sunday at least) and past the holidays the Rate Registry publishes for the vault's country (`Dues.holidays`), at most `MAX_SHIFT_DAYS` (14). A registry that published wrong holidays could therefore keep a reserve locked two weeks longer at most, and never shorter. The same function runs in TypeScript and is checked against vectors from an independent Python calendar.
 
-The registry takes a year's list until the year starts (or once, if it has none), and after that only holidays still to come (`add_holiday`), which can only make dates later. `sdk/scripts/sync-holidays.mjs` publishes the generated files; the law watch reruns the generator weekly with the newest `holidays` release and opens an issue if anything changed.
+The registry takes a year's list until the year starts (or once, if it has none), and after that only holidays still to come (`add_holiday`), which can only make dates later. The maintainers of the packs publish the generated files to the registry; the law watch reruns the generator weekly with the newest `holidays` release and opens an issue if anything changed.
 
 ### Dates set by the tax office
 
@@ -169,6 +170,18 @@ sequenceDiagram
 ## Agents off-chain
 
 Ten agents in the SDK read, check and prepare without holding funds or keys: law, documents, treasury (euros and Blend yield), payouts, reconciliation, residence and moves, x402 billing, expenses, the guardian (pending changes and how to stop them) and settlement through an anchor. The app's Assistant tab answers questions with them on the user's device. See [agents.md](agents.md).
+
+## Transactions from the browser
+
+Each browser has one account that pays the network fees. It signs what the
+user approves with Face ID and the vault's automatic steps (inbox sweeps,
+scheduled payments), which run by themselves. A Stellar account's
+transactions carry consecutive numbers, so two built at once take the same
+one and only one lands. The app sends them one at a time by account
+(`app/src/exclusive.ts`), also across tabs. A transaction refused because its
+number was used is built again only when it certainly never applied: refused
+before the network took it, or missing from the history read at the ledger
+that refused it. Otherwise a retry could pay twice.
 
 ## Storage
 

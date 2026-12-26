@@ -10,7 +10,11 @@ export interface AppConfig {
   router: string;
   registry: string;
   tokens: { usd: Token; eur: Token };
-  /** Testnet only: the test tokens' issuer, so the app can give test money to a simulated client. */
+  /**
+   * Testnet only, and public on purpose: the key of the issuer of the test tokens, so the app can give test
+   * money to a simulated client. It is made anew at each deployment, holds nothing of value and controls
+   * nothing else; the mainnet configuration has none (see docs/threat-model.md).
+   */
   faucetSecret?: string;
   /** Testnet only: a test tax authority. On mainnet the tax is released to the owner's own wallet on its due date. */
   taxAccount?: string;
@@ -38,9 +42,10 @@ export const taxDestinationFor = (c: AppConfig, owner: string) => c.taxAccount ?
 
 export async function loadConfig(): Promise<AppConfig> {
   const file = `${NETWORK}.json`;
+  const notDeployed = NETWORK === 'mainnet' ? 'notDeployedMainnet' : 'notDeployed';
   const r = await fetch(`${import.meta.env.BASE_URL}${file}`, { cache: 'no-store' });
-  if (!r.ok) throw new Error(`${t('notDeployed')} (${file})`);
+  if (!r.ok) throw new Error(`${t(notDeployed)} (${file})`);
   const c = (await r.json()) as Partial<AppConfig>;
-  if (!c.router || !c.rpcUrl) throw new Error(t('notDeployed'));
+  if (!c.router || !c.rpcUrl) throw new Error(t(notDeployed));
   return c as AppConfig;
 }

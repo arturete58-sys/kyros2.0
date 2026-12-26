@@ -8,8 +8,9 @@
  * vault splits it: the seller's margin, the VAT, the income-tax reserve.
  *
  * How the VAT is chosen (an EU seller of electronically supplied services):
- *   - a business buyer in another EU state that gives its VAT number:
- *     reverse charge, no VAT (the buyer accounts for it);
+ *   - a business buyer in another EU state whose VAT number was confirmed
+ *     valid in VIES (`vatIdChecked`): reverse charge, no VAT (the buyer
+ *     accounts for it); a number not checked is treated as a consumer's;
  *   - a consumer in another EU state: the buyer country's rate once the
  *     seller's cross-border B2C sales pass EUR 10,000 a year (or it opted in),
  *     the seller's own rate below that (Directive 2006/112/EC, art. 58 and 59c;
@@ -44,6 +45,11 @@ export interface X402Buyer {
   country?: string;
   /** The buyer's VAT number, when it buys as a business. */
   vatId?: string;
+  /**
+   * The number was confirmed valid in VIES for this sale (by the seller's own check or Kyros's
+   * service). A well-formed number alone proves nothing: unchecked, the VAT is charged.
+   */
+  vatIdChecked?: boolean;
 }
 
 export type X402VatTreatment = 'domestic' | 'reverse-charge' | 'oss-buyer-country' | 'seller-country-under-threshold' | 'outside-eu' | 'export' | 'unknown-buyer';
@@ -63,15 +69,17 @@ export function x402Vat(seller: RulePack, buyer: X402Buyer, o: { crossBorderB2cE
   const own = vatRatesOn(seller, o.date ?? new Date()).standard ?? 0;
   const sellerEu = EU.has(seller.country);
   const c = buyer.country?.toUpperCase();
-  const business = !!buyer.vatId && VAT_ID.test(buyer.vatId.replace(/\s/g, '').toUpperCase());
+  const wellFormed = !!buyer.vatId && VAT_ID.test(buyer.vatId.replace(/\s/g, '').toUpperCase());
+  const business = wellFormed && buyer.vatIdChecked === true;
   if (!c) return { vatBps: own, treatment: 'unknown-buyer', evidence: 'no buyer country: the seller’s own rate, to be safe' };
   if (c === seller.country) return { vatBps: own, treatment: 'domestic', evidence: `buyer in ${c}` };
   if (!sellerEu) return { vatBps: 0, treatment: 'export', evidence: `buyer in ${c}, seller outside the EU: no VAT of the seller’s country` };
   if (!EU.has(c)) return { vatBps: 0, treatment: 'outside-eu', evidence: `buyer in ${c}, outside the EU` };
-  if (business) return { vatBps: 0, treatment: 'reverse-charge', evidence: `EU business buyer ${buyer.vatId}: reverse charge` };
+  if (business) return { vatBps: 0, treatment: 'reverse-charge', evidence: `EU business buyer ${buyer.vatId}, checked in VIES: reverse charge` };
+  const unchecked = wellFormed ? ` (VAT number ${buyer.vatId} not checked in VIES: VAT charged)` : '';
   if (o.ossOptIn || (o.crossBorderB2cEur ?? Infinity) > OSS_THRESHOLD_EUR)
-    return { vatBps: EU_STANDARD_VAT[c], treatment: 'oss-buyer-country', evidence: `consumer in ${c}: ${c} VAT through the One-Stop Shop` };
-  return { vatBps: own, treatment: 'seller-country-under-threshold', evidence: `consumer in ${c}, cross-border sales under EUR ${OSS_THRESHOLD_EUR}: the seller’s VAT` };
+    return { vatBps: EU_STANDARD_VAT[c], treatment: 'oss-buyer-country', evidence: `consumer in ${c}: ${c} VAT through the One-Stop Shop${unchecked}` };
+  return { vatBps: own, treatment: 'seller-country-under-threshold', evidence: `consumer in ${c}, cross-border sales under EUR ${OSS_THRESHOLD_EUR}: the seller’s VAT${unchecked}` };
 }
 
 /**

@@ -182,6 +182,7 @@ async function main(): Promise<void> {
       eur: { code: 'KEUR', issuer: k.issuer.publicKey(), contract: eurToken },
     },
     // Test tokens with no value: the app uses this key to give test money to a simulated client.
+    // Public on purpose: a test key made for this deployment, which only issues test tokens.
     faucetSecret: k.issuer.secret(),
     taxAccount: k.tax.publicKey(),
     // A test digital dollar like public money: holders need the issuer's authorization. The issuer

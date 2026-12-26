@@ -10,7 +10,7 @@
 import { scValToNative, StrKey, type xdr } from '@stellar/stellar-sdk';
 import { parseAmount, type Split } from '../split.js';
 import type { KyrosClient } from '../client.js';
-import { invoiceReference } from '../client.js';
+import { invoiceReference, payoutPaymentId } from '../client.js';
 import { addr, type Payout } from '../scval.js';
 
 export interface PayoutLine {
@@ -187,11 +187,25 @@ export async function verifyPayoutVaults(client: KyrosClient, check: PayoutCheck
 }
 
 /** The payouts of one run, each carrying the sha256 of its reference (or of its line when there is none). */
-export function payoutsOf(run: PayoutLine[]): Payout[] {
-  return run.map((l) => ({ vault: l.vault, amount: l.amount!, reference: invoiceReference(l.reference || `payout-line-${l.line}`) }));
+/**
+ * The run's payments. `run` is the run's 32-byte id, made once (`newPaymentId()`) and kept:
+ * retrying the same run with the same id pays no line twice. `validUntil` bounds when it may land.
+ */
+export function payoutsOf(lines: PayoutLine[], o: { run: Uint8Array; validUntil: bigint }): Payout[] {
+  return lines.map((l) => {
+    const reference = invoiceReference(l.reference || `payout-line-${l.line}`);
+    return { vault: l.vault, amount: l.amount!, reference, payment: payoutPaymentId(o.run, l.line, reference), validUntil: o.validUntil };
+  });
 }
 
 /** One `pay_many` operation per run, for the payer to sign. */
-export function payoutOps(client: KyrosClient, router: string, from: string, token: string, check: PayoutCheck): xdr.Operation[] {
-  return check.runs.map((run) => client.payManyOp(router, { from, token, payouts: payoutsOf(run) }));
+export function payoutOps(
+  client: KyrosClient,
+  router: string,
+  from: string,
+  token: string,
+  check: PayoutCheck,
+  o: { run: Uint8Array; validUntil: bigint },
+): xdr.Operation[] {
+  return check.runs.map((lines) => client.payManyOp(router, { from, token, payouts: payoutsOf(lines, o) }));
 }

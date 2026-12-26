@@ -86,6 +86,8 @@ impl ReserveVault {
         gross: i128,
     ) -> Result<Split, VaultError> {
         let c = effective(&e);
+        // A payment the invoice's authorized amount would refuse is refused here too.
+        charge_invoice(&e, &from, &reference, &token, gross)?;
         let mut s = split_for(&e, &c.rule, &from, &reference, gross)?.1;
         let p = load_period(&e, period_of(&c.period, now(&e)), &token);
         for (_, take) in fixed_takes(&e, &c, &token, &p, s.net)?.iter() {

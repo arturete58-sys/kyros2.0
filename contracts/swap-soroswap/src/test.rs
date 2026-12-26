@@ -165,6 +165,8 @@ fn a_vault_keeps_its_reserve_in_euros_through_soroswap() {
         &s.usdc,
         &(1_210 * UNIT),
         &BytesN::from_array(e, &[1; 32]),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
     );
     let q = v.current_period();
     let out = v.convert(&q);

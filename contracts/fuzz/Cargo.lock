@@ -1062,7 +1062,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-cctp-pay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kyros-types",
  "soroban-sdk",
@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-inbox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kyros-types",
  "soroban-sdk",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-rate-registry"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kyros-types",
  "soroban-sdk",
@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-reserve-vault"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kyros-types",
  "soroban-sdk",
@@ -1106,7 +1106,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-router"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kyros-types",
  "soroban-sdk",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-test-suites"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arbitrary",
  "kyros-inbox",
@@ -1127,7 +1127,7 @@ dependencies = [
 
 [[package]]
 name = "kyros-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "soroban-sdk",
 ]

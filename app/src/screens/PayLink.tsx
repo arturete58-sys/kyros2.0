@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Keypair, Operation } from '@stellar/stellar-sdk';
-import { EVM_CHAINS, formatAmount } from 'kyros-sdk';
+import { EVM_CHAINS, formatAmount } from 'kyros';
 import { finishCrossChain, payFromOtherChain, pendingCrossChain, simulateClientPayment, type PendingCrossChain } from '../kyros';
+import { linkOperation } from '../payment-op';
 import { evmWallets, EvmWallet, type EvmWalletInfo } from '../wallet/evm';
 import { Button, LangPicker, TxLink, useApp } from '../ui';
 import { t } from '../i18n';
@@ -15,6 +16,8 @@ import { Logo } from '../brand';
 export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
   const { chain, run } = useApp();
   const [hash, setHash] = useState<string | null>(null);
+  // One payment operation for this link, kept across reloads: a retry after a payment that went through is refused by the vault.
+  const [operation] = useState(() => linkOperation(p));
   const [source, setSource] = useState<{ chain: string; url: string } | null>(null);
   const chains = EVM_CHAINS[chain.cfg.network];
   const [evmChain, setEvmChain] = useState(chains[0].id);
@@ -23,6 +26,12 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
     const x = pendingCrossChain();
     return x && x.vault === p.vault ? x : null;
   });
+  const real = chain.cfg.network === 'mainnet';
+  // On mainnet the last step, on Stellar, needs somebody to pay its fee: other networks are offered only if this browser can.
+  const [canFinish, setCanFinish] = useState(!real);
+  useEffect(() => {
+    if (real) void chain.canPayFees().then(setCanFinish, () => setCanFinish(false));
+  }, [chain, real]);
   const reference = Buffer.from(p.refHex, 'hex');
   const from = chains.find((c) => c.id === evmChain)!;
 
@@ -46,7 +55,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
           <span className="big">{formatAmount(p.amount)} USDC</span>
           <p className="tiny muted mono">{t('toVault', { vault: p.vault })}</p>
         </div>
-        <p className="small muted">{t('payLinkNote')}</p>
+        <p className="small muted">{t(real ? 'payLinkNoteMainnet' : 'payLinkNote')}</p>
         {hash && (
           <div className="card ok" data-testid="paid">
             <p style={{ fontWeight: 600 }}>{t('paid')}</p>
@@ -78,7 +87,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
             </Button>
           </div>
         )}
-        {!hash && chain.cfg.cctp && (
+        {!hash && chain.cfg.cctp && canFinish && (
           <div className="card" data-testid="cross-chain">
             <p style={{ fontWeight: 600 }}>{t('xcTitle')}</p>
             <p className="small muted">{t('xcSub')}</p>
@@ -110,7 +119,7 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
                 </button>
               ))
             )}
-            {chain.cfg.network === 'testnet' && <p className="tiny muted">{t('xcTestnetNote')}</p>}
+            {!real && <p className="tiny muted">{t('xcTestnetNote')}</p>}
           </div>
         )}
       </div>
@@ -127,15 +136,17 @@ export function PayLink(p: { vault: string; refHex: string; amount: bigint }) {
                   await chain.classicAs(issuer, [Operation.payment({ destination: w.address, asset: chain.asset('usd'), amount: formatAmount(p.amount + 10_000_000n) })]);
                 }
                 step(t('confirmPayment'));
-                setHash(await w.signAndSend(chain.client.payOp(chain.cfg.router, { from: w.address, vault: p.vault, token: chain.cfg.tokens.usd.contract, amount: p.amount, reference })));
+                setHash(await w.signAndSend(chain.client.payOp(chain.cfg.router, { from: w.address, vault: p.vault, token: chain.cfg.tokens.usd.contract, amount: p.amount, reference, ...operation })));
               })
             }
           >
             {t('stellarWallet')}
           </Button>
-          <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference)))}>
-            {t('simulatePayment')}
-          </Button>
+          {!real && (
+            <Button kind="secondary" onClick={() => run(t('payingTestClient'), async () => setHash(await simulateClientPayment(chain, p.vault, p.amount, reference, operation)))}>
+              {t('simulatePayment')}
+            </Button>
+          )}
         </div>
       )}
     </>
