@@ -13,6 +13,7 @@ import { GermanVatLink } from './VatDe';
 import { VatYearLink } from './VatYear';
 import { CouplePtLink } from './CouplePt';
 import { ChoicesFrLink } from './ChoicesFr';
+import { RegimePtLink } from './RegimePt';
 import { CryptoLink } from './Crypto';
 import { FamilyLink } from './Family';
 import { FilingsLink } from './Filings';
@@ -836,6 +837,7 @@ export function Settings() {
         <VatYearLink />
         <CouplePtLink />
         <ChoicesFrLink />
+        <RegimePtLink />
         <CryptoLink />
         <FamilyLink />
         <ForalLink />

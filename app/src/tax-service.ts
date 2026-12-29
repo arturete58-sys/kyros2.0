@@ -216,7 +216,9 @@ export interface TaxAssessment {
     regime?: { actualProfit: { totalEur: number }; micro: { totalEur: number } | null; lower?: string; differenceEur?: number };
   };
   /** Portugal, a couple: the tax of the joint return and of the two separate ones, in cents; a range where the law can be read in two ways. */
-  portugal?: { filing?: { jointCents: number; separate: { holderCents: number; spouseCents: number; totalCents: number | null; range?: [number, number] }; determined: boolean } };
+  portugal?: { filing?: { jointCents: number; separate: { holderCents: number; spouseCents: number; totalCents: number | null; range?: [number, number] }; determined: boolean };
+    /** The least each payment on account may be, if the year ends as stated: a choice of the owner. */
+    paymentsOnAccountChoice?: { payments: { due: string; askedCents: number; leastCents: number }[]; interestAboveCents: number } };
   /** Germany: what the work is, the trade tax and its credit against the income tax. */
   germany?: {
     attributable: number;
@@ -321,6 +323,15 @@ export interface CryptoLedger {
   aggregation?: { flatEur: number; scaleEur: number; lower: 'flat' | 'scale' | 'equal' };
   eligibility: { calculations: { status: string; limitations: { what: string; effect: string }[] }[] };
 }
+/** Portugal: the two regimes over several years. A comparison to read, nothing is reserved with it. */
+export interface PortugueseRegimes {
+  simplifiedEnds?: { year: number };
+  simplified: { years: { year: number; totalEur: number }[]; totalEur: number } | null;
+  organized: { years: { year: number; totalEur: number }[]; totalEur: number };
+  lower: string | null;
+  differenceEur: number | null;
+}
+export const portugueseRegimes = (facts: Record<string, unknown>) => call<PortugueseRegimes>('portugueseRegimes', facts);
 export const cryptoLedger = (facts: Record<string, unknown>) => call<CryptoLedger>('cryptoLedger', facts);
 
 /** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
