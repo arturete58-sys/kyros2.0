@@ -284,13 +284,13 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
   // Answers being typed survive the app's own refresh of the vault (every 15 s): the plan used to start
   // over with each one and empty the form, so a slow user, or a slow test, never got a split.
-  await page.getByTestId('q-lastYearTurnover').fill('59999');
+  await page.getByTestId('q-ptJustified').fill('59999');
   await page.waitForTimeout(20_000);
-  await expect(page.getByTestId('q-lastYearTurnover')).toHaveValue('59999', { timeout: 1_000 });
-  // Portugal asks its own questions; until its split can be backed, nothing is signed.
+  await expect(page.getByTestId('q-ptJustified')).toHaveValue('59999', { timeout: 1_000 });
+  // Portugal asks its own questions. This professional pays into a fund of their own, whose fee the service does not work out.
+  await write(page, { ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptScheme: 'pt-own-fund', ptOnAccount: 'pt-none', ...PT_ALONE });
   await answerProfile(page);
-  // Portugal's income tax and contributions are provisional in the pack (quarterly bases, first-year
-  // exemption, joint taxation): its income reserve cannot be backed, so the move is not signable...
+  // Without that fee the income reserve cannot be backed, so the move is not signable...
   await expect(page.getByTestId('move-blocked')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('move-sign')).toBeDisabled();
   // ...unless the user chooses to move with the verified part only (Portugal's 23 % VAT).

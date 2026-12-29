@@ -161,6 +161,9 @@ export function TxLink(p: { hash: string }) {
   );
 }
 
+/** The country's standard rate today, the only one its feed on the network holds: a vault with another one (a reduced rate, an island's) does not follow it. */
+export const standardVat = (pack: { vatRates?: { from: string; rates: Record<string, number> }[] } | null | undefined): number | undefined =>
+  (pack?.vatRates ?? []).filter((r) => r.from <= new Date().toISOString().slice(0, 10)).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.rates.standard;
 /** The name of the tax on sales: in the Canary Islands, the IGIC. */
 export const salesTax = (pack: { country?: string; vatName?: string } | null | undefined, region?: unknown) => (pack?.country === 'ES' && region === 'CN' ? 'IGIC' : pack?.country === 'ES' && region === 'ML' ? 'IPSI' : pack?.vatName ?? t('vat'));
 export const pct = (bps: number) => `${fmtNumber(bps / 100, { maximumFractionDigits: 2 })} %`;

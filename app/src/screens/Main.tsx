@@ -4,7 +4,7 @@ import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount,
 import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, provisionalOf, withholdingCounted, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, vaultRequest, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
-import { Button, LangPicker, LegalLinks, pct, salesTax, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
+import { Button, LangPicker, LegalLinks, pct, salesTax, Skeleton, standardVat, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
 import { BooksLink } from './Books';
@@ -885,23 +885,25 @@ export function Settings() {
               {t('convertNow', { amount: money(snap!.reserved.usd) })}
             </Button>
           )}
-          <div className="row" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-            <div className="grow">
-              <p style={{ fontWeight: 500 }}>{t('followLaw')}</p>
-              <p className="small muted">{snap?.feed ? t('followsLaw', { country: countryName(snap.feed.country) }) : t('followLawOff')}</p>
+          {(snap?.feed || vault.rule.vatBps === standardVat(snap?.pack)) && (
+            <div className="row" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+              <div className="grow">
+                <p style={{ fontWeight: 500 }}>{t('followLaw')}</p>
+                <p className="small muted">{snap?.feed ? t('followsLaw', { country: countryName(snap.feed.country) }) : t('followLawOff')}</p>
+              </div>
+              <Toggle
+                on={!!snap?.feed}
+                disabled={!!snap?.feed}
+                label={t('followLaw')}
+                onClick={() =>
+                  run(t('turningOn'), async () => {
+                    await followLaw(chain, wallet, vault, vault.answers.packId.toUpperCase());
+                    await refresh();
+                  })
+                }
+              />
             </div>
-            <Toggle
-              on={!!snap?.feed}
-              disabled={!!snap?.feed}
-              label={t('followLaw')}
-              onClick={() =>
-                run(t('turningOn'), async () => {
-                  await followLaw(chain, wallet, vault, vault.answers.packId.toUpperCase());
-                  await refresh();
-                })
-              }
-            />
-          </div>
+          )}
           <div className="row" style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
             <div className="grow">
               <p style={{ fontWeight: 500 }}>{t('yieldTitle')}</p>

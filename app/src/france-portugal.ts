@@ -74,6 +74,7 @@ const PORTUGAL: Field[] = [
   { k: 'ptAutonomous', type: 'flag', when: books },
   ...Object.values(AUTONOMOUS).map((k): Field => ({ k, type: 'money', optional: true, when: all(books, yes('ptAutonomous')) })),
   { k: 'ptLosses', type: 'rows', rows: LOSS, when: books },
+  { k: 'ptVatPlace', type: 'choice', options: ['pt-mainland', 'pt-madeira', 'pt-azores'] },
   { k: 'ptHome', type: 'choice', options: ['pt-mainland', 'pt-madeira', 'pt-azores'] },
   { k: 'ptStartedOn', type: 'date' },
   { k: 'ptRestart', type: 'flag', when: young },
@@ -178,7 +179,7 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
   const declarations = !pays || organized ? [] : [1, 4, 7, 10].flatMap((month, i) => (month + 2 >= from ? [{ month, services: euros('ptDeclared')[i], ...(x.ptDeclaredGoods ? { goods: euros('ptDeclaredGoods')[i] } : {}) }] : []));
   const put = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, k]) => x[k] !== undefined).map(([n, k]) => [n, eur(k)]));
   const facts = {
-    currentRegime: word('ptRegime'), residence: word('ptHome'), activityStart: start, framing: x.ptRestart ? 'restart' : 'first', socialScheme: word('ptScheme'), categoryAorH: x.ptAlso !== 'pt-none', ceasedWithinFiveYears: x.ptRestart === true,
+    currentRegime: word('ptRegime'), residence: word('ptHome'), invoiceVatPlace: word('ptVatPlace'), activityStart: start, framing: x.ptRestart ? 'restart' : 'first', socialScheme: word('ptScheme'), categoryAorH: x.ptAlso !== 'pt-none', ceasedWithinFiveYears: x.ptRestart === true,
     ...(organized
       ? { organizedProfit: eur('ptProfit'), books: { autonomous: put(AUTONOMOUS), losses: ((x.ptLosses ?? []) as Read[]).map((l) => ({ year: l.ptLossYear, amount: l.ptLossAmount / 100 })) } }
       : { activityYear: years + 1, justifiedExpenses: eur('ptJustified'), contributionsPaid: 'when-due', ...(single ? { listedProfession: x.ptKind === 'pt-listed', ownCompany: false } : { income: mix ? mix.map((y) => ({ kind: y.ptRowKind.slice(3), amount: y.ptRowAmount / 100 })) : [{ kind: word('ptKind'), amount: revenue }] }) }),

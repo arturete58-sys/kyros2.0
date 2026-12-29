@@ -317,7 +317,8 @@ export function Onboarding() {
   const reserveOnly = ex.reserve - ex.vat;
   const w = (x: bigint) => `${Number((x * 1000n) / (gross || 1n)) / 10}%`;
   const [precLabel, precTone] = precisionText(s.precision);
-  const canFollow = s.vat.treatment === 'standard';
+  // The feed on the network holds the country's standard rate: not the one of the Canary Islands, Melilla, Madeira or the Azores.
+  const canFollow = s.vat.treatment === 'standard' && s.vat.rate === 'standard';
   const blockedText = (part: string) => (part === 'vat' ? t('vat') : t('incomeReserveShort'));
   const canCreate = !!r && (!parts.upperBound || upperOk) && (!parts.vatConditions || vatOk) && (!parts.provisional || yearOk) && (parts.blocked.length === 0 || partialOk);
   return (
@@ -438,7 +439,7 @@ export function Onboarding() {
         <p className="tiny muted" data-testid="not-advice">{t('notAdvice')}</p>
         <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} region={region} onApply={setProfile} />
         {canFollow && (
-          <div className="card">
+          <div className="card" data-testid="follow-rate">
             <div className="row">
               <div className="grow">
                 <p style={{ fontWeight: 500 }}>{t('followLaw')}</p>

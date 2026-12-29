@@ -98,6 +98,7 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await page.getByTestId('confirm-upper-bound').check();
     await expect(page.getByTestId('create-vault')).toBeEnabled();
     expect(await planNumber(page, 'plan-vat')).toBeCloseTo(230, 2);
+    await expect(page.getByTestId('follow-rate')).toHaveCount(1);
     // 14.98 % of contributions and the IRS of 45,000 taxable: over 30 % and under 40 %.
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(300);
     expect(await planNumber(page, 'plan-reserve')).toBeLessThan(400);
@@ -125,5 +126,18 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(0);
+  });
+
+  test('Portugal: the invoices carry the IVA of Madeira when the owner says so, and it follows no national rate', async ({ page }) => {
+    await planFrom(enter, page, 'pt', { revenue: '60000' });
+    await write(page, { expenses: '0', ...VAT_ABOVE, ptRegime: 'pt-simplified', ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptVatPlace: 'pt-madeira', ptHome: 'pt-madeira', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptAlso: 'pt-none', ptScheme: 'pt-general', ptRate: 'pt-independent', ptDecember: '600', ...each('ptDeclared', Array(4).fill('15000')), ptOnAccount: 'pt-none', ...PT_ALONE });
+    await page.getByTestId('profile-apply').click();
+    await settle(page);
+    await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
+    await page.getByTestId('confirm-upper-bound').check();
+    await expect(page.getByTestId('create-vault')).toBeEnabled();
+    // 22 % of 1,000 in Madeira, not the 23 % of the mainland.
+    expect(await planNumber(page, 'plan-vat')).toBeCloseTo(220, 2);
+    await expect(page.getByTestId('follow-rate')).toHaveCount(0);
   });
 }
