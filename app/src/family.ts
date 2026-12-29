@@ -209,7 +209,7 @@ export const CARRIED: Field[] = [
 const PART = 'p_';
 /** The data one deduction of a community asks for, besides its conditions. */
 export function regionalFields(d: RegionalDeduction): Field[] {
-  const type = (k: string): Field['type'] => (k === 'eventDate' ? 'date' : k === 'recurrent' || k === 'largeFamily' ? 'flag' : k === 'category' ? 'choice' : ['days', 'months', 'shares', 'acquiredYear', 'propertiesOwned'].includes(k) ? 'int' : 'money');
+  const type = (k: string): Field['type'] => (k === 'eventDate' ? 'date' : k === 'recurrent' || k === 'largeFamily' || k === 'onlyWithoutActivity' ? 'flag' : k === 'category' ? 'choice' : ['days', 'months', 'shares', 'acquiredYear', 'propertiesOwned'].includes(k) ? 'int' : 'money');
   const field = (k: string, optional: boolean): Field => ({ k: `g_${k === 'share' ? 'sharePct' : k}`, type: type(k), ...(k === 'category' ? { options: ['c-general', 'c-special'] } : {}), ...(optional ? { optional } : {}) });
   // The expense of each spouse apart is only for a joint return with a cap for each: the total is enough here.
   return [...d.inputs.claim.filter((k) => k !== 'carried').map((k) => field(k, false)), ...d.inputs.optional.filter((k) => k !== 'carried' && k !== 'amountsEur').map((k) => field(k, true))];

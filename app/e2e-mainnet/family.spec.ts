@@ -147,4 +147,14 @@ test('each community has its own list, with its conditions', async ({ page }) =>
   await pick(page, 'regional-pick', 'ga-birth');
   await page.getByTestId('regional-add').click();
   await expect(page.getByTestId('regional-0')).toContainText('Marca cada condición');
+  // With another income the amount follows the order of the child, so it is asked here too.
+  await expect(page.getByTestId('regional-0')).toContainText('Qué número de hijo es');
+});
+
+test('a deduction the activity takes away is told apart, so that the reserve covers it', async ({ page }) => {
+  await open(page, { ...base, region: 'EX' });
+  await expect(page.getByTestId('regional-pick')).toBeVisible();
+  await pick(page, 'regional-pick', 'ex-work');
+  await page.getByTestId('regional-add').click();
+  await expect(page.getByTestId('regional-0')).toContainText('Solo la tendrías sin tu actividad');
 });
