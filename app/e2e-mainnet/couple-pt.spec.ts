@@ -44,4 +44,9 @@ test('Portugal: a couple sees the joint return and the two separate ones, and wh
   // 600 less for the child in one return; 300 in each of the two, of which the partner only uses 142.64.
   await expect(page.getByTestId('cp-joint')).toContainText('9335,46', { timeout: 30_000 });
   await expect(page.getByTestId('cp-separate')).toContainText('11.249,78');
+  // Rent of 4,000: 15 % is 600 in one return; apart, the cap of 900 is halved.
+  await write('me', { ptRent: '4000' });
+  await page.getByTestId('cp-work').click();
+  await expect(page.getByTestId('cp-joint')).toContainText('8735,46', { timeout: 30_000 });
+  await expect(page.getByTestId('cp-separate')).toContainText('10.799,78');
 });

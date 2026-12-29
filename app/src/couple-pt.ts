@@ -7,12 +7,14 @@ import { emptyYear, FormGap, send, type Field, type Row } from './quarters';
 export interface CoupleForm { me: Row; partner: Row; kids: Row }
 export const emptyCouple = (): CoupleForm => ({ me: {}, partner: {}, kids: {} });
 const EXPENSES: Field[] = ['ptGeneral', 'ptHealth', 'ptEducation', 'ptInvoiceVat'].map((k): Field => ({ k, type: 'money', optional: true }));
+/** What only adults pay; the question itself says what the law asks for. */
+const ADULT: Field[] = ['ptRent', 'ptInterest', 'ptAlimony', 'ptCareHome', 'ptDomestic'].map((k): Field => ({ k, type: 'money', optional: true }));
 const INCOME: Field[] = ['ptGross', 'ptGrossWork', 'ptSpecific', 'ptLiberatory'].map((k): Field => ({ k, type: 'money' }));
 const AGES: Field = { k: 'ptAges', type: 'text', optional: true };
 const some = (r: Row) => String(r.ptAges ?? '').trim() !== '';
 export const COUPLE_FIELDS: Record<keyof CoupleForm, Field[]> = {
-  me: [...INCOME, ...EXPENSES],
-  partner: [...INCOME, ...EXPENSES],
+  me: [...INCOME, ...EXPENSES, ...ADULT],
+  partner: [...INCOME, ...EXPENSES, ...ADULT],
   kids: [AGES, { k: 'ptKidsNoIncome', type: 'flag', when: some }, ...EXPENSES.map((f): Field => ({ ...f, when: some }))],
 };
 
@@ -35,14 +37,14 @@ export function coupleFacts(f: CoupleForm, base: Record<string, unknown>): Recor
     return c / 100;
   };
   const mine = taxable(me, jovem ? jovem.otherExempt : 0), theirs = taxable(partner);
-  const spent = (r: Read) => Object.fromEntries(([['general', 'ptGeneral'], ['health', 'ptHealth'], ['education', 'ptEducation'], ['invoiceVat', 'ptInvoiceVat']] as const).filter(([, k]) => r[k] !== undefined).map(([n, k]) => [n, eur(r, k)]));
+  const spent = (r: Read) => Object.fromEntries(([['general', 'ptGeneral'], ['health', 'ptHealth'], ['education', 'ptEducation'], ['invoiceVat', 'ptInvoiceVat'], ['rent', 'ptRent'], ['housingInterest', 'ptInterest'], ['alimony', 'ptAlimony'], ['careHome', 'ptCareHome'], ['domestic', 'ptDomestic']] as const).filter(([, k]) => r[k] !== undefined).map(([n, k]) => [n, eur(r, k)]));
   const joint = (pt.household as { joint?: boolean } | undefined)?.joint === true;
   return {
     ...base,
     pt: {
       ...pt,
       household: {
-        joint, otherTaxable: joint ? Math.round((mine + theirs) * 100) / 100 : mine, dependants: ages.map((a) => ({ ageAtYearEnd: a })),
+        joint, rentQualifies: true, housingInterestQualifies: true, alimonyQualifies: true, careHomeQualifies: true, otherTaxable: joint ? Math.round((mine + theirs) * 100) / 100 : mine, dependants: ages.map((a) => ({ ageAtYearEnd: a })),
         compare: {
           holderOtherTaxable: mine, spouseTaxable: theirs, current: joint ? 'joint' : 'separate', expenses: { holder: spent(me), spouse: spent(partner), dependants: spent(kids) },
           minimo: { spouseGross: eur(partner, 'ptGross'), spouseQualifyingGross: eur(partner, 'ptGrossWork'), spouseSpecificDeductions: eur(partner, 'ptSpecific'), spouseLiberatoryIncome: eur(partner, 'ptLiberatory'), holderLiberatoryIncome: eur(me, 'ptLiberatory'), dependantsWithoutIncome: true },
