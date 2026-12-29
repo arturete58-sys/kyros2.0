@@ -31,6 +31,10 @@ export function facts(fields: Field[], row: Row): Facts {
       continue;
     }
     const v = send([{ ...f, when: undefined }], r, FORM)[f.k];
+    if (f.none) {
+      if (v) for (const [path, empty] of f.none) if (out[path] === undefined) put(out, path, empty);
+      continue;
+    }
     if (v === undefined || (v === false && !f.always)) continue;
     if (f.type === 'money') put(out, to, (v as number) / 100);
     else if (f.type === 'four') put(out, to, (v as number[]).map((x) => x / 100));

@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { emptyForal, filled, FORAL, foralFacts, loadForal, relatives, saveForal, sectionFields, SECTIONS, type ForalForm } from '../foral';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { fmtDate, t } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { eur, Input, name, Rows } from './Quarters';
@@ -103,7 +103,7 @@ export function Foral() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="foral-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="foral-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="foral-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

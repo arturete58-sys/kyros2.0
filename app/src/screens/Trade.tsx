@@ -5,14 +5,14 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
-import { germanMunicipalities, taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { germanMunicipalities, taxAssess, type TaxAssessment } from '../tax-service';
 import { isFreeActivity, isTrade, ACTIVITIES, ADJUSTMENT, COST, emptyTrade, ESTABLISHMENT, loadTrade, saveTrade, tradeFacts, type Municipality, type TradeForm } from '../trade';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
-import { Button, pct, Top, useApp } from '../ui';
+import { Button, pct, Top, useApp, Technical } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Line } from './Contributions';
 
@@ -79,7 +79,7 @@ function Answer({ a }: { a: TaxAssessment }) {
         <div className="card warn small" data-testid="trade-unbacked">
           <p>{t('trUnbacked')}</p>
           {a.eligibility.reserve.provisional.includes('social') && <p data-testid="trade-social">{t('trSocial')}</p>}
-          <ul>{open.filter((l) => l.direction !== 'overestimates' && l.direction !== 'stated').map((l, i) => <li key={i} className="tiny">{l.what}</li>)}</ul>
+          <Technical lines={open.filter((l) => l.direction !== 'overestimates' && l.direction !== 'stated').map((l) => l.what)} />
         </div>
       )}
       <p className="tiny muted">{t('trNotPaid')}</p>
@@ -176,7 +176,7 @@ export function Trade() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="trade-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="trade-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="trade-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

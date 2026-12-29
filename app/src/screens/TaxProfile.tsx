@@ -5,7 +5,7 @@ import { ProfileForm } from '../ProfileForm';
 import { useEngine } from '../useEngine';
 import { EngineOff } from '../EngineOff';
 import { t } from '../i18n';
-import { Button, pct, Top, TxLink, useApp } from '../ui';
+import { Button, pct, Top, TxLink, useApp, Technical } from '../ui';
 
 const reserveOf = (r: { buckets: { bps: number }[] }) => r.buckets.reduce((a, b) => a + b.bps, 0);
 
@@ -65,9 +65,10 @@ export function TaxProfile() {
             {ins?.parts.some((p) => p.basis === 'upper-bound-confirmed' || p.provisional?.upperBound) && <p className="tiny muted">{t('planUpperBoundSub')}</p>}
             {(ins?.blocked ?? []).map((b) => (
               <p className="tiny" key={b.part} data-testid={`upgrade-blocked-${b.part}`}>
-                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
+                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {t('partLeftOut')}
               </p>
             ))}
+            <Technical lines={(ins?.blocked ?? []).map((b) => b.reason)} />
             {!ins && q.data.error && <p className="tiny">{t('planNothingSub')}</p>}
             <p className="tiny muted">{t('upgradeFunds')}</p>
           </section>

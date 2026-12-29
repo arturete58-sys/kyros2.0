@@ -154,8 +154,8 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'foral';
-  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'fr' | 'pt' | 'foral';
+  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es' | 'activity-fr' | 'activity-pt';
   options?: string[];
   /** What is still missing of a household, an income or an activity (`partner`, `spouse.deductions`): only that is asked. */
   missing?: string[];
@@ -183,6 +183,7 @@ export interface TaxAssessment {
     lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
+    revenue?: number;
     prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; form?: string; payments?: { date: string; form: string; quarter: number; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
     /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
@@ -197,7 +198,7 @@ export interface TaxAssessment {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
     /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
-    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number } };
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number; unclassifiedCents?: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
     /** Álava, Gipuzkoa and Navarra: the return by their own law. */
     foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };

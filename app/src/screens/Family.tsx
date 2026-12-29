@@ -5,12 +5,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
-import { regionalCatalogue, taxAssess, TaxEngineUnavailable, type RegionalDeduction, type TaxAssessment } from '../tax-service';
+import { regionalCatalogue, taxAssess, type RegionalDeduction, type TaxAssessment } from '../tax-service';
 import { CARRIED, CHILD, DEDUCTION, DISABILITY, emptyFamily, FAMILY, familyFacts, loadFamily, MATERNITY, newRegional, PARENT, REDUCTION, regionalFields, saveFamily, startFamily, unitFields, type FamilyForm, type RegionalForm } from '../family';
 import { FORAL } from '../foral';
 import { emptyYear, FormGap, shown, toCents, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError, EngineOff } from '../EngineOff';
 import { isBacked, YearNote } from '../backed';
 import { getLang, t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
@@ -246,7 +246,7 @@ export function Family() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="family-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="family-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="family-error" />}
         {answer.data && <Answer a={answer.data} go={go} feesFirst={!said.reta && said.bonuses === undefined} />}
       </div>
       <div className="footer">

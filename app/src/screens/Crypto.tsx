@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { emptyCrypto, germanCryptoFacts, hasFees, loadCrypto, MOVE, MOVE_ES, PENDING, incomeSaid, provisionsSaid, savingsSaid, saveCrypto, spanishCryptoFacts, type CryptoForm } from '../crypto';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
@@ -40,6 +40,8 @@ function Answer({ a }: { a: TaxAssessment }) {
           {s.ledger && <Line id="cr-es-gains" label={t('crEsGains')} value={eur(s.ledger.gainsCents / 100)} />}
           {s.ledger && <Line id="cr-es-yields" label={t('crEsYields')} value={eur(s.ledger.yieldsCents / 100)} />}
           {s.ledger && s.ledger.generalGainsCents > 0 && <Line id="cr-es-general" label={t('crEsGeneral')} value={eur(s.ledger.generalGainsCents / 100)} />}
+          {!!s.ledger?.unclassifiedCents && <p className="card info small" data-testid="cr-lending">{t('crLending', { amount: eur(s.ledger.unclassifiedCents / 100) })}</p>}
+          {s.ledger && <p className="tiny muted" data-testid="cr-repurchase">{t('crRepurchase')}</p>}
           <Line id="cr-es-base" label={t('crEsBase')} value={eur(s.withActivity.baseCents / 100)} />
           <Line id="cr-es-tax" label={t('crEsTax')} value={eur(s.withActivity.taxCents.total / 100)} />
           {s.withActivity.taxCents.total > s.addedByActivityCents && <p className="card warn small" data-testid="cr-apart">{t('crApart', { amount: eur((s.withActivity.taxCents.total - s.addedByActivityCents) / 100) })}</p>}
@@ -123,7 +125,7 @@ export function Crypto() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="cr-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="cr-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="cr-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

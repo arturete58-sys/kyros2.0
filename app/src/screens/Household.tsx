@@ -6,13 +6,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { AMOUNTS, AWAY, CARE, CHILDREN, DISABILITY, emptyHousehold, ENERGY, GIFTS, HOME, householdFacts, LAENDER, loadHousehold, PAID, saveHousehold, startHousehold, SUPPORT, type HouseholdForm } from '../household-de';
 import { emptyYear, FormGap, toCents, type Field, type Row } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { t, type Key } from '../i18n';
-import { Button, pct, Top, useApp } from '../ui';
+import { Button, pct, Top, useApp, Technical } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Line } from './Contributions';
 
@@ -39,13 +39,13 @@ function Answer({ a }: { a: TaxAssessment }) {
           <p className="tiny muted" data-testid="hd-better">{t(c.separateEur < c.currentJointEur ? 'hdSeparateBetter' : 'hdJointBetter')}</p>
         </>
       )}
-      {c && c.pending.length > 0 && <ul data-testid="hd-pending">{c.pending.map((p) => <li key={p} className="tiny muted">{p}</li>)}</ul>}
+      {c && <Technical testid="hd-pending" lines={c.pending} />}
       {backed && a.result?.recommendedBps !== undefined && <Line id="hd-reserve" label={t('qReserve')} value={pct(a.result.recommendedBps)} />}
       <YearNote a={a} />
       {!backed && (
         <div className="card warn small" data-testid="hd-unbacked">
           <p>{t('trUnbacked')}</p>
-          <ul>{missing.map((x) => <li key={x} className="tiny">{x}</li>)}</ul>
+          <Technical lines={missing} />
         </div>
       )}
       <p className="tiny muted">{t('hdNotFiled')}</p>
@@ -182,7 +182,7 @@ export function Household() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="hd-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="hd-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="hd-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

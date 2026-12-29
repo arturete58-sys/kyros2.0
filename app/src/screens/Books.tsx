@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { loadExpenses, saveProfile, vaultRequest } from '../kyros';
 import { YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { assetFields, bookFacts, emptyBooks, EXPENSE, FORECAST, fromExpenses, INCOME, loadBooks, saveBooks, type BooksForm } from '../books';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
@@ -146,7 +146,7 @@ export function Books() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="books-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="books-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="books-error" />}
         {answer.data && <Answer a={answer.data} f={f} />}
       </div>
       <div className="footer">

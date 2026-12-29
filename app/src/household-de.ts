@@ -57,6 +57,7 @@ const adult = (r: Row) => r.hdAdult !== 'hd-minor' && r.hdAdult !== undefined;
 const studying = (r: Row) => ['hd-training', 'hd-gap', 'hd-no-place', 'hd-volunteer'].includes(String(r.hdAdult));
 export const CHILDREN: Field[] = [
   { k: 'hdBorn', type: 'date' },
+  { k: 'hdOutsideEu', type: 'flag' },
   { k: 'hdParent', type: 'choice', options: ['hd-both', 'hd-self', 'hd-spouse'], when: (_r, f) => (f as { joint?: boolean }).joint === true },
   { k: 'hdShare', type: 'choice', options: ['hd-half', 'hd-whole', 'hd-care-whole'], when: (r, f) => (f as { joint?: boolean }).joint !== true || String(r.hdParent ?? 'hd-both') !== 'hd-both' },
   { k: 'hdAdult', type: 'choice', options: ['hd-minor', 'hd-training', 'hd-gap', 'hd-no-place', 'hd-volunteer', 'hd-job-seeking', 'hd-disability', 'hd-none'] },
@@ -100,7 +101,7 @@ function child(r: Row, joint: boolean): Record<string, unknown> {
   const share = parent === 'both' ? '' : cut(r.hdShare);
   const what = cut(r.hdAdult ?? 'minor') || 'minor';
   return {
-    born: r.hdBorn, ...(parent ? { parent } : {}), ...(share === 'whole' ? { shared: false } : share === 'care-whole' ? { careWhole: true } : {}),
+    born: r.hdBorn, outsideEu: r.hdOutsideEu === 'yes', ...(parent ? { parent } : {}), ...(share === 'whole' ? { shared: false } : share === 'care-whole' ? { careWhole: true } : {}),
     ...(what === 'none' ? { taxChild: false } : what === 'minor' ? {} : {
       adult: {
         reason: what, ...opt('from', r.hdFrom, (v) => int(v, 'hdFrom')), ...opt('to', r.hdTo, (v) => int(v, 'hdTo')),

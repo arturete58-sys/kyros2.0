@@ -45,14 +45,14 @@ for (const [region, city] of [['VI', 'Vitoria-Gasteiz'], ['SS', 'Donostia']])
     await page.getByTestId('fo-foExcluded').fill('0');
     await rest(page, true);
     await page.getByTestId('foral-work').click();
-    // 80 % is 23,098.78: 5,563.66 by the scale, less 1,615.
+    // Contributions on the net profit of its law (4,817.64): 80 % is 23,345.89, 5,632.85 by the scale, less 1,615.
     await expect(page.getByTestId('foral-tax')).toBeVisible();
-    expect(await money(page, 'foral-tax')).toContain('3948,66');
+    expect(await money(page, 'foral-tax')).toContain('4017,85');
     // 5 % of 20,000 each.
     for (const n of [1, 2, 3, 4]) expect(await money(page, `foral-instalment-${n}`)).toContain('1000,00');
     await expect(page.getByTestId('foral-by-authority')).toHaveCount(region === 'VI' ? 1 : 0);
-    // 9.8717 % and the margin of four points.
-    await expect(page.getByTestId('foral-reserve')).toContainText('13,88');
+    // 10.0446 % and the margin of four points.
+    await expect(page.getByTestId('foral-reserve')).toContainText('14,05');
     await expect(page.getByTestId('foral-split')).toBeVisible();
   });
 
@@ -131,7 +131,7 @@ test('a new vault in Álava asks for what its law needs, and in the Canary Islan
   await page.getByTestId('profile-apply').click();
   await expect(page.getByTestId('launch-outside')).toHaveCount(0);
   // 13.88 % of 1,000.
-  await expect(page.getByTestId('plan-reserve')).toContainText('138,8');
+  await expect(page.getByTestId('plan-reserve')).toContainText('140,50');
 
   await page.reload();
   await connect(page);

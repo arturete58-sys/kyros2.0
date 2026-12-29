@@ -13,7 +13,7 @@ import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, vi
 import { countries, countryName, loadPack } from '../packs';
 import { useEngine } from '../useEngine';
 import { fmtDate, locale, t } from '../i18n';
-import { Button, pct, prefill, Tabs, Top, useApp } from '../ui';
+import { Button, pct, prefill, Tabs, Top, useApp, Technical, regionName } from '../ui';
 
 const day = (iso: string) => fmtDate(new Date(`${iso}T12:00:00Z`));
 const secsDate = (s: string | undefined) => fmtDate(new Date(Number(s ?? '0') * 1000));
@@ -114,7 +114,7 @@ export function Move() {
             <select id="move-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
               {pack.regions.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name ?? r.id}
+                  {regionName(pack, r.id)}
                 </option>
               ))}
             </select>
@@ -151,9 +151,10 @@ export function Move() {
             <p className="tiny">{t('planBlockedSub')}</p>
             {(preview?.blocked ?? []).map((b) => (
               <p className="tiny" key={b.part}>
-                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
+                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {t('partLeftOut')}
               </p>
             ))}
+            <Technical lines={(preview?.blocked ?? []).map((b) => b.reason)} />
             {preview && (
               <label className="row small">
                 <input type="checkbox" data-testid="move-partial" checked={partialOk} onChange={(e) => setPartialOk(e.target.checked)} />

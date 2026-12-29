@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Chain } from './chain';
 import type { Snapshot, VaultInfo } from './kyros';
 import type { Wallet } from './wallet/types';
-import { fmtNumber, LANGS, legalUrl, SECURITY_URL, t, type Lang } from './i18n';
+import { fmtNumber, LANGS, legalUrl, SECURITY_URL, t, type Key, type Lang } from './i18n';
 
 export interface Ctx {
   chain: Chain;
@@ -45,6 +45,24 @@ export function Option(p: { on: boolean; title: string; sub?: string; onClick: (
       </div>
       <span className="radio" />
     </button>
+  );
+}
+
+/** The name of a region in the reader's language: a place is written as it is, a choice of Germany is translated. */
+export const regionName = (pack: { id: string; regions?: { id: string; name?: string }[] }, id: string): string =>
+  pack.id === 'de' ? t(`rg_de_${id.replace(/-/g, '_')}` as Key) : pack.regions?.find((r) => r.id === id)?.name ?? id;
+
+/** What the service says in its own words, in English and for who wants to check it: the screen says it plainly above. */
+export function Technical({ lines, testid }: { lines: string[]; testid?: string }) {
+  const said = [...new Set(lines.filter(Boolean))];
+  if (said.length === 0) return null;
+  return (
+    <details className="tiny muted" data-testid={testid}>
+      <summary>{t('techDetail')}</summary>
+      {said.map((x) => (
+        <p key={x}>{x}</p>
+      ))}
+    </details>
   );
 }
 

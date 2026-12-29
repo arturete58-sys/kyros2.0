@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { RulePack } from 'kyros';
 import type { ProfileQuestion, TaxAssessment } from './tax-service';
 import { t, type Key } from './i18n';
-import { Button } from './ui';
+import { Button, regionName } from './ui';
 import { firstFacts, firstFields } from './foral';
-import { Input, Money, name } from './screens/Quarters';
+import { countryFacts, countryFields, covers, valueOf } from './france-portugal';
+import { emptyYear, FormGap, type Row } from './quarters';
+import { Input, Money, name, Rows } from './screens/Quarters';
 
 /** A list of ages typed as "34, 7": the numbers given, nothing assumed for the rest. */
 const ages = (s: string) =>
@@ -42,9 +44,14 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
   const [people, setPeople] = useState<Record<string, { disability?: number; assistance?: boolean; alone?: boolean }>>({});
   const [esFlags, setEsFlags] = useState({ reduced: false, noBonus: false });
   const [deNoKids, setDeNoKids] = useState(false);
+  const [deKidsHere, setDeKidsHere] = useState(false);
   const [deNoPersonal, setDeNoPersonal] = useState(false);
   // Spain: an individual return, stated and never assumed.
   const [individual, setIndividual] = useState(false);
+  // France and Portugal: one form for the whole year, kept as written until its regime changes; and what it still lacks.
+  const [row, setRow] = useState<Row>({});
+  const [gap, setGap] = useState<string | null>(null);
+  useEffect(() => setRow({}), [assessment.binding.preset]);
   useEffect(() => {
     setText({});
     setNoFamily(false);
@@ -54,14 +61,18 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
     setIndividual(false);
     setEsFlags({ reduced: false, noBonus: false });
   }, [assessment.token]);
-  const qs = assessment.questions;
+  const country = assessment.questions.find((q) => covers(q.kind, assessment.binding.preset));
+  const year = assessment.binding.taxYear ?? new Date().getFullYear();
+  const revenue = Number(assessment.result?.revenue ?? 0);
+  // Its form asks for the start of the activity and last year's turnover too.
+  const qs = assessment.questions.filter((q) => !(country && q.field === 'activityStart') && !(q.field === 'lastYearTurnover' && country && !assessment.binding.preset.startsWith('reel')));
   if (qs.length === 0 && assessment.notModelled.length === 0) return null;
   const set = (k: string, v: string) => setText((x) => ({ ...x, [k]: v }));
   const asks = (q: ProfileQuestion, k: string) => q.missing?.includes(k) ?? true;
   /** Spain: whether the people of the household are still to be told. */
   const counts = (q: ProfileQuestion) => ['you', 'descendants', 'ascendants'].some((k) => asks(q, k));
   const label = (q: ProfileQuestion) => q.kind === 'other-income-de' ? name('hdOtherIncome') : t((q.kind === 'activity-es' && !asks(q, 'bonuses') ? 'pfSavings' : `q_${q.field}`) as Key);
-  const option = (q: ProfileQuestion, o: string) => (q.field === 'region' ? pack.regions?.find((r) => r.id === o)?.name ?? o : t(`opt_${o.replace('-', '_')}` as Key));
+  const option = (q: ProfileQuestion, o: string) => (q.field === 'region' ? regionName(pack, o) : t(`opt_${o.replace('-', '_')}` as Key));
 
   // Álava, Gipuzkoa and Navarra: their own profit and instalments.
   const region = String(lives ?? profile.region ?? '');
@@ -80,7 +91,8 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
   const church = String(lives ?? profile.region ?? 'none').startsWith('church') || text.region?.startsWith('church') || spouseSaid?.church === true || text.deSpouseChurch === 'yes';
   const insurer = ['', 'statutory'].includes(text.deHealth || String(facts(deSaid.health).kind ?? ''));
 
-  const collect = (): Record<string, unknown> => {
+  const collect = (): Record<string, unknown> | null => {
+    setGap(null);
     const out: Record<string, unknown> = { ...profile };
     for (const q of qs) {
       if (q.kind === 'amount') {
@@ -126,7 +138,7 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
         const partner: Facts = joint
           ? spouseIncome === undefined ? {} : { spouse: { ...spouseSaid, income: spouseIncome, ...put('deductions', typed('deSpouseDeductions')), ...put('otherProvisions', typed('deSpouseInsurances')), ...put('church', spouseChurch), ...cover } }
           : text.dePartner === 'none' ? { partner: 'none' } : text.dePartner === 'separate' || (home.partner && Object.keys(cover).length) ? { partner: { ...facts(home.partner), ...cover } } : {};
-        const said = { ...(age === undefined ? {} : { age: Math.floor(age) }), ...(kids.length ? { children: kids.map((a) => ({ age: a })) } : deNoKids ? { children: [] } : {}), ...partner };
+        const said = { ...(age === undefined ? {} : { age: Math.floor(age) }), ...(kids.length ? { children: kids.map((a) => ({ age: a, ...(deKidsHere ? { outsideEu: false } : {}) })) } : deNoKids ? { children: [] } : {}), ...partner };
         if (Object.keys(said).length) out.household = { ...home, ...said };
       } else if (q.kind === 'activity-de') {
         // Only a complete answer is sent: the service refuses a health or pension kind without its amounts.
@@ -156,6 +168,11 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
         const reta: Record<string, unknown> = {};
         if (alta && Number(alta.slice(0, 4)) === year) reta.from = alta;
         if (baja && Number(baja.slice(0, 4)) === year) reta.to = baja;
+        // The reduced fee needs its date and, as no rule in force gives its amount, the one of the receipt.
+        if (esFlags.reduced && (!alta || monthly === undefined)) {
+          setGap(t('qGap', { field: t(alta ? 'esMonthly' : 'esAlta') }));
+          return null;
+        }
         if (esFlags.reduced && alta) reta.reduced = { alta, ...(monthly !== undefined ? { monthly } : {}) };
         const yields = typed('esYields'), gains = signed(text.esGains ?? '');
         const savings = yields !== undefined && gains !== undefined ? { savings: { ...facts(facts(profile.es).savings), yieldsCents: Math.round(yields * 100), gainsCents: Math.round(gains * 100) } } : {};
@@ -165,6 +182,17 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
       } else if (q.kind === 'foral-es') {
         const foral = firstFacts(text, region, regime);
         if (foral) out.es = { ...((out.es as object | undefined) ?? {}), foral };
+      } else if (q === country && Object.keys(row).length) {
+        // The whole form or nothing: a fact left out is said, and the figures stay as they were.
+        try {
+          const { facts: said, ...vat } = countryFacts(q.kind, assessment.binding.preset, row, year, revenue);
+          Object.assign(out, vat, { [q.field]: { ...facts(profile[q.field]), ...said } });
+          setGap(null);
+        } catch (e) {
+          if (!(e instanceof FormGap)) throw e;
+          setGap(t('qGap', { field: name(e.field) }));
+          return null;
+        }
       }
     }
     return out;
@@ -216,6 +244,9 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
             </>
           )}
           {q.kind === 'foral-es' && firstFields(text, region, regime).map((f) => <Input key={f.k} id={`q-${f.k}`} field={f} value={text[f.k]} onChange={(v) => set(f.k, v)} />)}
+          {q === country && countryFields(q.kind, assessment.binding.preset, row, year).map((f) => f.type === 'rows'
+            ? <Rows key={f.k} id={`q-${f.k}`} title={name(f.k)} fields={f.rows!} rows={(row[f.k] as Row[] | undefined) ?? []} form={emptyYear()} onChange={(v) => setRow((r) => ({ ...r, [f.k]: v }))} />
+            : <Input key={f.k} id={`q-${f.k}`} field={f} value={valueOf(f, row)} onChange={(v) => setRow((r) => ({ ...r, [f.k]: v }))} />)}
           {q.kind === 'activity-es' && (asks(q, 'savings') || asks(q, 'savings.yieldsCents') || asks(q, 'savings.gainsCents')) && (
             <>
               {money('q-es-yields', 'esYields', 'savingsYields')}
@@ -251,6 +282,12 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
                     <input type="checkbox" data-testid="q-de-nokids" checked={deNoKids} onChange={(e) => setDeNoKids(e.target.checked)} />
                     <span className="grow">{t('deNoChildren')}</span>
                   </label>
+                  {ages(text.hhChildren ?? '').length > 0 && (
+                    <label className="row tiny">
+                      <input type="checkbox" data-testid="q-de-kids-here" checked={deKidsHere} onChange={(e) => setDeKidsHere(e.target.checked)} />
+                      <span className="grow">{t('deKidsHere')}</span>
+                    </label>
+                  )}
                 </>
               )}
               {asks(q, 'partner') && (
@@ -392,8 +429,12 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
           {t('notModelled')}: {assessment.notModelled.map((x) => t(`nm_${x.replace(/-/g, '_')}` as Key)).join(', ')}
         </p>
       )}
+      {gap && <p className="card warn small" role="alert" data-testid="profile-gap">{gap}</p>}
       {qs.length > 0 && (
-        <Button kind="secondary" small testid="profile-apply" onClick={() => onApply(collect())}>
+        <Button kind="secondary" small testid="profile-apply" onClick={() => {
+            const said = collect();
+            if (said) onApply(said);
+          }}>
           {t('profileApply')}
         </Button>
       )}

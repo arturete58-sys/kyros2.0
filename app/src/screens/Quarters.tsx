@@ -9,13 +9,14 @@ import { YearNote } from '../backed';
 import { taxAssess, type TaxAssessment } from '../tax-service';
 import { annualOpen, CASH_PURCHASE, chargesNone, emptyYear, fieldsOf, FormGap, GOOD, incomeOf, loadYear, placed, MARGIN, newRow, PURCHASE_309, PURCHASE_IGIC, saveYear, shown, yearFacts, yearOf, type Field, type QuarterForm, type Row, type YearForm } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { TaxEngineUnavailable } from '../tax-service';
-import { fmtNumber, t, type Key } from '../i18n';
+import { fmtNumber, locale, t, type Key } from '../i18n';
 import { Button, pct, Seg, Top, useApp } from '../ui';
 
 export const name = (k: string) => t(`qf_${k.replace(/^[uj]_/, '').replace(/-/g, '_')}` as Key);
 const option = (k: string, o: string) => (k === 'rateBps' ? pct(Number(o)) : t(`qo_${o.replace(/-/g, '_')}` as Key));
+const monthName = (m: number) => new Date(2026, m - 1, 15).toLocaleDateString(locale(), { month: 'short' });
 export const eur = (x: number) => `${fmtNumber(x, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 
 /** One field of a row, by its type. */
@@ -29,13 +30,14 @@ export function Input({ id, field: f, value: v, onChange }: { id: string; field:
     );
   if (f.type === 'four') {
     const each = String(v ?? '').split('|');
+    const labels = f.months ? f.months.map(monthName) : [1, 2, 3, 4].map((n) => t('qQuarter', { n }));
     return (
       <div className="tiny">
         <span>{name(f.k)}</span>
-        <div className="row">
-          {[0, 1, 2, 3].map((i) => (
-            <input key={i} className="input" inputMode="decimal" data-testid={`${id}-${i + 1}`} aria-label={`${name(f.k)} · ${t('qQuarter', { n: i + 1 })}`} placeholder={t('qQuarter', { n: i + 1 })} style={{ minWidth: 0 }} value={each[i] ?? ''}
-              onChange={(e) => onChange([0, 1, 2, 3].map((j) => (j === i ? e.target.value.replace(/\|/g, '') : each[j] ?? '')).join('|'))} />
+        <div className="row" style={f.months && f.months.length > 4 ? { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)' } : undefined}>
+          {labels.map((l, i) => (
+            <input key={i} className="input" inputMode="decimal" data-testid={`${id}-${i + 1}`} aria-label={`${name(f.k)} · ${l}`} placeholder={l} style={{ minWidth: 0 }} value={each[i] ?? ''}
+              onChange={(e) => onChange(labels.map((_, j) => (j === i ? e.target.value.replace(/\|/g, '') : each[j] ?? '')).join('|'))} />
           ))}
         </div>
       </div>
@@ -294,7 +296,7 @@ export function Quarters() {
 
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="quarters-gap">{gap}</div>}
-        {answer.error !== undefined && (off ? <EngineOff /> : <div className="card warn small" data-testid="quarters-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+        {answer.error !== undefined && <AnswerError error={answer.error} id="quarters-error" />}
         {answer.data && <Forms a={answer.data} foral={foral} />}
       </div>
       <div className="footer">

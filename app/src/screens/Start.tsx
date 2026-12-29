@@ -8,7 +8,7 @@ import { createVault, followLaw, makePlan, money, planParts, type Answers } from
 import { LaunchNotice } from '../LaunchNotice';
 import { ProfileForm } from '../ProfileForm';
 import { fmtNumber, t, type Key } from '../i18n';
-import { Button, LangPicker, LegalLinks, Option, pct, salesTax, Seg, Toggle, Top, useApp } from '../ui';
+import { Button, LangPicker, LegalLinks, Option, pct, salesTax, Seg, Toggle, Top, useApp, Technical, regionName } from '../ui';
 import { Logo } from '../brand';
 
 export const ACTIVITIES: ActivityId[] = ['software', 'consulting', 'creative', 'web3', 'ecommerce', 'education', 'health', 'books', 'hospitality'];
@@ -40,6 +40,10 @@ export function vatLabel(treatment: string, bps: number, name = t('vat')): strin
       return t('vatNone', { name });
   }
 }
+
+/** What the owner states by confirming a sale without VAT, said by its kind. */
+const VAT_FACTS = ['destination-taxed', 'reverse-charge', 'intra-eu-goods-exempt', 'export-exempt', 'outside-scope', 'exempt-public-interest', 'small-business-exempt', 'equivalence-surcharge', 'outside-vat-territory'];
+const vatFacts = (treatment = '') => t(`vc_${(VAT_FACTS.includes(treatment) ? treatment : 'other').replace(/-/g, '_')}` as Key);
 
 /** What Kyros does, shown rather than told: one payment, split on arrival. */
 function SplitPreview() {
@@ -217,7 +221,7 @@ export function Onboarding() {
               <select id="region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
                 {pack.regions.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.name ?? r.id}
+                    {regionName(pack!, r.id)}
                   </option>
                 ))}
               </select>
@@ -273,10 +277,11 @@ export function Onboarding() {
           ))}
           {regimes.length > 0 && (
             <>
-              <h2>{t('regimeQ')}</h2>
-              <Option testid="regime-general" on={!regime} title={t('regimeAuto')} sub={t('regimeAutoSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(undefined)} />
+              {/* France: the owner says how they are taxed; elsewhere a regime takes the place of the VAT. */}
+              <h2>{packId === 'fr' ? t('regimeAsk', { country: countryName('FR') }) : t('regimeQ')}</h2>
+              <Option testid="regime-general" on={!regime} title={t(packId === 'fr' ? 'regimeByActivity' : 'regimeAuto')} sub={packId === 'fr' ? t('regimeByActivitySub') : t('regimeAutoSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(undefined)} />
               {regimes.map((r) => (
-                <Option key={r.id} testid={`regime-${r.id}`} on={regime === r.id} title={r.label.split(':')[0]} sub={t('regimeSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(r.id)} />
+                <Option key={r.id} testid={`regime-${r.id}`} on={regime === r.id} title={packId === 'fr' ? t(`regime_${r.id.replace(/-/g, '_')}` as Key) : r.label.split(':')[0]} sub={packId === 'fr' ? '' : t('regimeSub', { vat: salesTax(pack, region) })} onClick={() => setRegime(r.id)} />
               ))}
             </>
           )}
@@ -325,17 +330,17 @@ export function Onboarding() {
           <div className="card">
             <p className="small muted">{t('ifPaid', { amount: money(gross) })}</p>
             <div className="bar">
-              <span style={{ width: w(ex.net), background: 'var(--spend)' }} />
-              {ex.vat > 0n && <span style={{ width: w(ex.vat), background: 'var(--tax)' }} />}
+              <span style={{ width: w(ex.net), background: 'var(--yours)' }} />
+              {ex.vat > 0n && <span style={{ width: w(ex.vat), background: 'var(--vat)' }} />}
               {reserveOnly > 0n && <span style={{ width: w(reserveOnly), background: 'var(--warn)' }} />}
             </div>
             <div className="row">
-              <span className="dot" style={{ background: 'var(--spend)' }} />
+              <span className="dot" style={{ background: 'var(--yours)' }} />
               <span className="grow">{t('forYou')}</span>
               <b data-testid="plan-net">{money(ex.net)}</b>
             </div>
             <div className="row">
-              <span className="dot" style={{ background: 'var(--tax)' }} />
+              <span className="dot" style={{ background: 'var(--vat)' }} />
               <span className="grow">{vatLabel(plan.preview!.vat.treatment, plan.preview!.vat.bps, salesTax(pack, region))}</span>
               <b data-testid="plan-vat">{money(ex.vat)}</b>
             </div>
@@ -355,7 +360,7 @@ export function Onboarding() {
             <p className="small" style={{ fontWeight: 600 }}>{t('planNothing')}</p>
             <p className="tiny">{t('planNothingSub')}</p>
             <p className="tiny" data-testid="plan-vat-treatment">{vatLabel(s.vat.treatment, s.vat.bps, salesTax(pack, region))}</p>
-            {plan.previewError && <p className="tiny muted" data-testid="plan-error">{plan.previewError}</p>}
+            {plan.previewError && <Technical testid="plan-error" lines={[plan.previewError]} />}
           </div>
         )}
         {reservePart && (
@@ -365,7 +370,7 @@ export function Onboarding() {
             </p>
             <p className="small">
               {t('whyBody', {
-                place: countryName(pack.country) + (region ? ` (${pack.regions?.find((x) => x.id === region)?.name ?? region})` : ''),
+                place: countryName(pack.country) + (region ? ` (${regionName(pack, region)})` : ''),
                 revenue: fmtNumber(Number(revenue)),
                 cur: pack.currency,
                 margin: s.precision !== 'none' ? t('whyMargin') : '',
@@ -386,19 +391,11 @@ export function Onboarding() {
         {parts.vatConditions && (
           <div className="card warn" data-testid="plan-vat-conditions">
             <p className="small" style={{ fontWeight: 600 }}>
-              {t('vatConditionsTitle')} ({parts.vatConditions.vat?.treatment})
+              {t('vatConditionsTitle')}
             </p>
             <p className="tiny">{t('vatConditionsSub')}</p>
-            {(parts.vatConditions.conditions ?? []).map((c) => (
-              <p className="tiny" key={c}>
-                • {c}
-              </p>
-            ))}
-            {(parts.vatConditions.vat?.obligations ?? []).map((c) => (
-              <p className="tiny muted" key={c}>
-                {t('vatObligation')}: {c}
-              </p>
-            ))}
+            <p className="tiny">• {vatFacts(parts.vatConditions.vat?.treatment)}</p>
+            <Technical lines={[...(parts.vatConditions.conditions ?? []), ...(parts.vatConditions.vat?.obligations ?? []).map((c) => `${t('vatObligation')}: ${c}`)]} />
             <label className="row small">
               <input type="checkbox" data-testid="confirm-vat-conditions" checked={vatOk} onChange={(e) => setVatOk(e.target.checked)} />
               <span className="grow">{t('vatConditionsConfirm')}</span>
@@ -411,18 +408,10 @@ export function Onboarding() {
             <p className="tiny">{t('planBlockedSub')}</p>
             {parts.blocked.map((b) => (
               <p className="tiny" key={b.part} data-testid={`blocked-${b.part}`}>
-                <b>{blockedText(b.part)}</b>: {b.reason}
+                <b>{blockedText(b.part)}</b>: {t('partLeftOut')}
               </p>
             ))}
-            {plan.assessment.eligibility.calculations
-              .filter((c) => c.status === 'provisional')
-              .flatMap((c) => c.limitations.map((l) => `${l.what}: ${l.effect}`))
-              .slice(0, 6)
-              .map((x) => (
-                <p className="tiny muted" key={x}>
-                  {x}
-                </p>
-              ))}
+            <Technical lines={[...parts.blocked.map((b) => b.reason), ...plan.assessment.eligibility.calculations.filter((c) => c.status === 'provisional').flatMap((c) => c.limitations.map((l) => `${l.what}: ${l.effect}`))]} />
             {r && (
               <label className="row small">
                 <input type="checkbox" data-testid="confirm-partial" checked={partialOk} onChange={(e) => setPartialOk(e.target.checked)} />
@@ -435,11 +424,8 @@ export function Onboarding() {
         {plan.assessment.missing.length > 0 && (
           <div className="card" data-testid="plan-missing">
             <p className="small" style={{ fontWeight: 600 }}>{t('planMissing')}</p>
-            {plan.assessment.missing.map((m) => (
-              <p className="tiny muted" key={m.what}>
-                {m.what}: {m.effect}
-              </p>
-            ))}
+            <p className="tiny">{t('planMissingSub')}</p>
+            <Technical lines={plan.assessment.missing.map((m) => `${m.what}: ${m.effect}`)} />
           </div>
         )}
         <LaunchNotice assessment={plan.assessment} instruction={plan.preview} less={less} onLess={setLess} />
@@ -449,6 +435,7 @@ export function Onboarding() {
             <span className="grow">{t('provYearConfirm', { year: String(parts.provisional.year) })}</span>
           </label>
         )}
+        <p className="tiny muted" data-testid="not-advice">{t('notAdvice')}</p>
         <ProfileForm pack={pack} assessment={plan.assessment} profile={profile} region={region} onApply={setProfile} />
         {canFollow && (
           <div className="card">
