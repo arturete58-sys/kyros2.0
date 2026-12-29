@@ -210,6 +210,13 @@ export interface TaxAssessment {
   };
   /** Álava, Gipuzkoa and Navarra: the instalments of the year, each with its days. */
   instalments?: { by: 'authority' | 'self'; total: number; needs?: string; instalments: { quarter: number; payment: number; from: string; until: string }[] };
+  /** France: the two ways of paying the income tax, and the two regimes, on the same facts. */
+  alternatives?: {
+    incomeTax?: { versementLiberatoire?: { state: string }; householdTotalCents?: { progressive: number; versementLiberatoire: number } };
+    regime?: { actualProfit: { totalEur: number }; micro: { totalEur: number } | null; lower?: string; differenceEur?: number };
+  };
+  /** Portugal, a couple: the tax of the joint return and of the two separate ones, in cents; a range where the law can be read in two ways. */
+  portugal?: { filing?: { jointCents: number; separate: { holderCents: number; spouseCents: number; totalCents: number | null; range?: [number, number] }; determined: boolean } };
   /** Germany: what the work is, the trade tax and its credit against the income tax. */
   germany?: {
     attributable: number;

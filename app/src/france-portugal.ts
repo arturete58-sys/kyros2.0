@@ -108,6 +108,10 @@ const PORTUGAL: Field[] = [
   { k: 'ptLiberatory', type: 'money', when: others },
   { k: 'ptGeneral', type: 'money', optional: true },
   ...['ptHealth', 'ptEducation', 'ptInvoiceVat', 'ptRent', 'ptInterest', 'ptDomestic', 'ptAlimony', 'ptCareHome'].map((k): Field => ({ k, type: 'money', when: others })),
+  { k: 'ptTableWork', type: 'flag', when: all(books, others) },
+  { k: 'ptDisabled', type: 'flag' },
+  { k: 'ptDegree', type: 'int', when: yes('ptDisabled') },
+  { k: 'ptOtherB', type: 'flag', when: yes('ptDisabled') },
   { k: 'ptJovem', type: 'flag' },
   { k: 'ptJovemYear', type: 'int', when: yes('ptJovem') },
   { k: 'ptJovemOther', type: 'money', when: yes('ptJovem') },
@@ -202,8 +206,9 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
       // Each of these says its condition where it is asked.
       ...(x.ptRent ? { rent: eur('ptRent'), rentQualifies: true } : x.ptRent === undefined ? {} : { rent: 0 }), ...(x.ptInterest ? { housingInterest: eur('ptInterest'), housingInterestQualifies: true } : {}),
       ...(x.ptAlimony ? { alimony: eur('ptAlimony'), alimonyQualifies: true } : x.ptAlimony === undefined ? {} : { alimony: 0 }), ...(x.ptCareHome ? { careHome: eur('ptCareHome'), careHomeQualifies: true } : x.ptCareHome === undefined ? {} : { careHome: 0 }) },
-    // The mínimo de existência of Madeira is not worked out: without these facts the service says so and backs nothing.
-    ...(x.ptGross !== undefined && x.ptHome !== 'pt-madeira' ? { minimo: { otherGross: eur('ptGross'), otherQualifyingGross: eur('ptGrossWork'), otherSpecificDeductions: eur('ptSpecific'), ...(x.ptJoint ? { householdOtherGross: eur('ptGrossSpouse') } : {}), liberatoryIncome: eur('ptLiberatory') } } : {}),
+    ...(x.ptTableWork !== undefined ? { listedProfession: x.ptTableWork } : {}),
+    ...(x.ptDisabled ? { disability: { holder: { degree: x.ptDegree }, otherCategoryB: x.ptOtherB } } : {}),
+    ...(x.ptGross !== undefined ? { minimo: { otherGross: eur('ptGross'), otherQualifyingGross: eur('ptGrossWork'), otherSpecificDeductions: eur('ptSpecific'), ...(x.ptJoint ? { householdOtherGross: eur('ptGrossSpouse') } : {}), liberatoryIncome: eur('ptLiberatory') } } : {}),
   };
   return { facts, activityStart: start, ...(x.ptPrevious !== undefined ? { lastYearTurnover: eur('ptPrevious') } : {}) };
 }

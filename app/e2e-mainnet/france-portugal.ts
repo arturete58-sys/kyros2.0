@@ -72,6 +72,8 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
       return planNumber(page, 'plan-reserve');
     };
     const whole = await reserve({});
+    // The second plan starts from an empty page: the entry of the test network is the same address.
+    await page.goto('about:blank');
     const relieved = await reserve({ frAcre: true, frAcreAsked: '2026-01-10', frAcreWhy: 'fr-are-asp' });
     // Contributions of 25.6 % brought to 12.8 % (a start before July 2026): 128 in 1,000.
     expect(whole - relieved).toBeCloseTo(128, 0);
@@ -159,6 +161,18 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(0);
+  });
+
+  test('Portugal: books in Madeira with a small wage, a disability and the IRS Jovem get a reserve that is not low', async ({ page }) => {
+    await planFrom(enter, page, 'pt', { revenue: '15000' });
+    await write(page, { expenses: '3000', ...VAT_ABOVE, ptRegime: 'pt-organized', ptProfit: '12000', ptHome: 'pt-madeira', ptVatPlace: 'pt-madeira', ptStartedOn: '2018-01-15', ptPrevious: '16000', ptAlso: 'pt-job', ptJobCovers: true, ptScheme: 'pt-general', ptRate: 'pt-independent', ptDecember: '0', ptPriorProfit: '12000', ...each('ptMonths', Array(12).fill('1250')), ptOnAccount: 'pt-none',
+      ptOther: '1412.91', ptGross: '6000', ptGrossWork: '6000', ptSpecific: '4587.09', ptLiberatory: '0', ptHealth: '0', ptEducation: '0', ptInvoiceVat: '0', ptRent: '0', ptInterest: '0', ptDomestic: '0', ptAlimony: '0', ptCareHome: '0',
+      ptTableWork: true, ptDisabled: true, ptDegree: '60', ptJovem: true, ptJovemYear: '9', ptJovemOther: '0', ptJovemOk: true });
+    await page.getByTestId('profile-apply').click();
+    await settle(page);
+    await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
   });
 
   test('Portugal: the invoices carry the IVA of Madeira when the owner says so, and it follows no national rate', async ({ page }) => {
