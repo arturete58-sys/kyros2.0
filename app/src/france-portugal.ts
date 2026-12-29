@@ -16,7 +16,9 @@ const age = (k: string) => (r: Row) => { const y = Number(String(r[k] ?? '').sli
 const since = (k: string, ok: (years: number) => boolean): When => (r) => { const a = age(k)(r); return a !== undefined && ok(a); };
 
 const craft = is('frActivity', 'fr-artisan', 'fr-artisan-sales'), flat = yes('frFlat'), micro = is('kind_', 'micro'), reel = not(micro);
-const running = since('frStartedOn', (a) => a > 0);
+const running = since('frStartedOn', (a) => a > 0), starting = since('frStartedOn', (a) => a === 0), relief = all(micro, starting, yes('frAcre'));
+/** Why the ACRE was granted, as the service names each ground. */
+const ACRE = ['are-asp', 'unpaid-jobseeker', 'rsa-ass', 'young', 'disabled-under-30', 'no-are-under-30', 'takeover', 'cape', 'qpv', 'zfrr', 'prepare'];
 export const ASSET: Field[] = [
   { k: 'frAssetCost', type: 'money' },
   { k: 'frAssetYears', type: 'int' },
@@ -32,6 +34,10 @@ const FRANCE = (preset: string): Field[] => [
   { k: 'frPrevious', type: 'money', when: all(micro, running) },
   { k: 'frTwoAgo', type: 'money', when: all(micro, since('frStartedOn', (a) => a > 1)) },
   { k: 'frFrequency', type: 'choice', options: ['fr-monthly', 'fr-quarterly'], when: micro },
+  { k: 'frAcre', type: 'flag', when: all(micro, starting) },
+  { k: 'frAcreAsked', type: 'date', when: relief },
+  { k: 'frAcreWhy', type: 'choice', options: ACRE.map((x) => `fr-${x}`), when: relief },
+  { k: 'frAcreFirst', type: 'flag', when: relief },
   { k: 'frChamber', type: 'choice', options: ['fr-other', 'fr-alsace', 'fr-moselle'], when: all(micro, craft) },
   { k: 'frDouble', type: 'flag', when: all(micro, craft) },
   { k: 'frFlat', type: 'flag', when: micro },
@@ -58,7 +64,8 @@ const FRANCE = (preset: string): Field[] => [
 
 const books = is('ptRegime', 'pt-organized'), simple = not(books), others = said('ptOther'), young = since('ptStartedOn', (a) => a < 2);
 /** The contributions start twelve months after a first start: until then nothing is declared. */
-const contributes = (r: Row) => since('ptStartedOn', (a) => a > 0)(r) || r.ptRestart === 'yes';
+const general = is('ptScheme', 'pt-general');
+const contributes = (r: Row) => general(r) && (since('ptStartedOn', (a) => a > 0)(r) || r.ptRestart === 'yes');
 const lateStart = (r: Row) => since('ptStartedOn', (a) => a === 0)(r) && String(r.ptStartedOn).slice(5) >= '07-01';
 export const KINDS = ['pt-listed', 'pt-services', 'pt-goods', 'pt-intellectual-property', 'pt-contained-lodging', 'pt-own-company', 'pt-other'];
 const MIX: Field[] = [{ k: 'ptRowKind', type: 'choice', options: KINDS }, { k: 'ptRowAmount', type: 'money' }];
@@ -83,12 +90,12 @@ const PORTUGAL: Field[] = [
   { k: 'ptJobCovers', type: 'flag', when: is('ptAlso', 'pt-job') },
   { k: 'ptPensionPays', type: 'flag', when: is('ptAlso', 'pt-pension') },
   { k: 'ptScheme', type: 'choice', options: ['pt-general', 'pt-own-fund', 'pt-fishing', 'pt-other-country'] },
-  { k: 'ptRate', type: 'choice', options: ['pt-independent', 'pt-eni'] },
+  { k: 'ptRate', type: 'choice', options: ['pt-independent', 'pt-eni'], when: general },
   { k: 'ptDecember', type: 'money', when: contributes },
   { k: 'ptDeclared', type: 'four', when: all(simple, contributes) },
   { k: 'ptDeclaredGoods', type: 'four', optional: true, when: all(simple, contributes, is('ptKind', 'pt-goods', 'pt-mixed')) },
   { k: 'ptPriorProfit', type: 'money', when: all(books, contributes) },
-  { k: 'ptMonths', type: 'four', months: MONTHS, when: (r) => books(r) || lateStart(r) },
+  { k: 'ptMonths', type: 'four', months: MONTHS, when: (r) => books(r) || (general(r) && lateStart(r)) },
   { k: 'ptOnAccount', type: 'choice', options: ['pt-none', 'pt-three'], when: since('ptStartedOn', (a) => a > 0) },
   { k: 'ptOnAccountEach', type: 'four', months: [7, 9, 12], when: all(since('ptStartedOn', (a) => a > 0), is('ptOnAccount', 'pt-three')) },
   { k: 'ptJoint', type: 'flag' },
@@ -137,6 +144,7 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
   if (kind === 'activity-fr') {
     must('frOrdinary');
     must('frNoContributions');
+    must('frAcreFirst');
     adds('frMonths');
     const start = String(x.frStartedOn), years = year - Number(start.slice(0, 4)), isMicro = row.kind_ === 'micro', act = String(x.frActivity);
     if (years < 0) throw new FormGap('frStartedOn');
@@ -150,7 +158,8 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
           micro: { kind: base.slice(6), ...(years < 3 ? { creationDate: start } : {}), ...(years > 0 ? { previousYearEur: whole('frPrevious') } : {}), ...(years > 1 ? { twoYearsAgoEur: whole('frTwoAgo') } : {}), fullComparableYears: years > 2, ordinaryMicroConditions: true },
           household,
           social: { activity: { 'fr-bnc': 'bnc', 'fr-cipav': 'cipav', 'fr-commercial': 'commercial-services', 'fr-artisan': 'artisan-services', 'fr-sales': 'sales', 'fr-artisan-sales': 'artisan-sales' }[act], ordinaryMicroSocialConfirmed: true, frequency: word('frFrequency'),
-            ...(years === 0 ? { activityStart: start } : {}), ...(x.frChamber !== undefined ? { chamberPlace: word('frChamber'), doubleRegistration: x.frDouble } : {}) },
+            ...(years === 0 ? { activityStart: start } : {}),
+            ...(x.frAcre ? { grant: { start, applied: x.frAcreAsked, category: word('frAcreWhy'), noPriorReliefThreeYears: true, awardConfirmed: true, openingTurnoverCents: 0 } } : {}), ...(x.frChamber !== undefined ? { chamberPlace: word('frChamber'), doubleRegistration: x.frDouble } : {}) },
           ...(x.frFlat ? { vfl: { microSocial: true, rfr: { year: year - 2, incomeEur: whole('frRfr'), quarterParts: Math.round(x.frRfrParts / 25) }, election: 'declared-active', asOf: optedOn } } : {}),
           ...paid,
         }
@@ -175,18 +184,19 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
   if (ages.some((a) => !Number.isInteger(a) || a < 0 || a > 120)) throw new FormGap('ptAges');
   // Contributions start twelve months after a first start: the declarations before them are not part of the year.
   const from = first && years === 1 ? Number(start.slice(5, 7)) : 1;
-  const pays = years > 0 || x.ptRestart === true;
+  // A fund of their own is not declared to the Segurança Social: the service says that its fee is not worked out.
+  const seguranca = x.ptScheme === 'pt-general', pays = seguranca && (years > 0 || x.ptRestart === true);
   const declarations = !pays || organized ? [] : [1, 4, 7, 10].flatMap((month, i) => (month + 2 >= from ? [{ month, services: euros('ptDeclared')[i], ...(x.ptDeclaredGoods ? { goods: euros('ptDeclaredGoods')[i] } : {}) }] : []));
   const put = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, k]) => x[k] !== undefined).map(([n, k]) => [n, eur(k)]));
   const facts = {
     currentRegime: word('ptRegime'), residence: word('ptHome'), invoiceVatPlace: word('ptVatPlace'), activityStart: start, framing: x.ptRestart ? 'restart' : 'first', socialScheme: word('ptScheme'), categoryAorH: x.ptAlso !== 'pt-none', ceasedWithinFiveYears: x.ptRestart === true,
     ...(organized
       ? { organizedProfit: eur('ptProfit'), books: { autonomous: put(AUTONOMOUS), losses: ((x.ptLosses ?? []) as Read[]).map((l) => ({ year: l.ptLossYear, amount: l.ptLossAmount / 100 })) } }
-      : { activityYear: years + 1, justifiedExpenses: eur('ptJustified'), contributionsPaid: 'when-due', ...(single ? { listedProfession: x.ptKind === 'pt-listed', ownCompany: false } : { income: mix ? mix.map((y) => ({ kind: y.ptRowKind.slice(3), amount: y.ptRowAmount / 100 })) : [{ kind: word('ptKind'), amount: revenue }] }) }),
+      : { activityYear: years + 1, justifiedExpenses: eur('ptJustified'), ...(seguranca ? { contributionsPaid: 'when-due' } : {}), ...(single ? { listedProfession: x.ptKind === 'pt-listed', ownCompany: false } : { income: mix ? mix.map((y) => ({ kind: y.ptRowKind.slice(3), amount: y.ptRowAmount / 100 })) : [{ kind: word('ptKind'), amount: revenue }] }) }),
     irsJovem: x.ptJovem ? { year: x.ptJovemYear, otherExempt: eur('ptJovemOther'), qualifies: true } : false,
     prepayments: x.ptOnAccount === 'pt-three' ? { amountsEur: euros('ptOnAccountEach') } : { none: true },
-    socialDeclarations: { rate: word('ptRate'), openingDecember: eur('ptDecember') ?? 0, ...(organized && pays ? { organizedPriorYearProfit: eur('ptPriorProfit') } : { declarations }),
-      ...(x.ptAlso === 'pt-job' ? { accumulation: { otherEmployer: true, coversAllRisks: x.ptJobCovers, payAtLeastIas: x.ptJobCovers } } : {}), ...(x.ptAlso === 'pt-pension' ? { pensioner: { optedToContribute: x.ptPensionPays } } : {}) },
+    ...(!seguranca ? {} : { socialDeclarations: { rate: word('ptRate'), openingDecember: eur('ptDecember') ?? 0, ...(organized && pays ? { organizedPriorYearProfit: eur('ptPriorProfit') } : { declarations }),
+      ...(x.ptAlso === 'pt-job' ? { accumulation: { otherEmployer: true, coversAllRisks: x.ptJobCovers, payAtLeastIas: x.ptJobCovers } } : {}), ...(x.ptAlso === 'pt-pension' ? { pensioner: { optedToContribute: x.ptPensionPays } } : {}) } }),
     ...(x.ptMonths ? { months: x.ptMonths } : {}),
     household: { joint: x.ptJoint, otherTaxable: eur('ptOther'), dependants: ages.map((a) => ({ ageAtYearEnd: a })), ...put({ generalExpenses: 'ptGeneral', health: 'ptHealth', education: 'ptEducation', invoiceVat: 'ptInvoiceVat', domestic: 'ptDomestic' }),
       // Each of these says its condition where it is asked.

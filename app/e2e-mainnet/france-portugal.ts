@@ -55,6 +55,28 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     expect(await planNumber(page, 'plan-reserve')).toBeLessThan(400);
   });
 
+  test('France: a start with the ACRE sets aside less than one without it', async ({ page }) => {
+    const start = { expenses: '0', vatScope: 'domestic', vatSmallEnterprise: 'inside', frActivity: 'fr-bnc', frStartedOn: '2026-01-02', frFrequency: 'fr-quarterly', ...FR_ALONE, frOrdinary: true };
+    const reserve = async (more: Record<string, string | boolean>) => {
+      await planFrom(enter, page, 'fr', { revenue: '24000' });
+      await write(page, { ...start, ...more });
+      await page.getByTestId('profile-apply').click();
+      if (more.frAcre) {
+        // The ACRE cannot be had twice in three years: without saying so nothing is sent.
+        await expect(page.getByTestId('profile-gap')).toBeVisible();
+        await write(page, { frAcreFirst: true });
+        await page.getByTestId('profile-apply').click();
+      }
+      await settle(page);
+      await expect(page.getByTestId('q-frActivity')).toHaveCount(0, { timeout: 30_000 });
+      return planNumber(page, 'plan-reserve');
+    };
+    const whole = await reserve({});
+    const relieved = await reserve({ frAcre: true, frAcreAsked: '2026-01-10', frAcreWhy: 'fr-are-asp' });
+    // Contributions of 25.6 % brought to 12.8 % (a start before July 2026): 128 in 1,000.
+    expect(whole - relieved).toBeCloseTo(128, 0);
+  });
+
   test('France: a shop in the VAT franchise charges none and reserves on the sales rates', async ({ page }) => {
     await planFrom(enter, page, 'fr', { activity: 'ecommerce', client: 'consumer-local', revenue: '40000' });
     await write(page, { expenses: '0', vatScope: 'domestic', vatSmallEnterprise: 'inside', frActivity: 'fr-sales', frStartedOn: '2020-01-15', frPrevious: '38000', frTwoAgo: '30000', frFrequency: 'fr-monthly', ...FR_ALONE, frCfe: '0', frAcompte: 'fr-none', frOrdinary: true });
@@ -102,6 +124,17 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     // 14.98 % of contributions and the IRS of 45,000 taxable: over 30 % and under 40 %.
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(300);
     expect(await planNumber(page, 'plan-reserve')).toBeLessThan(400);
+  });
+
+  test('Portugal: who pays into a fund of their own is asked nothing about the Segurança Social, and gets no reserve', async ({ page }) => {
+    await planFrom(enter, page, 'pt', { revenue: '60000' });
+    await write(page, { expenses: '0', ...VAT_ABOVE, ptRegime: 'pt-simplified', ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptScheme: 'pt-own-fund', ptOnAccount: 'pt-none', ...PT_ALONE });
+    for (const k of ['ptRate', 'ptDecember', 'ptDeclared-0']) await expect(page.getByTestId(`q-${k}`)).toHaveCount(0);
+    await page.getByTestId('profile-apply').click();
+    await settle(page);
+    await expect(page.getByTestId('profile-gap')).toHaveCount(0);
+    await expect(page.getByTestId('confirm-partial')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('create-vault')).toBeDisabled();
   });
 
   test('Portugal: the first year has no contributions, and other income asks for what decides the mínimo de existência', async ({ page }) => {

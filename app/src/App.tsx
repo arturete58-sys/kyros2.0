@@ -2,6 +2,7 @@ import { TaxProfile } from './screens/TaxProfile';
 import { Books } from './screens/Books';
 import { GermanBooks } from './screens/BooksDe';
 import { GermanVat } from './screens/VatDe';
+import { VatYear } from './screens/VatYear';
 import { Crypto } from './screens/Crypto';
 import { Family } from './screens/Family';
 import { Foral } from './screens/Foral';
@@ -251,6 +252,7 @@ export default function App() {
   else if (screen === 'household-de') page = <Household />;
   else if (screen === 'books-de') page = <GermanBooks />;
   else if (screen === 'vat-de') page = <GermanVat />;
+  else if (screen === 'vat-year') page = <VatYear />;
   else if (screen === 'crypto') page = <Crypto />;
   else page = <Home />;
 

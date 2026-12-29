@@ -245,6 +245,20 @@ export interface GermanReturns {
   limitations: string[];
 }
 
+/** France and Portugal: the VAT returns of the year, each with its payment. */
+export interface VatYearReturns {
+  frequency: 'month' | 'quarter' | 'year';
+  extraBps: number;
+  franchise?: { endedOn?: string };
+  exemption?: { endedOn?: string };
+  payments: { due: string; what: string; period: string; cents: number }[];
+  returns: { period: string; lines?: { line: string; baseEur?: number; taxEur?: number }[]; toPayEur?: number; creditEur?: number; taxCents?: number; deductibleCents?: number; toPayCents?: number; creditCents?: number }[];
+  statements: { period: string; legal: string; goodsCents: number; servicesCents: number }[];
+  /** Portugal: what a fixed asset of an earlier year adds to the last return, and the credits that can be asked back. */
+  capitalGoods?: { id: string; cents: number }[];
+  refundable?: { period: string; cents: number }[];
+}
+
 /** A deduction of a Spanish community as the service describes it: its conditions, and the data it asks for. */
 export interface RegionalDeduction {
   id: string;
