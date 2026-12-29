@@ -287,6 +287,21 @@ export interface SpanishFilings {
 }
 export const spanishFilings = (facts: Record<string, unknown>) => call<SpanishFilings>('spanishFilings', facts);
 
+/** France and Portugal: the year's gains on crypto-assets held privately, and the choice between the flat rate and the scale. */
+export interface CryptoLedger {
+  result: {
+    activityIncome: { total: number };
+    /** France. */
+    net?: number; lostLoss?: number; exempt?: boolean; tax?: { income: number; social: number | null; total: number | null };
+    /** Portugal. */
+    balance?: { net: number; tax: number };
+  };
+  scaleOption?: { status: string; flatEur?: number; scaleEur?: number; lower?: 'flat' | 'scale' | 'equal' };
+  aggregation?: { flatEur: number; scaleEur: number; lower: 'flat' | 'scale' | 'equal' };
+  eligibility: { calculations: { status: string; limitations: { what: string; effect: string }[] }[] };
+}
+export const cryptoLedger = (facts: Record<string, unknown>) => call<CryptoLedger>('cryptoLedger', facts);
+
 /** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
 export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
 

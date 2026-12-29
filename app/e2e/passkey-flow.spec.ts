@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { exclusive, neverApplied } from '../src/exclusive';
+import { each, FR_ALONE, francePortugal, planFrom, PT_ALONE, VAT_ABOVE, write } from '../e2e-mainnet/france-portugal';
 
 /** A platform authenticator that answers every passkey prompt, as Face ID would. */
 async function virtualFaceId(page: Page) {
@@ -333,6 +334,14 @@ test('the user picks the language and it is remembered', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('lang')).toHaveValue('en');
   await expect(page.getByTestId('create-passkey')).toHaveText('Create my account with Face ID');
+});
+
+test('the privacy policy of the app says that the figures of each calculation go to the tax service', async ({ page }) => {
+  await page.goto('./');
+  const link = page.getByRole('link', { name: 'Privacidad' });
+  await page.goto(new URL((await link.getAttribute('href'))!, page.url()).href);
+  await expect(page.getByText('la app le envía los datos que ese cálculo necesita')).toBeVisible();
+  await expect(page.getByText('Nunca sale de tu dispositivo')).toHaveCount(0);
 });
 
 test('a client can pay a payment link from another chain with an EVM wallet', async ({ page }) => {
@@ -731,126 +740,8 @@ test('Germany: a couple with a salary signs once its contributions are said; wha
   await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
 });
 
-/** Goes to the plan of a new user of a country, with the walkthrough wallet. */
-async function planOf(page: Page, country: string, o: { activity?: string; client?: string; regime?: string; revenue?: string } = {}) {
-  await enterWithoutNetwork(page);
-  await page.getByLabel('País').selectOption(country);
-  await page.getByTestId('next-1').click();
-  await page.getByTestId(`activity-${o.activity ?? 'software'}`).click();
-  await page.getByTestId('next-2').click();
-  await page.getByTestId(`client-${o.client ?? 'business-local'}`).click();
-  if (o.regime) await page.getByTestId(`regime-${o.regime}`).click();
-  if (o.revenue) await page.locator('#revenue').fill(o.revenue);
-  await page.getByTestId('next-3').click();
-  await expect(page.getByText('Tu plan está listo')).toBeVisible();
-}
-/** Writes in the profile, field by field: some show only after the answer to another. */
-async function write(page: Page, o: Record<string, string | boolean>) {
-  for (const [id, v] of Object.entries(o)) {
-    const field = page.getByTestId(`q-${id}`);
-    if (v === true) await field.check();
-    else if ((await field.evaluate((e) => e.tagName)) === 'SELECT') await field.selectOption(v as string);
-    else await field.fill(v as string);
-  }
-}
-const each = (id: string, values: string[]) => Object.fromEntries(values.map((v, i) => [`${id}-${i + 1}`, v]));
-const planNumber = async (page: Page, id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
-const VAT_ABOVE = { vatScope: 'domestic', vatSmallEnterprise: 'outside' };
-const FR_ALONE = { frFiling: 'fr-single', frChildren: '0', frShared: '0', frOther: '0', frHome: 'fr-mainland' };
-
-test('France: a micro-entrepreneur fills in one form and gets a reserve, provisional until the finance act is published', async ({ page }) => {
-  await planOf(page, 'fr', { revenue: '60000' });
-  await expect(page.getByTestId('create-vault')).toBeDisabled();
-  await write(page, { expenses: '0', ...VAT_ABOVE, frActivity: 'fr-bnc', frStartedOn: '2020-01-15', frPrevious: '60000', frTwoAgo: '50000', frFrequency: 'fr-quarterly', ...FR_ALONE, frCfe: '300', frAcompte: 'fr-none' });
-  // Its conditions are not confirmed: the form says so and nothing is sent.
-  await page.getByTestId('profile-apply').click();
-  await expect(page.getByTestId('profile-gap')).toBeVisible();
-  await write(page, { frOrdinary: true });
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('q-frActivity')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId('create-vault')).toBeDisabled();
-  await page.getByTestId('confirm-upper-bound').check();
-  await page.getByTestId('confirm-provisional-year').check();
-  await expect(page.getByTestId('create-vault')).toBeEnabled();
-  expect(await planNumber(page, 'plan-vat')).toBeCloseTo(200, 2);
-  // 25.8 % of contributions and training, and the income tax of 39,600 taxable: over 32 % and under 40 %.
-  expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(320);
-  expect(await planNumber(page, 'plan-reserve')).toBeLessThan(400);
-});
-
-test('France: a shop in the VAT franchise charges none and reserves on the sales rates', async ({ page }) => {
-  await planOf(page, 'fr', { activity: 'ecommerce', client: 'consumer-local', revenue: '40000' });
-  await write(page, { expenses: '0', vatScope: 'domestic', vatSmallEnterprise: 'inside', frActivity: 'fr-sales', frStartedOn: '2020-01-15', frPrevious: '38000', frTwoAgo: '30000', frFrequency: 'fr-monthly', ...FR_ALONE, frCfe: '0', frAcompte: 'fr-none', frOrdinary: true });
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('confirm-vat-conditions')).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('confirm-vat-conditions').check();
-  await page.getByTestId('confirm-upper-bound').check();
-  await page.getByTestId('confirm-provisional-year').check();
-  await expect(page.getByTestId('create-vault')).toBeEnabled();
-  expect(await planNumber(page, 'plan-vat')).toBe(0);
-  expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(124);
-  expect(await planNumber(page, 'plan-reserve')).toBeLessThan(200);
-});
-
-test('France: actual profit takes the twelve months, the schedule of the Urssaf and the assets', async ({ page }) => {
-  await planOf(page, 'fr', { regime: 'reel-bnc', revenue: '60000' });
-  await write(page, { expenses: '10000', ...VAT_ABOVE, lastYearTurnover: '60000', frActivity: 'fr-bnc', frStartedOn: '2020-01-15', frNoContributions: true, frUrssaf: 'fr-monthly-5', ...each('frUrssafM', Array(12).fill('1300')), frDeducted: '14000', ...each('frMonths', Array(12).fill('4000')), ...FR_ALONE, frCfe: '0', frAcompte: 'fr-none', frOrdinary: true });
-  await page.getByTestId('q-frAssets-add').click();
-  await write(page, { 'frAssets-0-frAssetCost': '3000', 'frAssets-0-frAssetYears': '3', 'frAssets-0-frAssetFrom': '2025-01-01' });
-  await page.getByTestId('profile-apply').click();
-  // The months add up to 48,000, not to the 60,000 of the year.
-  await expect(page.getByTestId('profile-gap')).toContainText('Ingresos de cada mes');
-  await write(page, each('frMonths', Array(12).fill('5000')));
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('q-frActivity')).toHaveCount(0, { timeout: 30_000 });
-  await page.getByTestId('confirm-upper-bound').check();
-  await page.getByTestId('confirm-provisional-year').check();
-  await expect(page.getByTestId('create-vault')).toBeEnabled();
-  expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(300);
-});
-
-const PT_ALONE = { ptOther: '0' };
-test('Portugal: a freelancer on the simplified regime fills in one form and gets a reserve', async ({ page }) => {
-  await planOf(page, 'pt', { revenue: '60000' });
-  await expect(page.getByTestId('create-vault')).toBeDisabled();
-  await write(page, { expenses: '0', ...VAT_ABOVE, ptRegime: 'pt-simplified', ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptHome: 'pt-mainland', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptAlso: 'pt-none', ptScheme: 'pt-general', ptRate: 'pt-independent', ptDecember: '600', ...each('ptDeclared', Array(4).fill('15000')), ptOnAccount: 'pt-none', ...PT_ALONE });
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
-  await page.getByTestId('confirm-upper-bound').check();
-  await expect(page.getByTestId('create-vault')).toBeEnabled();
-  expect(await planNumber(page, 'plan-vat')).toBeCloseTo(230, 2);
-  // 14.98 % of contributions and the IRS of 45,000 taxable: over 30 % and under 40 %.
-  expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(300);
-  expect(await planNumber(page, 'plan-reserve')).toBeLessThan(400);
-});
-
-test('Portugal: the first year has no contributions, and other income asks for what decides the mínimo de existência', async ({ page }) => {
-  const year = new Date().getFullYear();
-  await planOf(page, 'pt', { client: 'abroad', revenue: '20000' });
-  await write(page, { expenses: '0', ptKind: 'pt-services', ptNoOwn: true, ptJustified: '0', ptStartedOn: `${year}-02-01`, ptAlso: 'pt-job', ptJobCovers: true, ptScheme: 'pt-general', ptRate: 'pt-independent', ptOther: '8000', ptGross: '12500', ptGrossWork: '12500', ptSpecific: '4500', ptLiberatory: '0', ptHealth: '200', ptEducation: '0', ptInvoiceVat: '0', ptRent: '6000', ptInterest: '0', ptDomestic: '0', ptAlimony: '0', ptCareHome: '0' });
-  await expect(page.getByTestId('q-ptDeclared-1')).toHaveCount(0);
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
-  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
-  // 20,000 of services in the first year: income tax alone, well under 15 %.
-  expect(await planNumber(page, 'plan-reserve')).toBeLessThan(150);
-});
-
-test('Portugal: organised accounting takes the profit of the books, the months and last year’s profit', async ({ page }) => {
-  await planOf(page, 'pt', { revenue: '60000' });
-  await write(page, { expenses: '20000', ...VAT_ABOVE, ptRegime: 'pt-organized', ptProfit: '35000', ptAutonomous: true, ptCarsBelow: '2000', ptHome: 'pt-azores', ptStartedOn: '2018-01-15', ptPrevious: '60000', ptAlso: 'pt-none', ptScheme: 'pt-general', ptRate: 'pt-eni', ptDecember: '700', ptPriorProfit: '30000', ...each('ptMonths', Array(12).fill('5000')), ptOnAccount: 'pt-three', ...each('ptOnAccountEach', ['900', '900', '900']), ptOther: '0' });
-  await page.getByTestId('profile-apply').click();
-  await settle(page);
-  await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
-  expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(0);
-});
+const planOf = (page: Page, country: string, o?: Parameters<typeof planFrom>[3]) => planFrom(enterWithoutNetwork, page, country, o);
+francePortugal(enterWithoutNetwork, settle);
 
 /** What each country asks a freelancer who charges its VAT, answered whole. */
 const NEW_USER: Record<string, (page: Page) => Promise<void>> = {

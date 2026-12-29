@@ -72,9 +72,12 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
   return s;
 }
 
-/** The legal pages exist in Spanish and English; every other language gets English. */
+/**
+ * The legal pages exist in Spanish and English; every other language gets English. The pages of the app speak of
+ * the test network: the app with real money links to the website's, which cover both.
+ */
 export const legalUrl = (doc: 'privacy' | 'terms' | 'notice') =>
-  `${import.meta.env.BASE_URL}legal/${current === 'es' ? 'es' : 'en'}/${doc}.html`;
+  import.meta.env.VITE_KYROS_NETWORK === 'mainnet' ? `https://kyrosfinance.com/legal/${current === 'es' ? 'es/' : ''}${doc}.html` : `${import.meta.env.BASE_URL}legal/${current === 'es' ? 'es' : 'en'}/${doc}.html`;
 export const SECURITY_URL = 'https://github.com/arturete58-sys/kyros2.0/blob/main/SECURITY.md';
 
 /** The locale for numbers and dates in the language in use. */
