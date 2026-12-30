@@ -15,7 +15,7 @@ const some = (r: Row) => String(r.ptAges ?? '').trim() !== '';
 export const COUPLE_FIELDS: Record<keyof CoupleForm, Field[]> = {
   me: [...INCOME, ...EXPENSES, ...ADULT],
   partner: [...INCOME, ...EXPENSES, ...ADULT],
-  kids: [AGES, { k: 'ptKidsNoIncome', type: 'flag', when: some }, ...EXPENSES.map((f): Field => ({ ...f, when: some }))],
+  kids: [AGES, { k: 'ptKidsNoIncome', type: 'flag', when: some }, { k: 'ptKidsIncome', type: 'money', optional: true, when: (r) => some(r) && r.ptKidsNoIncome !== 'yes' }, ...EXPENSES.map((f): Field => ({ ...f, when: some }))],
 };
 
 type Read = Record<string, number | string | boolean | undefined>;
@@ -28,7 +28,8 @@ export function coupleFacts(f: CoupleForm, base: Record<string, unknown>): Recor
   for (const r of [me, partner]) if (Number(r.ptGrossWork) > Number(r.ptGross)) throw new FormGap('ptGrossWork');
   const ages = String(kids.ptAges ?? '').split(/[,;\s]+/).filter(Boolean).map(Number);
   if (ages.some((a) => !Number.isInteger(a) || a < 0 || a > 120)) throw new FormGap('ptAges');
-  if (ages.length && !kids.ptKidsNoIncome) throw new FormGap('ptKidsNoIncome');
+  const young = eur(kids, 'ptKidsIncome');
+  if (ages.length && !kids.ptKidsNoIncome && !young) throw new FormGap('ptKidsNoIncome');
   // What the IRS Jovem already exempts of the owner's other income is not part of what is taxed.
   const jovem = pt.irsJovem as { otherExempt?: number } | false | undefined;
   const taxable = (r: Read, exempt = 0) => {
@@ -44,13 +45,14 @@ export function coupleFacts(f: CoupleForm, base: Record<string, unknown>): Recor
     pt: {
       ...pt,
       household: {
-        joint, rentQualifies: true, housingInterestQualifies: true, alimonyQualifies: true, careHomeQualifies: true, otherTaxable: joint ? Math.round((mine + theirs) * 100) / 100 : mine, dependants: ages.map((a) => ({ ageAtYearEnd: a })),
+        joint, rentQualifies: true, housingInterestQualifies: true, alimonyQualifies: true, careHomeQualifies: true, otherTaxable: Math.round((mine + (joint ? theirs + young : 0)) * 100 + (joint ? 0 : Math.round(young * 100) / 2)) / 100, dependants: ages.map((a) => ({ ageAtYearEnd: a })),
         compare: {
           holderOtherTaxable: mine, spouseTaxable: theirs, current: joint ? 'joint' : 'separate', expenses: { holder: spent(me), spouse: spent(partner), dependants: spent(kids) },
-          minimo: { spouseGross: eur(partner, 'ptGross'), spouseQualifyingGross: eur(partner, 'ptGrossWork'), spouseSpecificDeductions: eur(partner, 'ptSpecific'), spouseLiberatoryIncome: eur(partner, 'ptLiberatory'), holderLiberatoryIncome: eur(me, 'ptLiberatory'), dependantsWithoutIncome: true },
+          ...(young ? { dependantsTaxable: young } : { minimo: { spouseGross: eur(partner, 'ptGross'), spouseQualifyingGross: eur(partner, 'ptGrossWork'), spouseSpecificDeductions: eur(partner, 'ptSpecific'), spouseLiberatoryIncome: eur(partner, 'ptLiberatory'), holderLiberatoryIncome: eur(me, 'ptLiberatory'), dependantsWithoutIncome: true } }),
         },
       },
-      minimo: { otherGross: eur(me, 'ptGross'), otherQualifyingGross: eur(me, 'ptGrossWork'), otherSpecificDeductions: eur(me, 'ptSpecific'), liberatoryIncome: eur(me, 'ptLiberatory') + (joint ? eur(partner, 'ptLiberatory') : 0), ...(joint ? { householdOtherGross: eur(partner, 'ptGross') } : {}) },
+      // The mínimo de existência counts the children's income too, and the service does not work the two out together.
+      minimo: young ? undefined : { otherGross: eur(me, 'ptGross'), otherQualifyingGross: eur(me, 'ptGrossWork'), otherSpecificDeductions: eur(me, 'ptSpecific'), liberatoryIncome: eur(me, 'ptLiberatory') + (joint ? eur(partner, 'ptLiberatory') : 0), ...(joint ? { householdOtherGross: eur(partner, 'ptGross') } : {}) },
     },
   };
 }

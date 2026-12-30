@@ -49,4 +49,13 @@ test('Portugal: a couple sees the joint return and the two separate ones, and wh
   await page.getByTestId('cp-work').click();
   await expect(page.getByTestId('cp-joint')).toContainText('8735,46', { timeout: 30_000 });
   await expect(page.getByTestId('cp-separate')).toContainText('10.799,78');
+  // The child earns 4,000: all of it in one return, 2,000 in each of the two (art. 59), and no mínimo de existência.
+  await write('me', { ptRent: '' });
+  await page.getByTestId('cp-kids-ptKidsNoIncome').uncheck();
+  await write('kids', { ptKidsIncome: '4000' });
+  await page.getByTestId('cp-work').click();
+  // Joint: 56,573.91 / 2 = 28,286.96 → 5,579.73, twice, less 600. Apart: 47,161 → 12,420.71 and 9,412.91 → 1,180.50, less 300 each.
+  await expect(page.getByTestId('cp-joint')).toContainText('10.559,46', { timeout: 30_000 });
+  await expect(page.getByTestId('cp-separate')).toContainText('13.001,21');
+  await expect(page.getByTestId('cp-no-minimo')).toBeVisible();
 });

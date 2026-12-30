@@ -18,7 +18,7 @@ import { Line } from './Contributions';
 const FORM = emptyYear();
 const cents = (x: number) => eur(x / 100);
 
-function Answer({ a }: { a: TaxAssessment }) {
+function Answer({ a, kids }: { a: TaxAssessment; kids: boolean }) {
   const f = a.portugal?.filing;
   if (!f) return null;
   const s = f.separate, [low, high] = s.range ?? [s.totalCents ?? 0, s.totalCents ?? 0];
@@ -29,6 +29,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       <Line id="cp-separate" label={t('hdSeparate')} value={low === high ? cents(low) : `${cents(low)} – ${cents(high)}`} />
       <p className="small" data-testid="cp-better">{t(high < f.jointCents ? 'cpApart' : low > f.jointCents ? 'cpJoint' : low === high ? 'cpSame' : 'cpUnsure', { amount: cents(Math.min(Math.abs(f.jointCents - low), Math.abs(f.jointCents - high))) })}</p>
       <YearNote a={a} />
+      {kids && <p className="small" data-testid="cp-no-minimo">{t('cpNoMinimo')}</p>}
       <p className="tiny muted">{t('cpNotCounted')}</p>
       <p className="tiny muted">{t('qNotFiled')}</p>
     </section>
@@ -78,7 +79,7 @@ export function CouplePt() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="cp-gap">{gap}</div>}
         {answer.error !== undefined && <AnswerError error={answer.error} id="cp-error" />}
-        {answer.data && <Answer a={answer.data} />}
+        {answer.data && <Answer a={answer.data} kids={Number(String(f.kids.ptKidsIncome ?? '').replace(',', '.')) > 0 && f.kids.ptKidsNoIncome !== 'yes'} />}
       </div>
       <div className="footer">
         <Button testid="cp-work" disabled={answer.loading} onClick={work}>{t('gvWork')}</Button>
