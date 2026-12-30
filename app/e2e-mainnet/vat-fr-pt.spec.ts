@@ -142,3 +142,23 @@ test('France: quarterly returns when last year asked for under 4,000, line by li
   await page.locator('[data-testid^="fv-return-"]').first().click();
   await expect(page.locator('[data-testid^="fv-return-"]').first()).toContainText('Línea 08');
 });
+
+test('France: with exempt sales each purchase says what it is used for, and April settles the percentage', async ({ page }) => {
+  await open(page, 'fr', FR);
+  await fill(page, 'lastTurnover', '40000');
+  await fill(page, 'lastServices', '40000');
+  await expect(page.getByTestId('fv-proRata')).toHaveCount(0);
+  await sales(page, '1000');
+  await add(page, 'sales');
+  await page.getByTestId('fv-sales-1-ySale').selectOption('y-exempt');
+  await fill(page, 'sales-1-yNet', '1000');
+  await add(page, 'purchases');
+  await fill(page, 'purchases-0-yPaidVat', '100');
+  await page.getByTestId('fv-purchases-0-yUse').selectOption('y-use-mixed');
+  await fill(page, 'proRata', '100');
+  await work(page);
+  // January: 1,000 x 20 % - 100 = 100.
+  await expect(page.locator('[data-testid^="fv-result-"]').first()).toContainText('100,00');
+  // The year: 12,000 taxed of 13,000 is 92.3 %, up to 93: 7 of the 100 go back in April.
+  await expect(page.getByTestId('fv-calendar').locator('.row', { hasText: '2026 (prorata)' })).toContainText('7,00');
+});

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
 import { taxAssess, type TaxAssessment, type VatYearReturns } from '../tax-service';
-import { emptyVatYear, loadVatYear, PT_GOOD, purchaseFields, REGIMES_OF, REGIONS_OF, saleFields, saveVatYear, vatYearFacts, type VatCountry, type VatMonth, type VatYearForm } from '../vat-fr-pt';
+import { asksUse, emptyVatYear, loadVatYear, PT_GOOD, purchaseFields, REGIMES_OF, REGIONS_OF, saleFields, saveVatYear, vatYearFacts, type VatCountry, type VatMonth, type VatYearForm } from '../vat-fr-pt';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
 import { AnswerError } from '../EngineOff';
@@ -28,7 +28,7 @@ function Answer({ a }: { a: TaxAssessment }) {
   if (!v) return null;
   const ended = v.franchise?.endedOn ?? v.exemption?.endedOn;
   const dates = [
-    ...v.payments.map((p) => ({ due: p.due, label: `${t(`fv_${p.what.replace(/-/g, '_')}` as Key)} ${p.period}`, value: cents(p.cents) })),
+    ...v.payments.map((p) => ({ due: p.due, label: `${t(`fv_${p.what.replace(/-/g, '_')}` as Key)} ${p.period.replace('-coefficient', ' (prorata)')}`, value: cents(p.cents) })),
     ...v.statements.map((p) => ({ due: p.legal, label: `${t('gv_recapitulative')} ${p.period}`, value: cents(p.goodsCents + p.servicesCents) })),
   ].sort((x, y) => x.due.localeCompare(y.due));
   return (
@@ -137,7 +137,7 @@ export function VatYear() {
           {money('credit', 'yCredit')}
           {exempt && money('lastEuGoods', 'yLastEuGoods')}
           {cc === 'fr' && money('day', 'yReturnDay')}
-          {cc === 'pt' && !exempt && money('proRata', 'yProRata')}
+          {!exempt && asksUse(cc, f) && money('proRata', 'yProRata')}
           {!exempt && f.regime !== 'simplified' && <Check id="fv-byChoice" label={t('fvByChoice')} on={f.byChoice} onChange={(byChoice) => set({ byChoice })} />}
         </section>
         <section className="card" data-testid="fv-period">
@@ -148,7 +148,7 @@ export function VatYear() {
             </select>
           </label>
           <Rows id="fv-sales" title={t('qSales')} fields={saleFields(cc, f.region)} rows={now.sales} form={FORM} onChange={(sales) => setMonth({ sales })} />
-          <Rows id="fv-purchases" title={t('qPurchases')} fields={purchaseFields(cc, f.region)} rows={now.purchases} form={FORM} onChange={(purchases) => setMonth({ purchases })} />
+          <Rows id="fv-purchases" title={t('qPurchases')} fields={purchaseFields(cc, f.region, asksUse(cc, f))} rows={now.purchases} form={FORM} onChange={(purchases) => setMonth({ purchases })} />
           <span className="tiny muted">{t('qLate')}</span>
           <Money id="fv-lateNet" label={name('lateNet')} value={now.lateNet} onChange={(lateNet) => setMonth({ lateNet })} />
           <Money id="fv-lateVat" label={name('lateVat')} value={now.lateVat} onChange={(lateVat) => setMonth({ lateVat })} />

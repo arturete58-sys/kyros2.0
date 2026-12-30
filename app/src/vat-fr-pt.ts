@@ -19,7 +19,7 @@ export interface VatYearForm {
   credit: string;
   lastEuGoods: string;
   byChoice: boolean;
-  /** Portugal: the percentage of deduction of last year, for who also has exempt sales. */
+  /** The percentage of deduction of last year, for who also has exempt sales. */
   proRata: string;
   /** Portugal: fixed assets of earlier years whose deduction changes. */
   goods: Row[];
@@ -65,7 +65,9 @@ export const PT_GOOD: Field[] = [
   { k: 'yUsePct', type: 'int', optional: true, when: (r) => String((r.yProperty === 'yes' ? r.yNowHome : r.yNow) ?? 'y-now-same') === 'y-now-same' },
 ];
 const owed = is('yFrom', 'y-eu-purchase', 'y-eu-service', 'y-non-eu-service', 'y-i-owe');
-export const purchaseFields = (cc: VatCountry, region: string): Field[] => {
+/** With exempt sales the service has to know what each purchase is used for. Portugal always asks. */
+export const asksUse = (cc: VatCountry, f: VatYearForm) => cc === 'pt' || (f.regime === 'normal' && f.periods.some((p) => p.sales.some((r) => r.ySale === 'y-exempt')));
+export const purchaseFields = (cc: VatCountry, region: string, use = cc === 'pt'): Field[] => {
   // Portugal: the VAT of an import is paid at customs, unless the owner opted to put it in the return.
   const inReturn: When = (r) => r.yFrom === 'y-import' && (cc === 'fr' || r.yInReturn === 'yes'), paid: When = (r) => r.yFrom === 'y-invoice-vat' || (r.yFrom === 'y-import' && !inReturn(r));
   return [
@@ -74,7 +76,7 @@ export const purchaseFields = (cc: VatCountry, region: string): Field[] => {
     { k: 'yPaidNet', type: 'money', when: (r) => owed(r) || inReturn(r) },
     { k: 'yPaidVat', type: 'money', when: paid },
     { k: 'rateBps', type: 'choice', options: RATES[cc][region], when: (r) => owed(r) || inReturn(r) },
-    ...(cc === 'pt' ? [{ k: 'yUse', type: 'choice', options: ['y-use-taxed', 'y-use-mixed', 'y-use-exempt'] } as Field] : []),
+    ...(use ? [{ k: 'yUse', type: 'choice', options: ['y-use-taxed', 'y-use-mixed', 'y-use-exempt'] } as Field] : []),
     { k: 'yRightPct', type: 'int', optional: true },
     { k: 'yOn', type: 'date', optional: true },
   ];
@@ -101,6 +103,10 @@ const good = (r: Row, i: number): Out => {
   return put({ id: `${i + 1} ${x.yGood}`, costCents: x.yCost, vatCents: x.yGoodVat, deductedBps: percent(x.yDeductedPct, 'yDeductedPct'), firstUse: x.yFirstUse, property: x.yProperty ? true : undefined, now: now === 'same' ? undefined : now, useBps: x.yUsePct === undefined ? undefined : percent(x.yUsePct, 'yUsePct') });
 };
 
+/** What a purchase is used for, as each country's service takes it. */
+const rightTo = (cc: VatCountry, use: string | undefined, part: number | undefined): Out =>
+  cc === 'pt' ? { use, deductibleBps: part } : use === 'exempt' ? { deductibleBps: 0 } : use === 'mixed' ? { mixed: true, deductibleBps: part } : { deductibleBps: part ?? (use ? 10_000 : undefined) };
+
 /** The profile's facts for the tax service, with the VAT returns of the country. */
 export function vatYearFacts(cc: VatCountry, f: VatYearForm, base: Record<string, unknown>): Record<string, unknown> {
   // Without the facts of the country the service has nothing to add the VAT to.
@@ -111,7 +117,7 @@ export function vatYearFacts(cc: VatCountry, f: VatYearForm, base: Record<string
   if (cc === 'fr' && !starting && (services === undefined || services > last!)) throw new FormGap('yLastServices');
   const pro = whole(f.proRata, 'yProRata');
   if (pro !== undefined && pro > 100) throw new FormGap('yProRata');
-  const sale = saleFields(cc, f.region), purchase = purchaseFields(cc, f.region);
+  const sale = saleFields(cc, f.region), purchase = purchaseFields(cc, f.region, asksUse(cc, f));
   const periods = f.periods.map((p, i) => {
     try {
       const lateNet = cents(p.lateNet, 'lateNet'), lateVat = cents(p.lateVat, 'lateVat');
@@ -123,7 +129,7 @@ export function vatYearFacts(cc: VatCountry, f: VatYearForm, base: Record<string
         purchases: p.purchases.map((r) => {
           const x = send(purchase, r, FORM), part = x.yRightPct as number | undefined;
           if (part !== undefined && part > 100) throw new FormGap('yRightPct');
-          return put({ from: FROM[x.yFrom as string], inReturn: x.yInReturn ? true : undefined, netCents: x.yPaidNet, vatCents: x.yPaidVat, rateBps: x.rateBps === undefined ? undefined : Number(x.rateBps), use: x.yUse === undefined ? undefined : String(x.yUse).slice(6), deductibleBps: part === undefined ? undefined : part * 100, on: x.yOn });
+          return put({ from: FROM[x.yFrom as string], inReturn: x.yInReturn ? true : undefined, netCents: x.yPaidNet, vatCents: x.yPaidVat, rateBps: x.rateBps === undefined ? undefined : Number(x.rateBps), ...rightTo(cc, x.yUse === undefined ? undefined : String(x.yUse).slice(6), part === undefined ? undefined : part * 100), on: x.yOn });
         }),
         outstanding: lateNet !== undefined || lateVat !== undefined ? { netCents: lateNet ?? 0, vatCents: lateVat ?? 0 } : undefined,
       });
@@ -132,10 +138,12 @@ export function vatYearFacts(cc: VatCountry, f: VatYearForm, base: Record<string
       throw e;
     }
   });
+  const mixed = cc === 'fr' && periods.some((p) => ((p.purchases ?? []) as Out[]).some((x) => x.mixed));
+  if (mixed && pro === undefined) throw new FormGap('yProRata');
   const vatReturns = put({
     regime: f.regime, region: f.region, startedOn: f.started || undefined, monthlyByChoice: f.byChoice ? true : undefined, creditCents: cents(f.credit, 'yCredit'), lastYearEuGoodsCents: cents(f.lastEuGoods, 'yLastEuGoods'), periods,
     ...(cc === 'fr'
-      ? { lastYear: last === undefined ? undefined : { totalCents: last, servicesCents: services }, lastYearTaxCents: starting ? undefined : cents(f.lastTax, 'yLastTax', true), lastYearMonths: starting ? undefined : whole(f.lastMonths, 'yLastMonths'), day: whole(f.day, 'yReturnDay') }
+      ? { lastYear: last === undefined ? undefined : { totalCents: last, servicesCents: services }, lastYearTaxCents: starting ? undefined : cents(f.lastTax, 'yLastTax', true), lastYearMonths: starting ? undefined : whole(f.lastMonths, 'yLastMonths'), day: whole(f.day, 'yReturnDay'), taxation: mixed ? { estimateBps: pro! * 100 } : undefined }
       : { lastYearTurnoverCents: last, lastYearMonths: starting ? undefined : whole(f.lastMonths, 'yLastMonths'), proRataBps: pro === undefined ? undefined : pro * 100, capitalGoods: f.goods.length && f.regime === 'normal' ? f.goods.map(good) : undefined }),
   });
   // The year's income: the sales without VAT. With an amount that has the VAT inside, the income of the profile stays.
