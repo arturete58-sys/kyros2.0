@@ -44,6 +44,7 @@ const FRANCE = (preset: string): Field[] => [
   { k: 'frRfr', type: 'money', when: all(micro, flat) },
   { k: 'frRfrParts', type: 'money', when: all(micro, flat) },
   { k: 'frNoContributions', type: 'flag', when: reel },
+  { k: 'frAcreReel', type: 'flag', when: all(reel, starting) },
   { k: 'frUrssaf', type: 'choice', options: ['fr-none', 'fr-monthly-5', 'fr-monthly-20', 'fr-quarterly'], when: reel },
   { k: 'frUrssafQ', type: 'four', when: all(reel, is('frUrssaf', 'fr-quarterly')) },
   { k: 'frUrssafM', type: 'four', months: MONTHS, when: all(reel, is('frUrssaf', 'fr-monthly-5', 'fr-monthly-20')) },
@@ -168,7 +169,7 @@ export function countryFacts(kind: string, preset: string, r: Row, year: number,
           ...paid,
         }
       : {
-          reel: { activity: { 'fr-bnc': 'liberal', 'fr-cipav': 'cipav', 'fr-commercial': 'commercial', 'fr-artisan': 'artisan' }[act], expensesWithoutContributions: true, ...(years === 0 ? { activityStart: start } : {}),
+          reel: { activity: { 'fr-bnc': 'liberal', 'fr-cipav': 'cipav', 'fr-commercial': 'commercial', 'fr-artisan': 'artisan' }[act], expensesWithoutContributions: true, ...(years === 0 ? { activityStart: start, acreGranted: x.frAcreReel === true } : {}),
             urssaf: x.frUrssaf === 'fr-none' ? { none: true } : { amountsEur: euros(x.frUrssaf === 'fr-quarterly' ? 'frUrssafQ' : 'frUrssafM'), ...(x.frUrssaf === 'fr-monthly-20' ? { day: 20 } : {}) }, deductedEur: eur('frDeducted'), months: x.frMonths,
             assets: ((x.frAssets ?? []) as Read[]).map((a, i) => ({ id: `a${i + 1}`, costCents: a.frAssetCost, years: a.frAssetYears, inService: a.frAssetFrom })) },
           household,
