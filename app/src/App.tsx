@@ -6,6 +6,7 @@ import { VatYear } from './screens/VatYear';
 import { CouplePt } from './screens/CouplePt';
 import { ChoicesFr } from './screens/ChoicesFr';
 import { RegimePt } from './screens/RegimePt';
+import { Improvements } from './screens/Improvements';
 import { Crypto } from './screens/Crypto';
 import { Family } from './screens/Family';
 import { Foral } from './screens/Foral';
@@ -259,6 +260,7 @@ export default function App() {
   else if (screen === 'couple-pt') page = <CouplePt />;
   else if (screen === 'choices-fr') page = <ChoicesFr />;
   else if (screen === 'regime-pt') page = <RegimePt />;
+  else if (screen === 'improvements') page = <Improvements />;
   else if (screen === 'crypto') page = <Crypto />;
   else page = <Home />;
 

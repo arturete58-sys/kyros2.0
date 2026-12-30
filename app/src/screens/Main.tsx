@@ -14,6 +14,7 @@ import { VatYearLink } from './VatYear';
 import { CouplePtLink } from './CouplePt';
 import { ChoicesFrLink } from './ChoicesFr';
 import { RegimePtLink } from './RegimePt';
+import { ImprovementsLink } from './Improvements';
 import { CryptoLink } from './Crypto';
 import { FamilyLink } from './Family';
 import { FilingsLink } from './Filings';
@@ -826,6 +827,7 @@ export function Settings() {
             <span className="small muted">{t('payoutLink')}</span>
           </button>
         )}
+        <ImprovementsLink />
         <QuartersLink />
         <BooksLink />
         <ContributionsLink />

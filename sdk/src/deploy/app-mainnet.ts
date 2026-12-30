@@ -24,7 +24,7 @@ import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { KyrosClient } from '../client.js';
 import { REFLECTOR, SOROSWAP_ROUTER, STABLECOINS, stablecoinContract } from '../assets.js';
 import { STELLAR_CCTP } from '../cctp.js';
-import { listRulePacks, loadHolidays, loadRulePack } from '../rulepacks.js';
+import { readRuleData, simulateUploads } from './preflight.js';
 import { registryHolidays } from '../workdays.js';
 import { registrySyncPlan } from '../registry.js';
 
@@ -47,13 +47,19 @@ async function main(): Promise<void> {
   const out = flag('out', '../app/public/mainnet.json')!;
   const dryRun = args.includes('--dry-run');
   const wasm = (n: string) => readFileSync(join(wasmDir, `${n}.wasm`));
+  // Read first: without the packs nothing is asked of the network, in the rehearsal or for real.
+  const rules = readRuleData();
+  log(`${rules.length} rule packs read, ${rules.filter((r) => r.holidays).length} with holidays`);
   const c = new KyrosClient({ rpcUrl: RPC, networkPassphrase: PASS, readAs: deployer.publicKey() });
 
   log(`deployer ${deployer.publicKey()}`);
   await c.server.getAccount(deployer.publicKey()); // fails clearly if the account is not funded
-  for (const n of ['kyros_reserve_vault', 'kyros_inbox', 'kyros_router', 'kyros_rate_registry', 'kyros_swap_soroswap', 'kyros_cctp_pay']) wasm(n);
+  const contracts = Object.fromEntries(['kyros_reserve_vault', 'kyros_inbox', 'kyros_router', 'kyros_rate_registry', 'kyros_swap_soroswap', 'kyros_cctp_pay'].map((n) => [n, wasm(n)]));
   if (dryRun) {
-    log('dry run: account found and every contract built; nothing sent');
+    const cost = await simulateUploads(c, deployer.publicKey(), contracts);
+    for (const [n, x] of cost.each) log(`${n}: at most ${x} XLM`);
+    log(`uploading the ${cost.each.length} contracts: at most ${cost.totalXlm} XLM. Creating them and filling the registry comes on top and can only be simulated once they are uploaded`);
+    log('dry run: account found, rule packs read and every contract built; nothing sent');
     return;
   }
 
@@ -74,8 +80,7 @@ async function main(): Promise<void> {
   const registry = await c.deployRegistry(deployer, registryHash, deployer.publicKey(), NOTICE);
   const now = BigInt(Math.floor(Date.now() / 1000));
   let seeded = 0;
-  for (const id of listRulePacks()) {
-    const pack = loadRulePack(id);
+  for (const { pack } of rules) {
     for (const a of registrySyncPlan(pack, {}, now, NOTICE)) {
       if (a.rate !== 'standard') continue;
       if (a.kind === 'seed') await c.send(deployer, c.seedRateOp(registry.contractId, pack.country, a.rate, a.bps));
@@ -88,8 +93,7 @@ async function main(): Promise<void> {
 
   const year = new Date().getUTCFullYear();
   const published = new Set<string>();
-  for (const id of listRulePacks()) {
-    const data = loadHolidays(id);
+  for (const { holidays: data } of rules) {
     if (!data || published.has(data.country)) continue;
     published.add(data.country);
     for (const y of [year, year + 1]) {

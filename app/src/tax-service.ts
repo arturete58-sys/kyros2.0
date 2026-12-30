@@ -360,6 +360,24 @@ export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
 export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & Required<Pick<TaxAssessment, 'result'>>>('assess', request);
 
+/** Ways to pay less, as the service words them (Spain and Germany). An answer is 'no' or the values of the question's own fields. */
+export type ImprovementAnswer = 'no' | Record<string, string | number | boolean>;
+export interface ImprovementField { key: string; type: 'money' | 'int' | 'date' | 'yesno' | 'land'; optional?: boolean; label: string; choices?: string[] }
+export interface ImprovementQuestion { id: string; title: string; norm: string; asks: string[]; canSayNo: boolean; fields?: ImprovementField[] }
+export interface ImprovementProposal {
+  id: string; title: string; kind: 'permanent' | 'deferral' | 'trade-off'; norm: string;
+  netSavingEur: number | null; taxEur: number | null; contributionsEur: number | null; costEur: number; deferredEur: number | null; nextYearEur: number | null; vatEur?: number;
+  detail: string; requirements: string[]; risk: string; deadline: string; until?: string; laterYears: string; why?: string;
+}
+export type ImprovementsAnswer =
+  | { available: false; message: string }
+  | {
+      available: true; verdict: 'missing-data' | 'improve' | 'ask' | 'partial' | 'already-best'; headline: string; lawLanguage: 'es' | 'de'; note: string; missing: string[]; notCompared: string[];
+      plan: { netSavingEur: number | null; titles: string[] }; improves: ImprovementProposal[]; nextYear: ImprovementProposal[]; questions: ImprovementQuestion[];
+      rest: { id: string; title: string; status: string; norm: string; why?: string }[];
+    };
+export const taxImprovements = (profile: Record<string, unknown>, answers: Record<string, ImprovementAnswer>, lang: string) => call<ImprovementsAnswer>('improvements', profile, answers, lang);
+
 /** What the split configures: a new vault or a new rule for one, for this owner on this network. */
 export interface TaxOperation {
   kind: 'vault-setup' | 'rule-update';
