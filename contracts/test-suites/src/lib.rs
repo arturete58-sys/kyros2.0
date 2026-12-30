@@ -127,8 +127,14 @@ impl World {
 
     /// The payer pays `gross` straight into the vault.
     pub fn pay(&self, gross: i128) -> kyros_types::Split {
-        self.v
-            .receive(&self.payer, &self.token, &gross, &self.reference(1))
+        self.v.receive(
+            &self.payer,
+            &self.token,
+            &gross,
+            &self.reference(1),
+            &crate::next_payment(&self.v.env),
+            &(self.v.env.ledger().timestamp() + 3600),
+        )
     }
 
     /// Moves the ledger clock to `t` (and the sequence with it, 5 s a ledger).
@@ -390,6 +396,8 @@ fn reenter(e: &Env) {
                 &token,
                 &g,
                 &BytesN::from_array(e, &[9; 32]),
+                &crate::next_payment(&v.env),
+                &(v.env.ledger().timestamp() + 3600),
             );
         }
     }
@@ -486,4 +494,14 @@ pub fn cases(default: u32) -> u32 {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
+}
+
+/// A new payment operation id for each call, deterministic within a run (fuzzing replays stay exact).
+pub fn next_payment(e: &Env) -> BytesN<32> {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let mut b = [0u8; 32];
+    b[24..].copy_from_slice(&n.to_be_bytes());
+    BytesN::from_array(e, &b)
 }

@@ -14,8 +14,9 @@ import {
   duesOfCalendar,
   guardStopOp,
   periodStart,
-  incomeTaxBuckets,
   invoiceReference,
+  newPaymentId,
+  paymentDeadline,
   payoutsOf,
   readTreasury,
   verifyPayoutVaults,
@@ -23,12 +24,20 @@ import {
   type AssistantContext,
   type AssistantReply,
   type PeriodKind,
-} from 'kyros-sdk';
-import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo } from '../kyros';
-import { countryName, loadPack } from '../packs';
+} from 'kyros';
+import { convertNow, figuresWithOutside, loadExpenses, noticeText, rememberMine, saveExpenses, type Snapshot, type VaultInfo, proposeTaxRule } from '../kyros';
+import { countryName } from '../packs';
 import { getLang, t } from '../i18n';
 import { prefill, Tabs, TxLink, useApp } from '../ui';
 import { applyNoticeAndSchedule } from './Taxes';
+
+/** One id per payout file: pressing again after a run went through pays none of its lines twice. */
+const runs = new WeakMap<object, { run: Uint8Array; validUntil: bigint }>();
+function runOf(check: object): { run: Uint8Array; validUntil: bigint } {
+  let r = runs.get(check);
+  if (!r) runs.set(check, (r = { run: newPaymentId(), validUntil: paymentDeadline(86_400) }));
+  return r;
+}
 
 interface Message {
   id: number;
@@ -67,9 +76,9 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     guard: snap?.guard,
     // The vault's own due rules (with its holidays), so the assistant's plan matches what the Move screen signs.
     calendar: cal ? { period: cal.period, dues: snap?.dues ?? duesOfCalendar(cal), noticeSecs: BigInt(chain.cfg.noticeSecs) } : undefined,
-    loadPacks: (cs) => Promise.all(cs.map((c) => loadPack(c.toLowerCase()))),
     pack,
     presetId: vault.presetId,
+    taxProfile: vault.profile ?? vault.taxBasis?.request,
     rule: vault.rule,
     revenue: vault.answers.revenue,
     activity: vault.answers.activity,
@@ -80,7 +89,6 @@ function context(snap: Snapshot | null, vault: VaultInfo, chain: ReturnType<type
     deadlines: snap?.deadlines,
     events: snap?.events,
     periodKind: (snap?.periodKind as PeriodKind | null) ?? null,
-    incomeBuckets: pack ? incomeTaxBuckets(pack, vault.presetId) : undefined,
     euroTokens: [chain.cfg.tokens.eur.contract],
     dollarReserve,
     loadTreasury: dollarReserve
@@ -144,7 +152,7 @@ export function Assistant() {
   const answer = (r: AssistantReply) => push({ from: 'assistant', text: r.text, actions: r.actions });
 
   useEffect(() => {
-    if (vault && history.length === 0) answer(assistantIntro(context(snap, vault, chain)));
+    if (vault && history.length === 0) assistantIntro(context(snap, vault, chain)).then(answer, () => push({ from: 'assistant', text: `${t('taxEngineOff')}. ${t('taxEngineOffSub')}` }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vault, lang]);
   useEffect(() => {
@@ -164,6 +172,8 @@ export function Assistant() {
     setThinking(true);
     try {
       answer(await assistantReply(question, context(snap, vault, chain)));
+    } catch {
+      push({ from: 'assistant', text: `${t('taxEngineOff')}. ${t('taxEngineOffSub')}` });
     } finally {
       setThinking(false);
     }
@@ -202,7 +212,7 @@ export function Assistant() {
     if (a.kind === 'add-expense') {
       const before = context(snap, vault, chain);
       saveExpenses(vault.vault, [...loadExpenses(vault.vault), a.expense]);
-      return answer(assistantExpenseAdded(before, a.expense));
+      return void assistantExpenseAdded(before, a.expense).then(answer, () => push({ from: 'assistant', text: t('taxEngineOff') }));
     }
     if (!wallet) return;
     if (a.kind === 'apply-notice') {
@@ -220,14 +230,19 @@ export function Assistant() {
         const hs: string[] = [];
         for (const [i, r] of a.check.runs.entries()) {
           step(t('assistantRun', { n: i + 1, of: a.check.runs.length }));
-          hs.push(await wallet.signAndSend(chain.client.payManyOp(chain.cfg.router, { from: wallet.address, token: chain.cfg.tokens.usd.contract, payouts: payoutsOf(r) })));
+          hs.push(await wallet.signAndSend(chain.client.payManyOp(chain.cfg.router, { from: wallet.address, token: chain.cfg.tokens.usd.contract, payouts: payoutsOf(r, runOf(a.check)) })));
         }
         done(hs);
       });
     } else if (a.kind === 'convert') {
       void run(a.label, async () => done([await convertNow(chain, vault, a.period)]));
     } else if (a.kind === 'propose-rule') {
-      void run(a.label, async () => done([rememberMine(vault, await wallet.signAndSend(chain.client.proposeRuleOp(vault.vault, a.rule)))]));
+      void run(a.label, async () => {
+        // The assistant's figure is advice: what is signed is the service's instruction for this vault.
+        const r = await proposeTaxRule(chain, wallet, vault, a.changes);
+        app.setVault(r.vault);
+        done([r.hash]);
+      });
     } else if (a.kind === 'stop-change') {
       void run(a.label, async () => done([await wallet.signAndSend(guardStopOp(chain.client, a.alert, vault.vault, vault.inbox))]));
     }

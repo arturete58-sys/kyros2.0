@@ -1,12 +1,28 @@
 import { useEffect, useState } from 'react';
 import { InstallCard } from '../install';
-import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, assistantText, guardStopOp, payLinkHash, type AssistantTextKey } from 'kyros-sdk';
-import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, keepVat, reclaimAbroadVat, followLaw, money, payBucket, proposeEuroReserve, releaseDue, simulateClientPayment, type Held } from '../kyros';
+import { normalizeAmount, parseAmount, dayString, type PeriodKind, formatAmount, payableUnits, requestTotals, taxToolCsv, TAX_TOOLS, toCsv, accountantSummary, accountantCsv, type PaymentRequest, type TaxTool, guardStopOp, payLinkHash } from 'kyros';
+import { mixedOf, reclaimMixedVat, setAsideMissingVat, abroadSuspects, cancelCorrection, convertNow, ensureAbroadInbox, expectPayment, provisionalOf, withholdingCounted, keepVat, reclaimAbroadVat, followLaw, money, needsProfile, basisReserveBps, taxBasisReview, payBucket, proposeEuroReserve, vaultRequest, releaseDue, simulateClientPayment, type Held } from '../kyros';
 import { countryName } from '../packs';
 import { Deadlines, Leaf, NoticeReader, ScheduledList, SplitBar, deadlineLabel } from './Taxes';
-import { Button, LangPicker, LegalLinks, pct, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
+import { Button, LangPicker, LegalLinks, pct, salesTax, Skeleton, Tabs, Toggle, Top, TxLink, useApp } from '../ui';
 import { activityText, clientText } from './Start';
 import { ExpensesCard } from './Expenses';
+import { BooksLink } from './Books';
+import { GermanBooksLink } from './BooksDe';
+import { GermanVatLink } from './VatDe';
+import { CryptoLink } from './Crypto';
+import { FamilyLink } from './Family';
+import { FilingsLink } from './Filings';
+import { ForalLink } from './Foral';
+import { ObjectiveLink } from './Objective';
+import { ResidenceLink } from './Residence';
+import { ContributionsLink } from './Contributions';
+import { TradeLink } from './Trade';
+import { InsuranceLink } from './Insurance';
+import { HouseholdLink } from './Household';
+import { QuartersLink } from './Quarters';
+import { useEngine, useTaxEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
 import { ArchivedBanner, MoveCard, PreviousVaults } from './Move';
 import { WalletsCard } from './Wallets';
 import { PublicMoneyLink } from './PublicMoney';
@@ -187,7 +203,7 @@ function MixedPayers() {
   const asked = new Set(abroadSuspects(vault, snap).map((x) => x.from));
   const list = mixedOf(vault, snap).filter((m) => !asked.has(m.from));
   if (!list.length) return null;
-  const vatName = snap.pack?.vatName ?? t('vat');
+  const vatName = salesTax(snap.pack, vaultRequest(vault).region);
   const cur = (token: string) => (token === chain.cfg.tokens.eur.contract ? 'EURC' : 'USDC');
   const sum = (xs: { amount: bigint }[]) => xs.reduce((a, x) => a + x.amount, 0n);
   return (
@@ -242,6 +258,8 @@ function MixedPayers() {
 export function Home() {
   const { snap, vault, wallet, chain, run, refresh, go } = useApp();
   const [lastTx, setLastTx] = useState<string | null>(null);
+  const engineUp = useTaxEngine();
+  const basis = useEngine(() => (vault?.taxBasis ? taxBasisReview(vault) : null), [vault?.vault, vault?.taxBasis?.binding.issued]);
   if (!vault || !wallet) return null;
   const s = snap;
   const reservedEur = s?.reserved.eur ?? 0n;
@@ -294,7 +312,7 @@ export function Home() {
         {empty && (
           <section className="card start" data-testid="start-here">
             <h2 style={{ margin: 0, fontSize: 18 }}>{t('startTitle')}</h2>
-            <p className="small muted">{t('startSub')}</p>
+            <p className="small muted">{t(chain.cfg.network === 'mainnet' ? 'startSubMainnet' : 'startSub')}</p>
             {simulate}
             <button className="link" onClick={() => document.querySelector('[data-testid=pay-address]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
               {t('startShare')}
@@ -379,6 +397,35 @@ export function Home() {
         </section>
         )}
         {!vault.archivedOf && <PayAddress />}
+        {engineUp === false && <EngineOff />}
+        {needsProfile(vault) && !vault.archivedOf && (
+          <div className="card warn" data-testid="profile-needed">
+            <p className="small" style={{ fontWeight: 600 }}>{t('upgradeTitle')}</p>
+            <p className="tiny">{t('upgradeSub')}</p>
+            <Button small kind="secondary" testid="open-profile" onClick={() => go('profile')}>
+              {t('upgradeOpen')}
+            </Button>
+          </div>
+        )}
+        {provisionalOf(vault) && (
+          <div className="card warn" data-testid="provisional-reserve">
+            <p className="small" style={{ fontWeight: 600 }}>{t('provYearHome', { year: String(provisionalOf(vault)!.year) })}</p>
+            <p className="tiny">{t('provYearHomeSub', { prev: String(provisionalOf(vault)!.rulesOf) })}</p>
+          </div>
+        )}
+        {basis.data?.changed && (
+          <div className="card warn" data-testid="tax-basis-changed">
+            <p className="small" style={{ fontWeight: 600 }}>{t('taxBasisChanged')}</p>
+            <p className="tiny">
+              {t('taxBasisChangedSub', {
+                current: pct(vault.taxBasis ? basisReserveBps(vault.taxBasis) : 0),
+                next: basis.data.reserveBps === undefined ? '—' : pct(basis.data.reserveBps),
+                version: basis.data.to.pack.version,
+                prov: basis.data.provisional ? t('taxBasisProvisional') : '',
+              })}
+            </p>
+          </div>
+        )}
         <ExpensesCard />
         <WalletsCard />
         {received.length > 0 && (
@@ -395,7 +442,7 @@ export function Home() {
             ))}
           </div>
         )}
-        {!empty && !loading && (
+        {simulate && !empty && !loading && (
           <div className="card warn">
             <p className="small" style={{ fontWeight: 600 }}>
               {t('tryPayment')} <span className="badge warn">Testnet</span>
@@ -412,7 +459,7 @@ export function Home() {
 }
 
 export function Request() {
-  const { vault, chain, wallet, run, go, refresh } = useApp();
+  const { vault, snap, chain, wallet, run, go, refresh } = useApp();
   const [client, setClient] = useState('Acme Software SL');
   const [number, setNumber] = useState(`2026A-${String(Math.floor(Math.random() * 900) + 100)}`);
   const [base, setBase] = useState('1000');
@@ -464,7 +511,7 @@ export function Request() {
                 </div>
                 <div className="row spread small">
                   <span className="muted">
-                    {t('vat')} {pct(vatBps)} <span className="badge ok">{t('automatic')}</span>
+                    {salesTax(snap?.pack, vaultRequest(vault).region)} {pct(vatBps)} <span className="badge ok">{t('automatic')}</span>
                   </span>
                   <b>{cents(tot.tax)} €</b>
                 </div>
@@ -512,7 +559,7 @@ export function Request() {
             onClick={() =>
               run(t('registering'), async (step) => {
                 step(t('confirmWallet'));
-                const r = await expectPayment(chain, wallet, vault.vault, req, reserveBps, bucket);
+                const r = await expectPayment(chain, wallet, vault.vault, req, reserveBps, bucket, withholdingCounted(vault));
                 setDone({ ref: Buffer.from(r.reference).toString('hex'), hash: r.hash, payable: payableUnits(req) });
               })
             }
@@ -661,19 +708,24 @@ export function Pay() {
             );
           })}
         </div>
-        <h2>{t('howPaid')}</h2>
-        <div className="list">
-          {(['how1', 'how2', 'how3'] as const).map((k, i) => (
-            <div className="item small" key={k} style={{ alignItems: 'flex-start' }}>
-              <span className="leaf" style={{ width: 28, padding: '5px 0', borderRadius: 8 }} aria-hidden="true">
-                <span className="m" style={{ marginTop: 0, color: 'var(--ink)', fontWeight: 600 }}>{i + 1}</span>
-              </span>
-              <span className="grow">{t(k).replace(/^\d+\s*·\s*/, '')}</span>
+        {/* The steps through an anchor are the testnet flow: on mainnet the tax goes back to the owner's wallet. */}
+        {chain.cfg.network !== 'mainnet' && (
+          <>
+            <h2>{t('howPaid')}</h2>
+            <div className="list">
+              {(['how1', 'how2', 'how3'] as const).map((k, i) => (
+                <div className="item small" key={k} style={{ alignItems: 'flex-start' }}>
+                  <span className="leaf" style={{ width: 28, padding: '5px 0', borderRadius: 8 }} aria-hidden="true">
+                    <span className="m" style={{ marginTop: 0, color: 'var(--ink)', fontWeight: 600 }}>{i + 1}</span>
+                  </span>
+                  <span className="grow">{t(k).replace(/^\d+\s*·\s*/, '')}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
         <div className="card warn">
-          <p className="small">{t('testnetDestination')}</p>
+          <p className="small">{t(chain.cfg.network === 'mainnet' ? 'mainnetDestination' : 'testnetDestination')}</p>
         </div>
         {hashes.map((h) => (
           <TxLink key={h} hash={h} />
@@ -770,6 +822,20 @@ export function Settings() {
             <span className="small muted">{t('payoutLink')}</span>
           </button>
         )}
+        <QuartersLink />
+        <BooksLink />
+        <ContributionsLink />
+        <TradeLink />
+        <InsuranceLink />
+        <HouseholdLink />
+        <GermanBooksLink />
+        <GermanVatLink />
+        <CryptoLink />
+        <FamilyLink />
+        <ForalLink />
+        <ObjectiveLink />
+        <FilingsLink />
+        <ResidenceLink />
         <PublicMoneyLink />
         {!vault.archivedOf && (
           <button className="card link-card" data-testid="sell-online" onClick={() => go('shop')}>
@@ -870,8 +936,8 @@ export function Settings() {
         <div className="card" data-testid="privacy">
           <p className="small">{t('privacyBody')}</p>
           <p className="small muted">{t('privacyChain')}</p>
-          <p className="small" data-testid="privacy-testnet" style={{ fontWeight: 500 }}>
-            {t('privacyTestnet')}
+          <p className="small" data-testid="privacy-network" style={{ fontWeight: 500 }}>
+            {t(chain.cfg.network === 'mainnet' ? 'mainnetBetaNote' : 'privacyTestnet')}
           </p>
           <LegalLinks />
         </div>
@@ -894,14 +960,14 @@ function download(name: string, text: string) {
 
 /** A small card for the accountant (gestor): each period's base, VAT and reserve, to download or share. Kyros does not file or pay. */
 function AccountantCard() {
-  const { snap, chain } = useApp();
+  const { snap, chain, vault } = useApp();
   const [copied, setCopied] = useState(false);
   if (!snap) return null;
   const cfg = chain.cfg;
   const symbol = (token: string) =>
     token === cfg.tokens.usd.contract ? cfg.tokens.usd.code : token === cfg.tokens.eur.contract ? cfg.tokens.eur.code : token === cfg.cctp?.usdc.contract ? 'USDC' : token.slice(0, 6);
   const period = String(snap.pack?.calendar.period ?? 'Quarter');
-  const vatName = snap.pack?.vatName ?? t('vat');
+  const vatName = salesTax(snap.pack, vault ? vaultRequest(vault).region : undefined);
   const sums = accountantSummary(snap.events, period, symbol);
   if (!sums.length) return null;
   const shown = sums.slice(0, 4);
@@ -1011,10 +1077,10 @@ function GuardCards() {
       {alerts.map((a) => (
         <div key={a.tx} className={`card ${a.severity === 'critical' ? 'danger' : 'warn'}`} data-testid="guard-alert">
           <p className="tiny" style={{ fontWeight: 700 }}>
-            {assistantText(lang, `g_${a.kind}` as AssistantTextKey)}
+            {t(`g_${a.kind}` as Key)}
             {a.readyAt ? ` · ${fmtDateTime(new Date(Number(a.readyAt) * 1000))}` : ''}
           </p>
-          <p className="small">{assistantText(lang, 'guardAdvice')}</p>
+          <p className="small">{t('guardAdvice')}</p>
           {a.detail && <p className="tiny muted mono">{a.detail}</p>}
           <Button
             small
@@ -1022,13 +1088,13 @@ function GuardCards() {
             disabled={!wallet}
             onClick={() =>
               wallet &&
-              run(assistantText(lang, 'a_stop'), async () => {
+              run(t('a_stop'), async () => {
                 await wallet.signAndSend(guardStopOp(chain.client, a, vault.vault, vault.inbox));
                 await refresh();
               })
             }
           >
-            {assistantText(lang, 'a_stop')}
+            {t('a_stop')}
           </Button>
         </div>
       ))}

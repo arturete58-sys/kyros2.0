@@ -201,8 +201,40 @@ export interface Payout {
   vault: string;
   amount: bigint;
   reference: Uint8Array;
+  /** This payment operation's id: the vault refuses it a second time, so a retried run pays each line once. */
+  payment: Uint8Array;
+  /** Unix seconds after which the vault refuses this payment (at most 7 days ahead). */
+  validUntil: bigint;
 }
 
 export function payoutsToScVal(ps: Payout[]): xdr.ScVal {
-  return xdr.ScVal.scvVec(ps.map((p) => struct({ vault: addr(p.vault), gross: i128(p.amount), reference: bytes32(p.reference) })));
+  return xdr.ScVal.scvVec(
+    ps.map((p) =>
+      struct({ vault: addr(p.vault), gross: i128(p.amount), reference: bytes32(p.reference), payment: bytes32(p.payment), valid_until: u64(p.validUntil) }),
+    ),
+  );
 }
+
+/** Reserve that can pay an amount: income-tax buckets, oldest period first. */
+export interface HeldRow {
+  period: number;
+  token: string;
+  bucket: string;
+  amount: bigint;
+}
+
+/**
+ * Which buckets pay `amount`: the given income-tax rows, oldest period
+ * first. Returns the items and what the reserve cannot cover.
+ */
+export function drawFrom(rows: HeldRow[], amount: bigint): { items: ScheduledItem[]; short: bigint } {
+  const items: ScheduledItem[] = [];
+  let left = amount;
+  for (const r of [...rows].sort((a, b) => a.period - b.period)) {
+    if (left <= 0n) break;
+    const take = r.amount < left ? r.amount : left;
+    if (take > 0n) items.push({ period: r.period, token: r.token, bucket: r.bucket, amount: take }), (left -= take);
+  }
+  return { items, short: left };
+}
+

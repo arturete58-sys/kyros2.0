@@ -4,9 +4,10 @@
  * registered in the vault with that client's VAT and withholding.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { normalizeAmount, EU_STANDARD_VAT } from 'kyros-sdk';
-import { addClient, clientTermsNow, sameTerms, updateClient, type ClientAddress } from '../kyros';
+import { normalizeAmount, EU_STANDARD_VAT } from 'kyros';
+import { addClient, clientCheckState, clientTermsNow, sameTerms, updateClient, type ClientAddress } from '../kyros';
 import { countries, countryName } from '../packs';
+import { useEngine } from '../useEngine';
 import { t } from '../i18n';
 import { Button, pct, Tabs, Top, useApp } from '../ui';
 
@@ -27,12 +28,22 @@ function ClientRow({ c }: { c: ClientAddress }) {
   const { vault, snap, chain, wallet, run, setVault, go } = useApp();
   const [qr, setQr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The terms the service gives now (undecided or unreachable: nothing to compare, nothing changes).
+  const [now, setNow] = useState<ClientAddress['terms'] | null>(null);
+  useEffect(() => {
+    if (!vault || !snap?.pack) return;
+    clientTermsNow(vault, snap.pack, c)
+      .then(setNow)
+      .catch(() => setNow(null));
+  }, [vault, snap?.pack, c]);
   useEffect(() => {
     import('qrcode').then((q) => q.toDataURL(c.inbox, { margin: 1, width: 200 }).then(setQr)).catch(() => setQr(null));
   }, [c.inbox]);
   if (!vault || !snap?.pack) return null;
   const home = snap.pack.country;
-  const outdated = !sameTerms(c.terms, clientTermsNow(vault, snap.pack, c));
+  const outdated = now !== null && !sameTerms(c.terms, now);
+  // The address keeps splitting with the terms it has on chain; past the check's day nothing is set aside for VAT.
+  const check = clientCheckState(c);
   return (
     <div className="item" style={{ alignItems: 'flex-start' }} data-testid="client">
       {qr && <img src={qr} alt="" width={72} height={72} style={{ borderRadius: 6, flex: 'none' }} />}
@@ -64,9 +75,9 @@ function ClientRow({ c }: { c: ClientAddress }) {
             </button>
           )}
         </div>
-        {outdated && wallet && (
-          <div className="row small" style={{ gap: 8 }}>
-            <span>{t('clientOutdated')}</span>
+        {(outdated || check !== 'ok') && wallet && (
+          <div className="row small" style={{ gap: 8 }} data-testid="client-check">
+            <span>{outdated ? t('clientOutdated') : check === 'expired' ? t('clientViesExpired', { date: c.termsValidUntil ?? '' }) : t('clientViesUnchecked')}</span>
             <Button
               small
               kind="secondary"
@@ -77,7 +88,7 @@ function ClientRow({ c }: { c: ClientAddress }) {
                 })
               }
             >
-              {t('clientUpdate')}
+              {outdated ? t('clientUpdate') : t('clientRecheck')}
             </Button>
           </div>
         )}
@@ -88,7 +99,7 @@ function ClientRow({ c }: { c: ClientAddress }) {
 
 export function Clients() {
   const { vault, snap, chain, wallet, run, go, setVault, lang } = useApp();
-  const all = useMemo(countries, [lang]);
+  const all = useEngine(countries, [lang]).data ?? [];
   const home = snap?.pack?.country ?? vault?.answers.packId.toUpperCase() ?? 'ES';
   const [name, setName] = useState('');
   const [country, setCountry] = useState(home);

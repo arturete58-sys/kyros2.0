@@ -137,7 +137,7 @@ export interface Sent {
 export class KyrosError extends Error {}
 
 /** Network failures worth trying again: the RPC was briefly unreachable or overloaded. */
-const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|status code (429|502|503|504)|Bad Gateway|Service Unavailable|Gateway Time-?out|TRY_AGAIN_LATER/i;
+const TRANSIENT = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|network|status code (429|502|503|504)|Bad Gateway|Service Unavailable|Gateway Time-?out|TRY_AGAIN_LATER|queue full/i;
 
 /**
  * Runs `f`, retrying transient network failures (and, when `alsoIf` says so,
@@ -326,9 +326,26 @@ export class KyrosClient {
 
   // ---- operations (unsigned) ----
 
-  /** The Router payment the payer signs: split inside the payer's own transaction. */
-  payOp(router: string, p: { from: string; vault: string; token: string; amount: bigint; reference: Uint8Array }): xdr.Operation {
-    return new Contract(router).call('pay', addr(p.from), addr(p.vault), addr(p.token), i128(p.amount), bytes32(p.reference));
+  /**
+   * The Router payment the payer signs: split inside the payer's own transaction.
+   * `payment` names this payment operation (`newPaymentId()`): keep it and send the same one
+   * if the payment is retried, and the vault refuses the second one, so it is never paid twice.
+   * The vault refuses it after `validUntil` (`paymentDeadline()`, at most 7 days ahead).
+   */
+  payOp(
+    router: string,
+    p: { from: string; vault: string; token: string; amount: bigint; reference: Uint8Array; payment: Uint8Array; validUntil: bigint },
+  ): xdr.Operation {
+    return new Contract(router).call(
+      'pay',
+      addr(p.from),
+      addr(p.vault),
+      addr(p.token),
+      i128(p.amount),
+      bytes32(p.reference),
+      bytes32(p.payment),
+      u64(p.validUntil),
+    );
   }
 
   /**
@@ -483,6 +500,21 @@ export class KyrosClient {
     return new Contract(vault).call('forget_invoice', bytes32(reference));
   }
 
+  /**
+   * Owner: what can still be received for an invoice, in one token, until `validUntil`; payments above it
+   * are refused (partial payments add up to it). Authorizing again replaces it: lower it for a credit note,
+   * raise it after a refund. 0 accepts no further payment. `payer`: the only one accepted; name it when it
+   * is known, or anyone who knows the reference can pay a part and leave the full payment above what is due.
+   */
+  authorizeInvoiceOp(vault: string, reference: Uint8Array, p: { token: string; outstanding: bigint; validUntil: bigint; payer?: string }): xdr.Operation {
+    return new Contract(vault).call('authorize_invoice', bytes32(reference), addr(p.token), i128(p.outstanding), u64(p.validUntil), p.payer ? addr(p.payer) : xdr.ScVal.scvVoid());
+  }
+
+  /** Owner: removes an invoice's authorized amount, so its payments are no longer limited. */
+  forgetInvoiceDueOp(vault: string, reference: Uint8Array): xdr.Operation {
+    return new Contract(vault).call('forget_invoice_due', bytes32(reference));
+  }
+
   // Clients with their own terms: payments from a payer address (a client's
   // wallet, or a second inbox for clients abroad) split by its terms.
 
@@ -575,6 +607,17 @@ export class KyrosClient {
 
   async quote(vault: string, gross: bigint): Promise<Split> {
     return splitFromScVal(await this.read(vault, 'quote', i128(gross)));
+  }
+
+  /** What can still be received for an invoice, if its owner authorized an amount. */
+  async invoiceDue(vault: string, reference: Uint8Array): Promise<{ token: string; outstanding: bigint; validUntil: bigint; payer?: string } | undefined> {
+    const v = scValToNative(await this.read(vault, 'invoice_due', bytes32(reference))) as { token: string; outstanding: bigint; valid_until: bigint; payer?: string | null } | null | undefined;
+    return v ? { token: v.token, outstanding: BigInt(v.outstanding), validUntil: BigInt(v.valid_until), ...(v.payer ? { payer: v.payer } : {}) } : undefined;
+  }
+
+  /** Whether the vault already counted this payer's operation (while its window lasts). */
+  async paymentProcessed(vault: string, payer: string, payment: Uint8Array): Promise<boolean> {
+    return scValToNative(await this.read(vault, 'payment_processed', addr(payer), bytes32(payment))) === true;
   }
 
   /** Exactly what `receive` will do now for a payment from `from` in `token` (fixed amounts included). */
@@ -735,6 +778,34 @@ export class KyrosClient {
   async balance(token: string, holder: string): Promise<bigint> {
     return BigInt(scValToNative(await this.read(token, 'balance', addr(holder))) as bigint);
   }
+}
+
+/** Longest payment window the vault accepts, in seconds (7 days). */
+export const MAX_PAYMENT_WINDOW_SECS = 7 * 86_400;
+
+/**
+ * A new payment-operation id: 32 random bytes, no personal data. Make it once per payment
+ * and reuse it when that payment is retried; a new payment of the same invoice gets a new one.
+ */
+export function newPaymentId(): Uint8Array {
+  return globalThis.crypto.getRandomValues(new Uint8Array(32));
+}
+
+/** Unix seconds until which a payment may land: `seconds` from `now` (1 hour by default, at most 7 days). */
+export function paymentDeadline(seconds = 3_600, now = Date.now()): bigint {
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > MAX_PAYMENT_WINDOW_SECS) throw new KyrosError(`payment window must be 0 to ${MAX_PAYMENT_WINDOW_SECS} seconds`);
+  return BigInt(Math.floor(now / 1000) + seconds);
+}
+
+/**
+ * The id of one line of a payout run: sha256(run id ‖ line number ‖ reference), so the same run
+ * retried gets the same ids and pays nothing twice. `run` is 32 bytes, made once per run (`newPaymentId()`).
+ */
+export function payoutPaymentId(run: Uint8Array, line: number, reference: Uint8Array): Uint8Array {
+  if (run.length !== 32) throw new KyrosError('the run id must be 32 bytes');
+  const n = Buffer.alloc(4);
+  n.writeUInt32BE(line);
+  return new Uint8Array(hash(Buffer.concat([Buffer.from(run), n, Buffer.from(reference)])));
 }
 
 /** A 32-byte invoice reference: sha256 of the invoice number (only the hash goes onchain). */

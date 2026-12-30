@@ -30,16 +30,3 @@ test('checkout: an order is paid with one transfer per VAT rate', () => {
   assert.throws(() => toUnits('0.00000001'));
 });
 
-test('checkout: the rates a shop needs, and the VAT of a sale without a tax engine', () => {
-  const es = loadRulePack('es');
-  assert.deepEqual(shopRatesNeeded(es, { presetId: 'general' }), [0, 400, 1000, 2100]);
-  // The Canary Islands charge IGIC, not IVA.
-  assert.deepEqual(shopOwnRates(es, 'canarias-igic'), [300, 700]);
-  assert.deepEqual(shopRatesNeeded(es, { presetId: 'canarias-igic' }), [0, 300, 700]);
-  // Selling to EU consumers above the threshold: every member state's standard rate too.
-  const oss = shopRatesNeeded(es, { presetId: 'general', oss: true });
-  assert.ok(oss.includes(1700) && oss.includes(2700) && oss.includes(400));
-  assert.equal(shopVat(es, { country: 'FR', vatId: 'FR12345678901' }, { kind: 'goods' }).evidence, 'EU business buyer FR12345678901: exempt intra-community supply');
-  assert.equal(shopVat(es, { country: 'FR' }, { kind: 'goods', crossBorderB2cEur: 2_000 }).vatBps, 2100);
-  assert.equal(shopVat(es, { country: 'FR' }, { kind: 'goods', crossBorderB2cEur: 20_000 }).vatBps, 2000);
-});

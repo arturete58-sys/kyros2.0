@@ -90,7 +90,14 @@ fn r(w: &W) -> BytesN<32> {
 #[test]
 fn a_payment_is_split_between_the_owner_and_the_vault() {
     let w = world();
-    let s = w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(
         (s.net, s.vat, s.reserve),
         (800 * UNIT, 210 * UNIT, 410 * UNIT)
@@ -108,7 +115,14 @@ fn a_payment_is_split_between_the_owner_and_the_vault() {
 #[test]
 fn the_reserve_is_locked_until_the_due_date() {
     let w = world();
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     assert_eq!(w.v.due_date(&q), APR_1_2027 + DUE_OFFSET);
     assert_eq!(w.v.try_release(&q, &w.token), Err(Ok(VaultError::NotDue)));
@@ -126,7 +140,14 @@ fn the_reserve_is_locked_until_the_due_date() {
 #[test]
 fn tax_can_be_paid_at_any_time_but_only_to_the_destination() {
     let w = world();
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     w.v.pay_tax(&q, &w.token, &symbol_short!("vat"), &(210 * UNIT));
     assert_eq!(bal(&w, &w.tax), 210 * UNIT);
@@ -149,7 +170,14 @@ fn tax_can_be_paid_at_any_time_but_only_to_the_destination() {
 #[test]
 fn a_new_destination_waits_for_the_notice_period() {
     let w = world();
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let thief = Address::generate(&w.e);
     let ready = w.v.propose_destination(&thief);
@@ -251,11 +279,25 @@ fn only_accepted_tokens_and_positive_amounts() {
             .address();
     assert!(!w.v.accepts(&other));
     assert_eq!(
-        w.v.try_receive(&w.payer, &other, &UNIT, &r(&w)),
+        w.v.try_receive(
+            &w.payer,
+            &other,
+            &UNIT,
+            &r(&w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+            &(w.v.env.ledger().timestamp() + 3600)
+        ),
         Err(Ok(VaultError::TokenNotAccepted))
     );
     assert_eq!(
-        w.v.try_receive(&w.payer, &w.token, &0, &r(&w)),
+        w.v.try_receive(
+            &w.payer,
+            &w.token,
+            &0,
+            &r(&w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+            &(w.v.env.ledger().timestamp() + 3600)
+        ),
         Err(Ok(VaultError::InvalidAmount))
     );
 }
@@ -263,9 +305,23 @@ fn only_accepted_tokens_and_positive_amounts() {
 #[test]
 fn reserves_are_booked_to_the_period_they_arrive_in() {
     let w = world();
-    w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     w.e.ledger().set_timestamp(APR_1_2027 + 10);
-    w.v.receive(&w.payer, &w.token, &(242 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(242 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q1 = 2027 * 4;
     assert_eq!(w.v.period(&q1, &w.token).reserved, 41 * UNIT);
     assert_eq!(w.v.period(&(q1 + 1), &w.token).reserved, 82 * UNIT);
@@ -323,7 +379,14 @@ fn a_vault_that_follows_the_registry_changes_vat_on_the_legal_date_without_a_sig
     w.e.ledger().set_timestamp(date);
     // No call from the owner: payments now use 22%, and the user's 20% income-tax reserve is untouched.
     let before = bal(&w, &w.owner);
-    let s = w.v.receive(&w.payer, &w.token, &(1_220 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_220 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(s.vat, 220 * UNIT);
     assert_eq!(s.parts.get(0).unwrap(), 200 * UNIT);
     assert_eq!(bal(&w, &w.owner) - before, 800 * UNIT);
@@ -559,7 +622,14 @@ fn eur(x: &E2, a: &Address) -> i128 {
 fn reserve_received_in_dollars_is_kept_in_euros_after_the_notice() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     assert_eq!(w.v.try_convert(&q), Err(Ok(VaultError::NoConversion)));
     // A token the vault does not take is refused.
@@ -604,7 +674,14 @@ fn reserve_received_in_dollars_is_kept_in_euros_after_the_notice() {
 fn a_bad_swap_or_a_stale_price_converts_nothing() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     w.v.propose_conversion(&usd_to_eur(&x));
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
@@ -685,7 +762,14 @@ fn yield_for(x: &E2, owner: &Address, asset: &Address) -> mocks::YieldClient<'st
 fn part_of_the_reserve_earns_yield_and_the_buckets_keep_their_amounts() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     // A strategy that works for someone else is refused.
     let foreign = yield_for(&x, &Address::generate(&w.e), &w.token);
@@ -731,7 +815,14 @@ fn part_of_the_reserve_earns_yield_and_the_buckets_keep_their_amounts() {
 fn release_and_stop_bring_invested_reserve_back() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &10_000);
@@ -751,7 +842,14 @@ fn release_and_stop_bring_invested_reserve_back() {
 fn reserve_due_soon_comes_back_from_the_strategy_before_the_due_date() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &10_000);
@@ -782,7 +880,14 @@ fn reserve_due_soon_comes_back_from_the_strategy_before_the_due_date() {
 fn a_fully_lent_pool_is_asked_again_on_the_next_call() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &10_000);
@@ -810,7 +915,14 @@ fn a_fully_lent_pool_is_asked_again_on_the_next_call() {
 fn a_strategy_stopped_while_its_pool_is_lent_out_finishes_stopping_later() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &10_000);
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
@@ -821,7 +933,14 @@ fn a_strategy_stopped_while_its_pool_is_lent_out_finishes_stopping_later() {
     assert!(w.v.stopping());
     assert_eq!(w.v.position(&w.token).invested, 410 * UNIT);
     // While stopping it takes nothing more, and nothing else can start.
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(w.v.invest(), 0);
     assert_eq!(y.balance(), 410 * UNIT);
     assert_eq!(
@@ -841,7 +960,14 @@ fn a_strategy_stopped_while_its_pool_is_lent_out_finishes_stopping_later() {
 fn a_stopping_strategy_emptied_by_payments_is_removed_on_the_next_call() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &10_000);
@@ -862,13 +988,27 @@ fn a_stopping_strategy_emptied_by_payments_is_removed_on_the_next_call() {
 fn only_the_reserve_not_due_soon_is_invested() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q1 = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &5_000);
     // In the next quarter, the first quarter's reserve is due on 1 May.
     w.e.ledger().set_timestamp(APR_1_2027 + 20 * 86_400);
-    w.v.receive(&w.payer, &w.token, &(2_420 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(2_420 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_ne!(w.v.current_period(), q1);
     assert_eq!(w.v.position(&w.token).held, 1_230 * UNIT);
     assert_eq!(w.v.due_soon(&w.token), 410 * UNIT);
@@ -886,7 +1026,14 @@ fn only_the_reserve_not_due_soon_is_invested() {
 fn paying_from_the_vault_never_leaves_the_strategy_above_its_share() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &5_000);
@@ -922,7 +1069,14 @@ fn paying_from_the_vault_never_leaves_the_strategy_above_its_share() {
 fn harvesting_takes_the_earnings_from_the_strategy_never_the_reserve() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let y = yield_for(&x, &w.v.address, &w.token);
     w.v.propose_strategy(&y.address, &5_000);
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
@@ -978,7 +1132,14 @@ fn create_account(e: &Env, address: &Address) {
 fn an_anchor_payment_carries_its_memo_and_goes_only_to_the_destination() {
     let x = euro_world();
     let w = &x.w;
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let q = w.v.current_period();
     // The anchor's account becomes the destination after the notice.
     let anchor = MuxedAddress::generate(&w.e).address();
@@ -1021,7 +1182,14 @@ fn an_invoice_with_irpf_withheld_splits_exactly() {
     };
     w.v.expect_invoice(&reference, &terms);
     assert_eq!(w.v.invoice(&reference), Some(terms));
-    let s = w.v.receive(&w.payer, &w.token, &(1_060 * UNIT), &reference);
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_060 * UNIT),
+        &reference,
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(
         (s.base, s.vat, s.reserve, s.net),
         (1_000 * UNIT, 210 * UNIT, 260 * UNIT, 800 * UNIT)
@@ -1031,7 +1199,14 @@ fn an_invoice_with_irpf_withheld_splits_exactly() {
     assert_eq!(p.buckets.get(symbol_short!("vat")).unwrap(), 210 * UNIT);
     assert_eq!(p.buckets.get(symbol_short!("irpf")).unwrap(), 50 * UNIT);
     // A payment with another reference still follows the rule.
-    let s2 = w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    let s2 = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s2.vat, s2.reserve), (210 * UNIT, 410 * UNIT));
     // A client abroad: no VAT on the invoice, nothing withheld.
     let abroad = BytesN::from_array(&w.e, &[8; 32]);
@@ -1049,7 +1224,14 @@ fn an_invoice_with_irpf_withheld_splits_exactly() {
             ],
         },
     );
-    let s3 = w.v.receive(&w.payer, &w.token, &(1_000 * UNIT), &abroad);
+    let s3 = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_000 * UNIT),
+        &abroad,
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s3.vat, s3.reserve, s3.net), (0, 200 * UNIT, 800 * UNIT));
     // Withholding plus buckets over the base is refused; forgetting works once.
     assert_eq!(
@@ -1128,7 +1310,14 @@ fn each_tax_falls_due_on_its_own_date() {
         ),
     );
     let v = ReserveVaultClient::new(&w.e, &id);
-    v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let q = v.current_period();
     // 2027-04-21 00:00 UTC: the end of 20 April, Q1 VAT's last day.
     const APR_21_2027: u64 = 1_808_265_600;
@@ -1166,7 +1355,14 @@ fn each_tax_falls_due_on_its_own_date() {
             ),
         ),
     );
-    v2.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v2.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v2.env),
+        &(v2.env.ledger().timestamp() + 3600),
+    );
     v2.pay_tax(&q, &w.token, &symbol_short!("vat"), &(200 * UNIT));
     w.e.ledger().set_timestamp(APR_21_2027);
     assert_eq!(v2.release(&q, &w.token), 10 * UNIT);
@@ -1274,7 +1470,14 @@ fn a_deadline_on_a_weekend_or_holiday_moves_to_the_next_open_day() {
     // Q4 2026 VAT is due on 30 January 2027, a Saturday: the lock lasts until Monday 1 February.
     w.e.ledger().set_timestamp(NOV_10_2026);
     let v = vault_with(&w, spanish_dues(&w.e));
-    v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let q4 = v.current_period();
     const FEB_2_2027: u64 = 1_801_526_400;
     assert_eq!(v.bucket_due_date(&q4, &symbol_short!("vat")), FEB_2_2027);
@@ -1318,7 +1521,14 @@ fn a_deadline_on_a_weekend_or_holiday_moves_to_the_next_open_day() {
 fn the_tax_office_date_can_be_set_later_at_once_and_earlier_only_with_notice() {
     let w = world();
     let v = vault_with(&w, spanish_dues(&w.e));
-    v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let q1 = v.current_period();
     let irpf = symbol_short!("irpf");
     const JUL_1_2028: u64 = 1_846_022_400;
@@ -1353,7 +1563,14 @@ fn the_tax_office_date_can_be_set_later_at_once_and_earlier_only_with_notice() {
 fn a_scheduled_payment_goes_out_on_its_date_and_only_to_the_destination() {
     let w = world();
     let v = vault_with(&w, spanish_dues(&w.e));
-    v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let q1 = v.current_period();
     let at = APR_21_2027 - 5 * 86_400;
     let items = vec![
@@ -1406,7 +1623,14 @@ fn a_scheduled_payment_goes_out_on_its_date_and_only_to_the_destination() {
 fn periods_record_income_and_what_clients_withheld() {
     let w = world();
     let v = vault_with(&w, spanish_dues(&w.e));
-    v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let q1 = v.current_period();
     let p = v.period(&q1, &w.token);
     assert_eq!(p.income, 1_000 * UNIT);
@@ -1427,7 +1651,14 @@ fn periods_record_income_and_what_clients_withheld() {
             ],
         },
     );
-    v.receive(&w.payer, &w.token, &(1_060 * UNIT), &inv);
+    v.receive(
+        &w.payer,
+        &w.token,
+        &(1_060 * UNIT),
+        &inv,
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
+    );
     let p = v.period(&q1, &w.token);
     assert_eq!(p.income, 2_000 * UNIT);
     assert_eq!(p.withheld, 150 * UNIT);
@@ -1452,10 +1683,24 @@ fn a_client_abroad_splits_by_its_own_terms_and_tax_not_owed_comes_back_after_not
     w.v.expect_payer(&client, &abroad);
     assert_eq!(w.v.payer(&client), Some(abroad));
     // The client abroad pays without invoice terms: no VAT, income tax as usual.
-    let s = w.v.receive(&client, &w.token, &(1_000 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &client,
+        &w.token,
+        &(1_000 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s.vat, s.reserve, s.net), (0, 200 * UNIT, 800 * UNIT));
     // Anyone else still follows the rule.
-    let s2 = w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    let s2 = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(s2.vat, 210 * UNIT);
     let q = w.v.current_period();
     let vat = symbol_short!("vat");
@@ -1552,7 +1797,14 @@ fn terms_in_use_are_never_archived_while_payments_keep_coming() {
         l.timestamp += 120 * 86_400;
     });
     assert_eq!(ttl(&w), full - later);
-    let s = w.v.receive(&client, &w.token, &(1_000 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &client,
+        &w.token,
+        &(1_000 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(s.vat, 0);
     assert_eq!(ttl(&w), full);
 }
@@ -1573,19 +1825,40 @@ fn a_fixed_amount_is_set_aside_from_the_first_payments_of_each_period() {
     let w = world();
     w.v.propose_fixed(&fee(&w, 300 * UNIT));
     // Not before the notice.
-    let s = w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s.fixed, s.net), (0, 80 * UNIT));
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
     // 1210 gross: 800 net, of which 300 go to the fee.
     let q = w.v.quote_in(&w.payer, &w.token, &r(&w), &(1_210 * UNIT));
-    let s = w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(q, s);
     assert_eq!(
         (s.fixed, s.net, s.reserve),
         (300 * UNIT, 500 * UNIT, 710 * UNIT)
     );
     // The fee is full: the next payment splits as usual.
-    let s = w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s.fixed, s.net), (0, 80 * UNIT));
     let id = w.v.current_period();
     let p = w.v.period(&id, &w.token);
@@ -1595,7 +1868,14 @@ fn a_fixed_amount_is_set_aside_from_the_first_payments_of_each_period() {
     assert_eq!(p.income, 1_200 * UNIT);
     // A payment smaller than what is left of the fee goes to it whole.
     w.e.ledger().set_timestamp(APR_1_2027 + 86_400);
-    let s = w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s.fixed, s.net, s.reserve), (80 * UNIT, 0, 121 * UNIT));
     assert_eq!(bal(&w, &w.owner), (80 + 500 + 80) * UNIT);
     // The fee can be paid to the tax destination at any time.
@@ -1706,11 +1986,25 @@ fn the_net_amount_goes_to_the_payout_address_after_the_notice() {
     let bank = Address::generate(&w.e);
     assert_eq!(w.v.payout(), w.owner);
     w.v.propose_payout(&bank);
-    w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(bal(&w, &w.owner), 80 * UNIT);
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
     assert_eq!(w.v.payout(), bank);
-    w.v.receive(&w.payer, &w.token, &(121 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!(bal(&w, &bank), 80 * UNIT);
     // Releases go there too; the owner still signs.
     let q = w.v.current_period();
@@ -1745,13 +2039,27 @@ fn a_new_currency_is_accepted_after_the_notice() {
     assert!(!w.v.accepts(&cbdc));
     w.v.propose_token(&cbdc);
     assert_eq!(
-        w.v.try_receive(&w.payer, &cbdc, &(121 * UNIT), &r(&w)),
+        w.v.try_receive(
+            &w.payer,
+            &cbdc,
+            &(121 * UNIT),
+            &r(&w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+            &(w.v.env.ledger().timestamp() + 3600)
+        ),
         Err(Ok(VaultError::TokenNotAccepted))
     );
     assert_eq!(w.v.try_apply_pending(), Err(Ok(VaultError::ChangeNotReady)));
     w.e.ledger().set_timestamp(FEB_10_2027 + NOTICE);
     assert!(w.v.accepts(&cbdc));
-    let s = w.v.receive(&w.payer, &cbdc, &(121 * UNIT), &r(&w));
+    let s = w.v.receive(
+        &w.payer,
+        &cbdc,
+        &(121 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     assert_eq!((s.net, s.reserve), (80 * UNIT, 41 * UNIT));
     assert_eq!(TokenClient::new(&w.e, &cbdc).balance(&w.owner), 80 * UNIT);
     // The tax is paid in that currency, to the tax destination.
@@ -1884,7 +2192,14 @@ fn the_heaviest_vault_stays_within_the_network_limits() {
     for m in 0..MAX_OPEN {
         e.ledger()
             .set_timestamp(FEB_10_2027 + m as u64 * 31 * 86_400);
-        v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+        v.receive(
+            &w.payer,
+            &w.token,
+            &(1_210 * UNIT),
+            &r(w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+            &(v.env.ledger().timestamp() + 3600),
+        );
     }
     note("receive with 36 open periods", e);
     let last = v.current_period();
@@ -1983,7 +2298,14 @@ fn more_open_periods_than_tracked_keep_everything_liquid_until_paid() {
     for m in 0..=MAX_OPEN {
         e.ledger()
             .set_timestamp(FEB_10_2027 + m as u64 * 31 * 86_400);
-        v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(w));
+        v.receive(
+            &w.payer,
+            &w.token,
+            &(1_210 * UNIT),
+            &r(w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&v.env),
+            &(v.env.ledger().timestamp() + 3600),
+        );
     }
     // The last period could not be tracked: all the reserve stays liquid.
     let held = v.position(&w.token).held;
@@ -2031,11 +2353,25 @@ fn on_mainnet_the_beta_caps_each_tokens_reserve_at_500() {
     let w = world();
     on_mainnet(&w);
     // 1,210 gross leaves 410 of reserve: under the cap.
-    w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+        &(w.v.env.ledger().timestamp() + 3600),
+    );
     let before = (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer));
     // Another 410 would take it to 820: refused whole, nothing moves.
     assert_eq!(
-        w.v.try_receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w)),
+        w.v.try_receive(
+            &w.payer,
+            &w.token,
+            &(1_210 * UNIT),
+            &r(&w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+            &(w.v.env.ledger().timestamp() + 3600)
+        ),
         Err(Ok(VaultError::OverBetaCap))
     );
     assert_eq!(
@@ -2061,7 +2397,244 @@ fn on_mainnet_the_beta_caps_each_tokens_reserve_at_500() {
 fn test_networks_have_no_beta_cap() {
     let w = world();
     for _ in 0..3 {
-        w.v.receive(&w.payer, &w.token, &(1_210 * UNIT), &r(&w));
+        w.v.receive(
+            &w.payer,
+            &w.token,
+            &(1_210 * UNIT),
+            &r(&w),
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.v.env),
+            &(w.v.env.ledger().timestamp() + 3600),
+        );
     }
     assert_eq!(bal(&w, &w.v.address), 1_230 * UNIT);
+}
+
+// ---- Payment operations and invoice amounts ----
+
+fn op(w: &W, n: u8) -> BytesN<32> {
+    BytesN::from_array(&w.e, &[n; 32])
+}
+
+#[test]
+fn a_retried_payment_operation_books_and_moves_nothing() {
+    let w = world();
+    let until = w.e.ledger().timestamp() + 3_600;
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_210 * UNIT),
+        &r(&w),
+        &op(&w, 1),
+        &until,
+    );
+    let (owner, vault, payer) = (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer));
+    let q = w.v.current_period();
+    let before = w.v.period(&q, &w.token);
+    assert!(w.v.payment_processed(&w.payer, &op(&w, 1)));
+    // The app retries after a timeout: the same operation is refused, whatever the amount.
+    for gross in [1_210 * UNIT, UNIT] {
+        assert_eq!(
+            w.v.try_receive(&w.payer, &w.token, &gross, &r(&w), &op(&w, 1), &until),
+            Err(Ok(VaultError::PaymentAlreadyProcessed))
+        );
+    }
+    assert_eq!(
+        (bal(&w, &w.owner), bal(&w, &w.v.address), bal(&w, &w.payer)),
+        (owner, vault, payer)
+    );
+    assert_eq!(w.v.period(&q, &w.token), before);
+}
+
+#[test]
+fn one_invoice_can_be_paid_in_parts_by_different_operations() {
+    let w = world();
+    let until = w.e.ledger().timestamp() + 3_600;
+    // Same invoice, three operations (e.g. two wallets and a later top-up): all are payments.
+    for (n, gross) in [(1u8, 605 * UNIT), (2, 300 * UNIT), (3, 305 * UNIT)] {
+        w.v.receive(&w.payer, &w.token, &gross, &r(&w), &op(&w, n), &until);
+    }
+    let p = w.v.period(&w.v.current_period(), &w.token);
+    assert_eq!(p.reserved, 410 * UNIT);
+    assert_eq!(bal(&w, &w.owner), 800 * UNIT);
+}
+
+#[test]
+fn an_operation_is_refused_after_its_window_or_with_a_window_too_long() {
+    let w = world();
+    let t = w.e.ledger().timestamp();
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &(t - 1)),
+        Err(Ok(VaultError::PaymentExpired))
+    );
+    assert_eq!(
+        w.v.try_receive(
+            &w.payer,
+            &w.token,
+            &UNIT,
+            &r(&w),
+            &op(&w, 1),
+            &(t + MAX_PAYMENT_WINDOW_SECS + 1)
+        ),
+        Err(Ok(VaultError::InvalidPaymentWindow))
+    );
+    // Exactly at the limit, and valid until this very second, are accepted.
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &UNIT,
+        &r(&w),
+        &op(&w, 2),
+        &(t + MAX_PAYMENT_WINDOW_SECS),
+    );
+    w.v.receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 3), &t);
+    assert!(!w.v.payment_processed(&w.payer, &op(&w, 1)));
+}
+
+#[test]
+fn the_record_of_an_operation_outlives_its_window_even_at_one_ledger_a_second() {
+    let w = world();
+    let t = w.e.ledger().timestamp();
+    let until = t + MAX_PAYMENT_WINDOW_SECS;
+    w.v.receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &until);
+    use soroban_sdk::testutils::storage::Temporary as _;
+    let ttl = w.e.as_contract(&w.v.address, || {
+        w.e.storage()
+            .temporary()
+            .get_ttl(&Key::PaymentDone(w.payer.clone(), op(&w, 1)))
+    });
+    // At least one ledger per second of the window: ledgers never close faster than one a second.
+    assert!(u64::from(ttl) >= MAX_PAYMENT_WINDOW_SECS, "ttl {ttl}");
+    // The last second of the window, at five seconds a ledger: still recorded, still refused.
+    let seq = w.e.ledger().sequence();
+    w.e.ledger().set_timestamp(until);
+    w.e.ledger()
+        .set_sequence_number(seq + (MAX_PAYMENT_WINDOW_SECS / 5) as u32);
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &until),
+        Err(Ok(VaultError::PaymentAlreadyProcessed))
+    );
+    // Past it, the operation is refused for its window, whatever storage holds.
+    w.e.ledger().set_timestamp(until + 1);
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &until),
+        Err(Ok(VaultError::PaymentExpired))
+    );
+}
+
+#[test]
+fn an_invoice_with_an_authorized_amount_is_never_paid_beyond_it() {
+    let w = world();
+    let t = w.e.ledger().timestamp();
+    let until = t + 3_600;
+    w.v.authorize_invoice(&r(&w), &w.token, &(1_210 * UNIT), &(t + 30 * 86_400), &None);
+    // Partial payments up to the amount.
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(1_000 * UNIT),
+        &r(&w),
+        &op(&w, 1),
+        &until,
+    );
+    assert_eq!(w.v.invoice_due(&r(&w)).unwrap().outstanding, 210 * UNIT);
+    // A second full payment of the same invoice (another operation) is an overpayment: refused whole.
+    let vault = bal(&w, &w.v.address);
+    assert_eq!(
+        w.v.try_receive(
+            &w.payer,
+            &w.token,
+            &(1_210 * UNIT),
+            &r(&w),
+            &op(&w, 2),
+            &until
+        ),
+        Err(Ok(VaultError::InvoiceOverpaid))
+    );
+    assert_eq!(
+        w.v.try_quote_in(&w.payer, &w.token, &r(&w), &(211 * UNIT)),
+        Err(Ok(VaultError::InvoiceOverpaid))
+    );
+    assert_eq!(bal(&w, &w.v.address), vault);
+    assert!(!w.v.payment_processed(&w.payer, &op(&w, 2)));
+    // The rest, exactly, is accepted; then nothing more.
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(210 * UNIT),
+        &r(&w),
+        &op(&w, 3),
+        &until,
+    );
+    assert_eq!(w.v.invoice_due(&r(&w)).unwrap().outstanding, 0);
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &1, &r(&w), &op(&w, 4), &until),
+        Err(Ok(VaultError::InvoiceOverpaid))
+    );
+    // A refund to the payer of 100 lets 100 be paid again; a credit note of 50 lowers it to 50.
+    w.v.authorize_invoice(&r(&w), &w.token, &(100 * UNIT), &(t + 30 * 86_400), &None);
+    w.v.authorize_invoice(&r(&w), &w.token, &(50 * UNIT), &(t + 30 * 86_400), &None);
+    w.v.receive(&w.payer, &w.token, &(50 * UNIT), &r(&w), &op(&w, 5), &until);
+    // Another invoice is not limited by this one.
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(5_000 * UNIT),
+        &op(&w, 99),
+        &op(&w, 6),
+        &until,
+    );
+}
+
+#[test]
+fn an_invoice_amount_is_in_one_token_and_expires() {
+    let w = world();
+    let t = w.e.ledger().timestamp();
+    let other =
+        w.e.register_stellar_asset_contract_v2(Address::generate(&w.e))
+            .address();
+    assert_eq!(
+        w.v.try_authorize_invoice(&r(&w), &other, &UNIT, &(t + 60), &None),
+        Err(Ok(VaultError::TokenNotAccepted))
+    );
+    assert_eq!(
+        w.v.try_authorize_invoice(&r(&w), &w.token, &-1, &(t + 60), &None),
+        Err(Ok(VaultError::InvalidAmount))
+    );
+    assert_eq!(
+        w.v.try_authorize_invoice(&r(&w), &w.token, &UNIT, &t, &None),
+        Err(Ok(VaultError::InvoiceExpired))
+    );
+    w.v.authorize_invoice(&r(&w), &w.token, &(10 * UNIT), &(t + 60), &None);
+    w.e.ledger().set_timestamp(t + 61);
+    assert_eq!(
+        w.v.try_receive(&w.payer, &w.token, &UNIT, &r(&w), &op(&w, 1), &(t + 3_600)),
+        Err(Ok(VaultError::InvoiceExpired))
+    );
+    // Without an authorized amount the invoice's payments are not limited.
+    w.v.forget_invoice_due(&r(&w));
+    w.v.receive(
+        &w.payer,
+        &w.token,
+        &(20 * UNIT),
+        &r(&w),
+        &op(&w, 1),
+        &(t + 3_600),
+    );
+}
+
+#[test]
+fn only_the_owner_authorizes_an_invoice_amount() {
+    let w = world();
+    w.e.set_auths(&[]);
+    assert!(w
+        .v
+        .try_authorize_invoice(
+            &r(&w),
+            &w.token,
+            &UNIT,
+            &(w.e.ledger().timestamp() + 60),
+            &None
+        )
+        .is_err());
+    assert!(w.v.try_forget_invoice_due(&r(&w)).is_err());
 }

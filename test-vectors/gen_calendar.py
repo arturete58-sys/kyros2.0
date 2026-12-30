@@ -1,8 +1,12 @@
 """Calendar vectors for n-month periods and due dates, from Python's datetime.
 
-Run: python3 gen_calendar.py  (rewrites the "monthsPeriods" and "dues" keys of vectors.json)
+Run: KYROS_RULE_PACKS=/path/to/rule-packs python3 gen_calendar.py
+(rewrites the "monthsPeriods" and "dues" keys of vectors.json). The working-day vectors
+read the packs' workdays and holidays, which are published apart from this repository.
 """
-import calendar, datetime as dt, json
+import calendar, datetime as dt, json, os
+
+PACKS = os.environ.get('KYROS_RULE_PACKS') or '../rule-packs'
 
 def ts(d): return calendar.timegm(d.timetuple())
 
@@ -74,8 +78,8 @@ WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 EPOCH = dt.date(1970, 1, 1)
 workdays = []
 for cc in ['es', 'gb', 'us', 'jp', 'bh', 'tr', 'it']:
-    pack = json.load(open(f'../rule-packs/{cc}.json'))['calendar']['workdays']
-    hol = json.load(open(f'../rule-packs/holidays/{cc}.json'))['years']
+    pack = json.load(open(f'{PACKS}/{cc}.json'))['calendar']['workdays']
+    hol = json.load(open(f'{PACKS}/holidays/{cc}.json'))['years']
     closed = sum(1 << WEEKDAYS.index(d) for d in pack['closed'] + ['sat', 'sun'])
     days = set()
     for y, sets in hol.items():

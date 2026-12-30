@@ -39,8 +39,9 @@ export interface KyrosX402Options {
   ossOptIn?: boolean;
   /**
    * Checks a VAT number before it removes the VAT (e.g. against the EU's VIES
-   * service). Without it, any well-formed number is taken as a business, and
-   * the seller answers for it.
+   * service, or Kyros's POST /v1/vat/vies). Without it, or when the check
+   * fails or VIES cannot be reached, the VAT is charged: a well-formed number
+   * alone is not evidence of a business buyer.
    */
   verifyVatId?: (vatId: string, country: string) => boolean | Promise<boolean>;
   /** Called with the VAT used for each request, to keep the evidence of where the buyer is. */
@@ -72,8 +73,8 @@ export function buyerFromHeaders(ctx: HTTPRequestContext): X402Buyer {
 export async function kyrosQuote(o: KyrosX402Options, ctx: HTTPRequestContext): Promise<{ vat: X402Vat; buyer: X402Buyer; amount: bigint; payTo: string }> {
   const pack = typeof o.seller === 'string' ? loadRulePack(o.seller) : o.seller;
   const buyer = await (o.buyer ?? buyerFromHeaders)(ctx);
-  // A check that fails (VIES is down) counts as not verified: the VAT is charged.
-  if (buyer.vatId && o.verifyVatId && !(await Promise.resolve(o.verifyVatId(buyer.vatId, buyer.country ?? '')).catch(() => false))) buyer.vatId = undefined;
+  // No check, or one that fails (VIES is down), counts as not verified: the VAT is charged.
+  if (buyer.vatId) buyer.vatIdChecked = !!o.verifyVatId && (await Promise.resolve(o.verifyVatId(buyer.vatId, buyer.country ?? '')).catch(() => false)) === true;
   const vat = x402Vat(pack, buyer, { crossBorderB2cEur: o.crossBorderB2cEur, ossOptIn: o.ossOptIn });
   const payTo = o.inboxes[vat.vatBps];
   if (!payTo) throw new Error(`Kyros: no payment address for VAT ${vat.vatBps / 100}% (${vat.evidence}); add one in the Kyros app`);

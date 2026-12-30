@@ -5,34 +5,41 @@
  * holds no key and no funds. The fee payer only sources and pays the
  * transactions; the wallet signs its own authorizations.
  */
+import { retrying } from 'kyros';
 import { Address, BASE_FEE, Operation, rpc, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { t } from '../i18n';
 import { MercuryIndexer, PasskeyKit, SignerKey } from 'passkey-kit';
 import { IndexedDBStorage } from 'passkey-kit/storage';
-import type { Chain } from '../chain';
+import { patient, type Chain } from '../chain';
 import type { Wallet } from './types';
 
 function kitFor(chain: Chain): PasskeyKit {
-  return new PasskeyKit({
+  const kit = new PasskeyKit({
     rpcUrl: chain.cfg.rpcUrl,
     networkPassphrase: chain.cfg.networkPassphrase,
     walletWasmHash: chain.cfg.passkeyWalletWasmHash,
     storage: new IndexedDBStorage(),
   });
+  patient(kit.rpc);
+  // The deployment is built (and simulated) over a connection of its own that the kit does not expose. Building it
+  // again asks nothing of the user: the passkey exists by then, and nothing has been sent.
+  const deploys = (kit as unknown as { submissionManager: { buildDeployTransaction: (...a: unknown[]) => Promise<unknown> } }).submissionManager;
+  const build = deploys.buildDeployTransaction.bind(deploys);
+  deploys.buildDeployTransaction = (...a) => retrying(() => build(...a), { attempts: 7 });
+  return kit;
 }
 
 /** Wraps `func` + `auth` in a transaction sourced and paid by the fee payer, simulated and signed. */
 async function feePaid(chain: Chain, func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[]): Promise<string> {
   const fp = chain.feePayer;
-  await chain.ensureAccount(fp.publicKey());
-  const account = await chain.server.getAccount(fp.publicKey());
-  let tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: chain.cfg.networkPassphrase })
-    .addOperation(Operation.invokeHostFunction({ func, auth }))
-    .setTimeout(60)
-    .build();
-  tx = await chain.server.prepareTransaction(tx);
-  tx.sign(fp);
-  return chain.submit(tx);
+  return chain.sendFrom(fp, async () => {
+    const account = await chain.server.getAccount(fp.publicKey());
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: chain.cfg.networkPassphrase })
+      .addOperation(Operation.invokeHostFunction({ func, auth }))
+      .setTimeout(60)
+      .build();
+    return chain.server.prepareTransaction(tx);
+  });
 }
 
 function makeWallet(chain: Chain, kit: PasskeyKit, contractId: string): Wallet {

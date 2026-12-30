@@ -163,7 +163,14 @@ impl Run {
         let ok = match op.clone() {
             Op::Pay(gross) => {
                 w.mint(&w.payer, gross.max(0));
-                let r = w.v.try_receive(&w.payer, &w.token, &gross, &w.reference(1));
+                let r = w.v.try_receive(
+                    &w.payer,
+                    &w.token,
+                    &gross,
+                    &w.reference(1),
+                    &crate::next_payment(&w.v.env),
+                    &(w.v.env.ledger().timestamp() + 3600),
+                );
                 if let Ok(Ok(s)) = &r {
                     assert_eq!(s.net + s.reserve, gross);
                     self.owner_expected += s.net;

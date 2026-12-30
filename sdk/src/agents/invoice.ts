@@ -162,13 +162,15 @@ export function readInvoice(text: string): InvoiceReading {
  * The vault terms for an invoice: its VAT, the client's withholding, and the
  * reserve on top of what the client already withholds (a 20% income-tax
  * reserve becomes 5% when the client withholds 15%), in the rule's first
- * bucket. A reverse-charged or foreign invoice carries no VAT.
+ * bucket. A reverse-charged or foreign invoice carries no VAT. With `withholdingCounted`
+ * the rule's rate is already what is left after the year's withholdings (the tax service
+ * says so): it is not taken off a second time.
  */
-export function invoicePlan(reading: InvoiceReading, rule: Rule): InvoicePlan {
+export function invoicePlan(reading: InvoiceReading, rule: Rule, withholdingCounted = false): InvoicePlan {
   const vatBps = reading.treatment === 'standard' ? (reading.vatRateBps ?? rule.vatBps) : 0;
   const withholdingBps = Math.min(reading.withholdingRateBps ?? 0, 10_000);
   const reserve = rule.buckets.reduce((a, b) => a + b.bps, 0);
-  const left = Math.max(0, reserve - withholdingBps);
+  const left = withholdingCounted ? reserve : Math.max(0, reserve - withholdingBps);
   const buckets: Bucket[] = left > 0 && rule.buckets.length ? [{ name: rule.buckets[0].name, bps: left }] : [];
   return { reading, terms: { vatBps, withholdingBps, buckets }, reference: reading.number ? invoiceReference(reading.number) : undefined };
 }

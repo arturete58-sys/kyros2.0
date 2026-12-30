@@ -126,7 +126,14 @@ fn a_payer_signature_covers_only_the_amount_signed() {
     let before = w.balance(&w.payer);
     assert!(w
         .v
-        .try_receive(&w.payer, &w.token, &(1_000 * UNIT), &r)
+        .try_receive(
+            &w.payer,
+            &w.token,
+            &(1_000 * UNIT),
+            &r,
+            &kyros_test_suites::next_payment(&w.e),
+            &(w.e.ledger().timestamp() + 3600)
+        )
         .is_err());
     assert_eq!(w.balance(&w.payer), before);
 }

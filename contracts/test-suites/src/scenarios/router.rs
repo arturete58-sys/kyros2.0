@@ -158,6 +158,8 @@ impl Run {
                     &self.token,
                     gross,
                     &BytesN::from_array(&self.e, &[*reference; 32]),
+                    &crate::next_payment(&self.router.env),
+                    &(self.router.env.ledger().timestamp() + 3600),
                 );
                 if let Ok(Ok(s)) = &r {
                     assert_eq!(s.net + s.reserve, *gross);
@@ -174,6 +176,8 @@ impl Run {
                         vault: self.vaults[*v as usize % 3].address.clone(),
                         gross: *g,
                         reference: BytesN::from_array(&self.e, &[*r; 32]),
+                        payment: crate::next_payment(&self.e),
+                        valid_until: self.e.ledger().timestamp() + 3600,
                     });
                 }
                 let r = self.router.try_pay_many(&self.payer, &self.token, &payouts);

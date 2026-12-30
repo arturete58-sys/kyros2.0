@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidad · Kyros</title>
-<meta name="description" content="Cómo trata los datos personales la beta de Kyros (testnet y beta limitada en mainnet): sin cuentas, sin servidores propios, sin cookies.">
+<meta name="description" content="Cómo trata los datos personales la beta de Kyros (testnet y beta limitada en mainnet): sin cuentas, sin cookies, y qué datos necesita el servicio de cálculo fiscal.">
 <link rel="stylesheet" href="../legal.css">
 <link rel="alternate" hreflang="en" href="../privacy.html">
 </head>
@@ -23,26 +23,26 @@
 </header>
 
 <h1>Política de privacidad</h1>
-<p class="updated">Última actualización: 10 de diciembre de 2026.</p>
+<p class="updated">Última actualización: 12 de diciembre de 2026.</p>
 
 <div class="summary">
-  <p><strong>En resumen.</strong> Kyros no tiene cuentas ni servidores propios, no usa analítica y no instala cookies. No recibimos tus datos personales. Lo que introduces se queda en tu navegador. Para funcionar, tu navegador habla directamente con los servicios públicos de Stellar, con la wallet que elijas y, si pagas desde otra red, con Circle. Los pagos en Stellar son públicos, como cualquier transacción en blockchain.</p>
+  <p><strong>En resumen.</strong> Kyros no tiene cuentas, no usa analítica y no instala cookies. Lo que introduces se guarda en tu navegador. Las funciones fiscales (estimaciones, plazos, reservas, asistente) necesitan un servicio de cálculo fiscal que recibe las cifras de cada cálculo: hoy solo funciona en local o en entornos de prueba, y no hay un servicio público activo (apartado 7 bis). Para funcionar, tu navegador habla directamente con los servicios públicos de Stellar, con la wallet que elijas y, si pagas desde otra red, con Circle. Los pagos en Stellar son públicos, como cualquier transacción en blockchain.</p>
 </div>
 
 <h2>1. Responsable</h2>
 <p>Kyros es un proyecto, no una sociedad. El responsable de esta web y de los datos personales que se traten a través de ella es <strong>Arturo Ferrándiz Fernández</strong>, cofundador de Kyros. Contacto: <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>.</p>
 
 <h2>2. Qué es Kyros, técnicamente</h2>
-<p>Kyros es una aplicación web publicada como archivos estáticos en GitHub Pages. Funciona entera en tu navegador. La lógica del dinero está en contratos inteligentes de la red Stellar que cada usuario posee y controla. Kyros no tiene backend, ni base de datos de usuarios, ni forma de ver lo que haces en la app.</p>
+<p>Kyros es una aplicación web publicada como archivos estáticos en GitHub Pages. La interfaz funciona en tu navegador. La lógica del dinero está en contratos inteligentes de la red Stellar que cada usuario posee y controla. Kyros no tiene base de datos de usuarios. Los cálculos fiscales no se hacen en el navegador: los hace el servicio de cálculo fiscal descrito en el apartado 7 bis.</p>
 
 <h2>3. Qué se guarda en tu navegador</h2>
-<p>La app guarda lo siguiente en el almacenamiento local de tu navegador, para que funcione la próxima vez que la abras. Nunca sale de tu dispositivo salvo que tú lo exportes:</p>
+<p>La app guarda lo siguiente en el almacenamiento local de tu navegador, para que funcione la próxima vez que la abras. Se guarda solo en tu dispositivo; lo que necesita un cálculo fiscal se envía al servicio de cálculo fiscal en el momento de calcularlo (apartado 7 bis):</p>
 <div class="scroll"><table>
   <tr><th>Qué</th><th>Para qué</th></tr>
   <tr><td>Tu idioma</td><td>Mostrarte la app en él</td></tr>
   <tr><td>Las direcciones de tus bóvedas</td><td>Volver a encontrar tu bóveda</td></tr>
   <tr><td>Los cobros esperados, clientes y datos de facturas que registres</td><td>Repartir esos cobros según sus condiciones y enseñártelos</td></tr>
-  <tr><td>Datos de las herramientas fiscales (gastos, avisos de Hacienda, impuesto del año anterior)</td><td>Calcular tus pagos a cuenta; un aviso en PDF se lee en tu navegador y no se sube a ningún sitio</td></tr>
+  <tr><td>Datos de las herramientas fiscales (gastos, avisos de Hacienda, impuesto del año anterior)</td><td>Calcular tus pagos a cuenta; para leer un aviso o una factura, su texto se envía al servicio de cálculo fiscal</td></tr>
   <tr><td>Claves de testnet</td><td>Firmar transacciones de prueba; solo valen en testnet</td></tr>
   <tr><td>La clave de comisiones de mainnet</td><td>Pagar las comisiones de red de los pasos automáticos de tu bóveda; tiene unos pocos XLM que le envía tu wallet y no puede mover tu dinero</td></tr>
   <tr><td>Si cerraste el aviso para instalar la app</td><td>No volver a mostrarlo</td></tr>
@@ -71,6 +71,11 @@
   <tr><td>Tu wallet EVM y su red, y el servicio de atestaciones de Circle</td><td>Solo si pagas desde otra red (CCTP)</td></tr>
 </table></div>
 
+<h2>7 bis. Servicio de cálculo fiscal</h2>
+<p>Las estimaciones, los plazos, las reservas recomendadas y el asistente los calcula un servicio aparte, no el navegador. Para cada cálculo, la app le envía los datos que ese cálculo necesita: país y región, actividad, régimen, ingresos y gastos, retenciones y pagos ya hechos, y, si pides al asistente que lea un documento, su texto.</p>
+<p><strong>Hoy</strong> ese servicio solo funciona en el equipo de quien desarrolla Kyros o en los entornos de prueba (integración continua). No hay un servicio público activo: la app publicada muestra «motor fiscal no disponible» y desactiva las funciones que dependen de él. Tus fondos y tu bóveda no dependen de ese servicio.</p>
+<p><strong>Si se activa un servicio remoto</strong>, esta política se actualizará antes con quién lo presta, dónde, la base legal, el plazo de conservación y las medidas de seguridad (conexión cifrada HTTPS, límites de uso y sin registrar el contenido de las peticiones). El código actual del servicio no guarda ni registra las cifras ni los documentos que recibe.</p>
+
 <h2>8. Si nos escribes</h2>
 <p>Si nos escribes por email, abres un issue en GitHub o nos mandas feedback, usamos lo que nos envíes (normalmente tu nombre o usuario, tu email y tu mensaje) solo para contestarte y mejorar Kyros. La base legal es nuestro interés legítimo en responderte (artículo 6.1.f del RGPD). Lo conservamos hasta cerrar el asunto y, como máximo, 12 meses, salvo que nos pidas guardarlo más. Los issues de GitHub son públicos. Si algún día pedimos feedback con un formulario, el formulario dirá qué recoge y esta política se actualizará.</p>
 
@@ -78,7 +83,7 @@
 <p>Nuestro correo funciona con Gmail (Google), que puede tratar los mensajes en Estados Unidos al amparo del Marco de Privacidad de Datos UE-EE. UU.</p>
 
 <h2>9. Tus derechos</h2>
-<p>Puedes pedir el acceso, la rectificación o la supresión de tus datos, la limitación del tratamiento, oponerte a él y la portabilidad escribiendo a <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>. Como Kyros no guarda los datos que usa la app, normalmente no hay nada por nuestra parte que entregar o borrar: los controlas tú en tu navegador. Los datos de la blockchain no los puede borrar nadie. También puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>).</p>
+<p>Puedes pedir el acceso, la rectificación o la supresión de tus datos, la limitación del tratamiento, oponerte a él y la portabilidad escribiendo a <a href="mailto:arturete58@gmail.com">arturete58@gmail.com</a>. Como Kyros no guarda los datos que usa la app (el servicio de cálculo fiscal no los conserva), normalmente no hay nada por nuestra parte que entregar o borrar: los controlas tú en tu navegador. Los datos de la blockchain no los puede borrar nadie. También puedes reclamar ante la Agencia Española de Protección de Datos (<a href="https://www.aepd.es">aepd.es</a>).</p>
 
 <h2>10. Edad</h2>
 <p>Kyros está pensado para adultos que gestionan sus propios impuestos. No está dirigido a menores.</p>

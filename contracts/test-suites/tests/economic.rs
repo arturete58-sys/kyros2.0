@@ -116,7 +116,14 @@ fn zero_and_negative_amounts_are_refused_everywhere() {
     let q = w.v.current_period();
     for bad in [0i128, -1, i128::MIN] {
         assert_eq!(
-            w.v.try_receive(&w.payer, &w.token, &bad, &w.reference(1)),
+            w.v.try_receive(
+                &w.payer,
+                &w.token,
+                &bad,
+                &w.reference(1),
+                &kyros_test_suites::next_payment(&w.v.env),
+                &(w.v.env.ledger().timestamp() + 3600)
+            ),
             Err(Ok(VaultError::InvalidAmount))
         );
         assert_eq!(

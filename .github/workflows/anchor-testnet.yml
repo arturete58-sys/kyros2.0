@@ -26,7 +26,14 @@ jobs:
       - name: Build the SDK
         working-directory: sdk
         run: npm ci && npm run build
+      - name: Tax package and rule packs (private repository, read only)
+        id: tax
+        uses: ./.github/actions/kyros-tax
+        with:
+          repository: ${{ vars.KYROS_TAX_REPOSITORY }}
+          deploy-key: ${{ secrets.KYROS_TAX_DEPLOY_KEY }}
       - name: Pay the VAT through the test anchor
+        if: steps.tax.outputs.available == 'true'
         working-directory: sdk
         run: node dist/demo/anchor-testnet.js --config ../app/public/testnet.json --out anchor-report.md
       - uses: actions/upload-artifact@v4

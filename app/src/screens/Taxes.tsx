@@ -4,10 +4,12 @@
  * on each prepayment, the tax office's letter, and scheduled payments.
  */
 import { useState } from 'react';
-import { normalizeAmount, parseAmount, daysFromCivil, dayString, drawFrom, incomeTaxBuckets, readNotice, suggestPrepayment, taxYearStart, vatRecovery, type Deadline, type PeriodKind, type ScheduledItem } from 'kyros-sdk';
+import { normalizeAmount, parseAmount, daysFromCivil, dayString, drawFrom, readNotice, suggestPrepayment, taxYearStart, vatRecovery, type Deadline, type PeriodKind, type ScheduledItem } from 'kyros';
 import { applyNotice, cancelScheduled, figuresWithOutside, loadExpenses, loadInputs, money, noticeText, runDueScheduled, saveInputs, schedulePayment, taxYearPeriods, type Held, type Snapshot, type VaultInfo } from '../kyros';
 import { fmtDate as fmtDay, fmtNumber, locale, t } from '../i18n';
 import { Button, TxLink, useApp } from '../ui';
+import { useEngine } from '../useEngine';
+import { EngineOff } from '../EngineOff';
 
 const DAY = 86_400n;
 const endOfDay = (iso: string) => (daysFromCivil(BigInt(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10))) + 1n) * DAY;
@@ -60,8 +62,10 @@ export async function applyNoticeAndSchedule(
 }
 
 /** Income-tax reserve rows of the vault (what instalments are paid from). */
-function incomeRows(s: Snapshot, v: VaultInfo): Held[] {
-  const names = s.pack ? incomeTaxBuckets(s.pack, v.presetId) : [];
+function incomeRows(s: Snapshot, _v: VaultInfo): Held[] {
+  // Which buckets are income tax comes from the engine (loadSnapshot); unknown: nothing to draw from.
+  const names = s.incomeBuckets;
+  if (names === null) return [];
   return s.held.filter((h) => h.bucket !== 'vat' && (names.length === 0 || names.includes(h.bucket)));
 }
 
@@ -166,13 +170,16 @@ export function Deadlines() {
 }
 
 function Instalment({ d }: { d: Deadline }) {
-  const { snap, vault, chain, wallet, run, refresh } = useApp();
-  const [inputs, setInputs] = useState(() => (vault ? loadInputs(vault.vault) : { expenses: {}, previousYearTax: {}, notice: {} }));
+  const { snap, vault, wallet } = useApp();
+  if (!snap?.pack || !vault || !wallet || !snap.periodKind) return null;
+  return <InstalmentBody d={d} snap={snap} vault={vault} wallet={wallet} pack={snap.pack} kind={snap.periodKind as PeriodKind} />;
+}
+
+function InstalmentBody({ d, snap, vault, wallet, pack, kind }: { d: Deadline; snap: Snapshot; vault: VaultInfo; wallet: NonNullable<ReturnType<typeof useApp>['wallet']>; pack: NonNullable<Snapshot['pack']>; kind: PeriodKind }) {
+  const { chain, run, refresh } = useApp();
+  const [inputs, setInputs] = useState(() => loadInputs(vault.vault));
   const [amount, setAmount] = useState<string | null>(null);
   const [hash, setHash] = useState<string | null>(null);
-  if (!snap?.pack || !vault || !wallet || !snap.periodKind) return null;
-  const pack = snap.pack;
-  const kind = snap.periodKind as PeriodKind;
   const legal = endOfDay(d.legal);
   const rule = d.amount ?? { kind: 'reservedSoFar' as const };
   const yearKey = dayString(taxYearStart(pack.calendar.fiscalYearStart, legal, 'taxYear' in rule ? (rule.taxYear ?? 0) : 0) + DAY);
@@ -180,17 +187,27 @@ function Instalment({ d }: { d: Deadline }) {
   // The expenses recorded on this device for that tax year (Expenses and deductions), unless the user typed a figure.
   const offset = 'taxYear' in rule ? (rule.taxYear ?? 0) : 0;
   const nextKey = dayString(taxYearStart(pack.calendar.fiscalYearStart, legal, offset + 1) + DAY);
-  const recoverable = vatRecovery(pack, vault.presetId).recoverable;
+  const recoverableQ = useEngine(() => vatRecovery(pack, vault.presetId), [pack.id, vault.presetId]);
+  const recoverable = recoverableQ.data?.recoverable;
   const recorded = loadExpenses(vault.vault)
     .filter((e) => e.deductible && e.date >= yearKey && e.date < nextKey)
     .reduce((a, e) => a + e.base + (recoverable ? 0 : e.inputVat), 0);
   const typed = inputs.expenses[yearKey];
   const expensesUnits = typed ? toUnits(typed) : recorded > 0 ? BigInt(Math.round(recorded * 100)) * 100_000n : undefined;
-  const s = suggestPrepayment(rule, pack, kind, legal, figuresWithOutside(snap, vault), {
-    expenses: expensesUnits,
-    previousYearTax: toUnits(inputs.previousYearTax[prevKey] ?? ''),
-    notice: toUnits(inputs.notice[d.legal] ?? ''),
-  });
+  // The instalment comes from the tax engine; without it nothing is suggested nor paid from here.
+  const suggestion = useEngine(
+    () =>
+      recoverable === undefined
+        ? null
+        : suggestPrepayment(rule, pack, kind, legal, figuresWithOutside(snap, vault), {
+            expenses: expensesUnits,
+            previousYearTax: toUnits(inputs.previousYearTax[prevKey] ?? ''),
+            notice: toUnits(inputs.notice[d.legal] ?? ''),
+          }),
+    [snap, vault, d.legal, inputs, recoverable, String(expensesUnits)],
+  );
+  if (recoverableQ.error !== undefined || suggestion.error !== undefined) return <EngineOff onRetry={() => void refresh()} />;
+  const s = suggestion.data ?? { amount: null, rule: rule.kind };
   const save = (field: 'expenses' | 'previousYearTax' | 'notice', k: string, v: string) => {
     const next = { ...inputs, [field]: { ...inputs[field], [k]: v.replace(/[^\d.,]/g, '') } };
     setInputs(next);
@@ -254,10 +271,10 @@ function Instalment({ d }: { d: Deadline }) {
       <input className="input" inputMode="decimal" aria-label={t('amount')} placeholder={fromUnits(s.amount ?? undefined)} value={amount ?? ''} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))} />
       {short > 0n && <span className="tiny">{t('short', { amount: money(short) })}</span>}
       <div className="row">
-        <Button small disabled={!chosen} onClick={() => send(null)}>
+        <Button small disabled={!chosen || !suggestion.data} onClick={() => send(null)}>
           {t('payNow')}
         </Button>
-        <Button small kind="secondary" disabled={!chosen} onClick={() => send(scheduleAt(payBy))}>
+        <Button small kind="secondary" disabled={!chosen || !suggestion.data} onClick={() => send(scheduleAt(payBy))}>
           {t('scheduleOn', { date: fmtDay(new Date(Number(scheduleAt(payBy)) * 1000)) })}
         </Button>
       </div>

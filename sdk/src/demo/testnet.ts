@@ -41,7 +41,7 @@ import { Asset, AuthClawbackEnabledFlag, AuthRequiredFlag, AuthRevocableFlag, BA
 import { BLEND_TESTNET_POOL, REFLECTOR, SOROSWAP_ROUTER } from '../assets.js';
 import { money, payableUnits, requestRef, requestTerms, requestTotals, type PaymentRequest } from '../payment-request.js';
 import { addr, i128, oracleAssetToScVal, u64 } from '../scval.js';
-import { invoiceReference, KyrosClient, KyrosError } from '../client.js';
+import { invoiceReference, KyrosClient, KyrosError, newPaymentId, paymentDeadline } from '../client.js';
 import { GUARD_EVENT_KINDS, transfersInto, vaultEvents, toCsv } from '../events.js';
 import { Keeper } from '../keeper.js';
 import { periodLabel } from '../periods.js';
@@ -181,7 +181,7 @@ async function main(): Promise<void> {
   log('invoice paid through the Router');
   const gross = parseAmount('1210');
   const quote = await c.quote(vault.contractId, gross);
-  const paid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: gross, reference: invoiceReference('INV-2027-001') }));
+  const paid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: gross, reference: invoiceReference('INV-2027-001'), payment: newPaymentId(), validUntil: paymentDeadline() }));
   const afterPay = { freelancer: await c.balance(token, k.freelancer.publicKey()), vault: await c.balance(token, vault.contractId) };
   steps.push({
     step: 'Client pays invoice INV-2027-001 (1,210 KUSD) through the Router',
@@ -222,7 +222,7 @@ async function main(): Promise<void> {
     detail: `the client pays ${money(requestTotals(irpfInvoice).payable)}`,
   });
   const before3 = { freelancer: await c.balance(token, k.freelancer.publicKey()), vault: await c.balance(token, vault.contractId) };
-  const paid3 = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: payableUnits(irpfInvoice), reference: requestRef(irpfInvoice) }));
+  const paid3 = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: payableUnits(irpfInvoice), reference: requestRef(irpfInvoice), payment: newPaymentId(), validUntil: paymentDeadline() }));
   const got3 = { freelancer: (await c.balance(token, k.freelancer.publicKey())) - before3.freelancer, vault: (await c.balance(token, vault.contractId)) - before3.vault };
   steps.push({
     step: 'The client pays 1,060 KUSD with the invoice reference: the vault applies the invoice terms, not the default rule',
@@ -333,7 +333,7 @@ async function main(): Promise<void> {
   steps.push({ step: `The owner proposes taking that VAT back (${formatAmount(abVat)} KUSD); applying it before the 2-minute notice is refused`, ok: abVat === parseAmount('210'), tx: corr.hash, detail: `refused by the contract: ${corrEarly}` });
   const abExpectClient = await c.send(k.freelancer, c.expectPayerOp(abVault.contractId, k.client.publicKey(), noVat));
   const abOwner1 = await c.balance(token, k.freelancer.publicKey());
-  const abPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: abVault.contractId, token, amount: parseAmount('1000'), reference: invoiceReference('INV-ABROAD-7') }));
+  const abPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: abVault.contractId, token, amount: parseAmount('1000'), reference: invoiceReference('INV-ABROAD-7'), payment: newPaymentId(), validUntil: paymentDeadline() }));
   steps.push({
     step: 'The owner registers the client wallet\'s terms: its next payment through the Router reserves no VAT',
     ok: (await c.balance(token, k.freelancer.publicKey())) - abOwner1 === parseAmount('800'),
@@ -349,7 +349,8 @@ async function main(): Promise<void> {
   const homeClient = await c.deployInbox(k.keeper, inboxHash, abVault.contractId);
   const euBusiness = await c.deployInbox(k.keeper, inboxHash, abVault.contractId);
   const homeTerms = clientTerms(esPack, terms.rule, { country: 'ES', business: true });
-  const euTerms = clientTerms(esPack, terms.rule, { country: 'DE', business: true, vatId: 'DE123456789' });
+  // Testnet mechanics only: the number stands for one the owner has checked in VIES (no real client).
+  const euTerms = clientTerms(esPack, terms.rule, { country: 'DE', business: true, vatId: 'DE123456789', vatIdChecked: true });
   await c.send(k.freelancer, clientTermsOp(c, abVault.contractId, homeClient.contractId, homeTerms));
   await c.send(k.freelancer, clientTermsOp(c, abVault.contractId, euBusiness.contractId, euTerms));
   const vatHeld = async () => {
@@ -414,7 +415,7 @@ async function main(): Promise<void> {
   const cbInbox = await c.deployInbox(k.keeper, inboxHash, cbVault.contractId);
   const cbProposed = await c.send(k.freelancer, c.proposeTokenOp(cbVault.contractId, cbToken));
   const cbProposedAt = Date.now();
-  const cbNotYet = await expectRefusal(() => c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: cbVault.contractId, token: cbToken, amount: parseAmount('121'), reference: invoiceReference('INV-CB-0') })), 'TokenNotAccepted');
+  const cbNotYet = await expectRefusal(() => c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: cbVault.contractId, token: cbToken, amount: parseAmount('121'), reference: invoiceReference('INV-CB-0'), payment: newPaymentId(), validUntil: paymentDeadline() })), 'TokenNotAccepted');
   steps.push({
     step: 'Public money: a vault proposes accepting KCB, a test digital dollar issued like a central bank\'s (authorization required, freeze and clawback enabled); before the 2-minute notice a payment in it is refused',
     ok: (await c.pendingToken(cbVault.contractId))?.token === cbToken && !(await c.accepts(cbVault.contractId, cbToken)),
@@ -611,8 +612,10 @@ async function main(): Promise<void> {
 
   const due = await c.dueDate(vault.contractId, pid);
   const waitMs = Number(due) * 1000 - Date.now() + 15_000;
-  log(`waiting ${Math.ceil(waitMs / 1000)} s for the due date`);
-  if (waitMs > 0) await sleep(waitMs);
+  if (waitMs > 0) {
+    log(`waiting ${Math.ceil(waitMs / 1000)} s for the due date`);
+    await sleep(waitMs);
+  }
 
   log('release after the due date');
   const before = await c.balance(token, k.freelancer.publicKey());
@@ -714,7 +717,7 @@ async function main(): Promise<void> {
     });
     const g = parseAmount(amount);
     const q = await c.quote(v.contractId, g);
-    const sent = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: v.contractId, token, amount: g, reference: invoiceReference(`INV-${pack.toUpperCase()}-001`) }));
+    const sent = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: v.contractId, token, amount: g, reference: invoiceReference(`INV-${pack.toUpperCase()}-001`), payment: newPaymentId(), validUntil: paymentDeadline() }));
     const held = await c.balance(token, v.contractId);
     steps.push({
       step: `${label}: ${amount} KUSD paid through the same Router`,
@@ -732,12 +735,56 @@ async function main(): Promise<void> {
   const thGross = parseAmount('1100');
   const thQuote = await c.quote(thVault.contractId, thGross);
   const thHeld = await c.balance(token, thVault.contractId);
-  const thPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: thVault.contractId, token, amount: thGross, reference: invoiceReference('INV-TH-001') }));
+  const thPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: thVault.contractId, token, amount: thGross, reference: invoiceReference('INV-TH-001'), payment: newPaymentId(), validUntil: paymentDeadline() }));
   steps.push({
     step: 'After the change time the same vault charges 10% VAT on its own, with no new signature',
     ok: thQuote.vat === parseAmount('100') && (await c.balance(token, thVault.contractId)) - thHeld === thQuote.reserve,
     tx: thPaid.hash,
     detail: `1,100 KUSD: net ${formatAmount(thQuote.net)}, VAT ${formatAmount(thQuote.vat)}, income tax reserve ${formatAmount(thQuote.reserve - thQuote.vat)}`,
+  });
+
+  // Duplicate payments: a retry of the same payment operation moves nothing; an invoice can still be
+  // paid in parts, each part its own operation, up to what its owner authorized.
+  log('the same payment operation retried, and an invoice paid in parts');
+  const opId = newPaymentId();
+  const opUntil = paymentDeadline();
+  const retryArgs = { from: k.client.publicKey(), vault: thVault.contractId, token, amount: parseAmount('110'), reference: invoiceReference('INV-TH-002'), payment: opId, validUntil: opUntil };
+  const retryHeld = await c.balance(token, thVault.contractId);
+  const retryQuote = await c.quote(thVault.contractId, parseAmount('110'));
+  const firstTry = await c.send(k.client, c.payOp(router.contractId, retryArgs));
+  const afterFirst = await c.balance(token, thVault.contractId);
+  const retried = await expectRefusal(() => c.send(k.client, c.payOp(router.contractId, retryArgs)), 'PaymentAlreadyProcessed');
+  steps.push({
+    step: 'The client retries a payment that already went through (same operation id): the vault refuses it and nothing moves',
+    ok: afterFirst - retryHeld === retryQuote.reserve && (await c.balance(token, thVault.contractId)) === afterFirst && retried.includes('#44') && (await c.paymentProcessed(thVault.contractId, k.client.publicKey(), opId)),
+    tx: firstTry.hash,
+    detail: `first payment reserve ${formatAmount(retryQuote.reserve)}; retry refused: ${retried}`,
+  });
+  // Someone else uses the id of the client's next payment first: it is theirs, not the client's.
+  const taken = newPaymentId();
+  const takenUntil = paymentDeadline();
+  const line = { vault: thVault.contractId, token, payment: taken, validUntil: takenUntil };
+  await c.send(k.freelancer, c.payOp(router.contractId, { ...line, from: k.freelancer.publicKey(), amount: 1n, reference: invoiceReference('DUST') }));
+  const notBlocked = await c.send(k.client, c.payOp(router.contractId, { ...line, from: k.client.publicKey(), amount: parseAmount('110'), reference: invoiceReference('INV-TH-004') }));
+  steps.push({
+    step: 'Another wallet uses the operation id of the client first: the client still pays (an operation belongs to its payer)',
+    ok: await c.paymentProcessed(thVault.contractId, k.client.publicKey(), taken),
+    tx: notBlocked.hash,
+    detail: 'one unit from another wallet with the same id, then 110 KUSD from the client',
+  });
+  const partsRef = invoiceReference('INV-TH-003');
+  const authorized = await c.send(k.freelancer, c.authorizeInvoiceOp(thVault.contractId, partsRef, { token, outstanding: parseAmount('220'), validUntil: paymentDeadline(86_400) }));
+  const part = (amount: bigint) => c.payOp(router.contractId, { from: k.client.publicKey(), vault: thVault.contractId, token, amount, reference: partsRef, payment: newPaymentId(), validUntil: paymentDeadline() });
+  const part1 = await c.send(k.client, part(parseAmount('120')));
+  const dueAfter1 = await c.invoiceDue(thVault.contractId, partsRef);
+  const part2 = await c.send(k.client, part(parseAmount('100')));
+  const dueAfter2 = await c.invoiceDue(thVault.contractId, partsRef);
+  const over = await expectRefusal(() => c.send(k.client, part(parseAmount('1'))), 'InvoiceOverpaid');
+  steps.push({
+    step: 'An invoice of 220 KUSD paid in two parts by two operations; a third payment above what is due is refused',
+    ok: dueAfter1?.outstanding === parseAmount('100') && dueAfter2?.outstanding === 0n && over.includes('#47'),
+    tx: part2.hash,
+    detail: `authorized in ${authorized.hash}; part 1 ${part1.hash}, outstanding ${formatAmount(dueAfter1?.outstanding ?? -1n)}; part 2 outstanding ${formatAmount(dueAfter2?.outstanding ?? -1n)}; ${over}`,
   });
 
   // A platform's payout run: one signature pays two freelancers, each split by their own vault.
@@ -755,8 +802,8 @@ async function main(): Promise<void> {
       from: k.client.publicKey(),
       token,
       payouts: [
-        { vault: vault.contractId, amount: parseAmount('121'), reference: invoiceReference('RUN-1-ES') },
-        { vault: thVault.contractId, amount: parseAmount('110'), reference: invoiceReference('RUN-1-TH') },
+        { vault: vault.contractId, amount: parseAmount('121'), reference: invoiceReference('RUN-1-ES'), payment: newPaymentId(), validUntil: paymentDeadline() },
+        { vault: thVault.contractId, amount: parseAmount('110'), reference: invoiceReference('RUN-1-TH'), payment: newPaymentId(), validUntil: paymentDeadline() },
       ],
     }),
   );
@@ -774,7 +821,7 @@ async function main(): Promise<void> {
     await sleep(moveWait);
   }
   const esQuote = await c.quote(vault.contractId, parseAmount('1220'));
-  const esPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: parseAmount('1220'), reference: invoiceReference('INV-2027-002') }));
+  const esPaid = await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: vault.contractId, token, amount: parseAmount('1220'), reference: invoiceReference('INV-2027-002'), payment: newPaymentId(), validUntil: paymentDeadline() }));
   steps.push({
     step: 'After the legal date the Spanish vault charges 22% on its own: the owner signed nothing',
     ok: esQuote.vat === parseAmount('220') && esQuote.parts[0] === parseAmount('200'),
@@ -797,7 +844,7 @@ async function main(): Promise<void> {
     if (wait > 0) await sleep(wait);
     log('euro reserve: payment in KUSD, keeper converts the reserve to KEUR');
     try {
-      await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: euro.vault, token, amount: parseAmount('1210'), reference: invoiceReference('INV-EUR-001') }));
+      await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: euro.vault, token, amount: parseAmount('1210'), reference: invoiceReference('INV-EUR-001'), payment: newPaymentId(), validUntil: paymentDeadline() }));
       const pidE = await c.currentPeriod(euro.vault);
       // The swap goes through Soroswap's shared testnet router: a ledger that changes the pool between
       // simulation and inclusion fails the transaction, so try once more with a fresh simulation.
@@ -829,7 +876,7 @@ async function main(): Promise<void> {
     if (wait > 0) await sleep(wait);
     log('yield: payment in XLM, keeper lends half of the reserve to Blend, owner stops the strategy');
     try {
-      await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: blend.vault, token: blend.xlm, amount: parseAmount('1210'), reference: invoiceReference('INV-XLM-001') }));
+      await c.send(k.client, c.payOp(router.contractId, { from: k.client.publicKey(), vault: blend.vault, token: blend.xlm, amount: parseAmount('1210'), reference: invoiceReference('INV-XLM-001'), payment: newPaymentId(), validUntil: paymentDeadline() }));
       const inv = await c.send(k.keeper, c.investOp(blend.vault));
       const lent = await c.position(blend.vault, blend.xlm);
       const atBlend = scValToNative(await c.read(blend.adapter, 'balance')) as bigint;

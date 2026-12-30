@@ -57,7 +57,14 @@ fn a_token_with_hooks_cannot_re_enter_the_vault() {
     let before = w.snapshot(q);
     assert!(w
         .v
-        .try_receive(&w.payer, &w.token, &(121 * UNIT), &w.reference(2))
+        .try_receive(
+            &w.payer,
+            &w.token,
+            &(121 * UNIT),
+            &w.reference(2),
+            &kyros_test_suites::next_payment(&w.e),
+            &(w.e.ledger().timestamp() + 3600)
+        )
         .is_err());
     assert_eq!(w.snapshot(q), before);
 }
@@ -171,6 +178,8 @@ fn a_large_reserve_converts_into_an_18_decimal_currency() {
         &usdc,
         &gross,
         &soroban_sdk::BytesN::from_array(&e, &[1; 32]),
+        &kyros_test_suites::next_payment(&v.env),
+        &(v.env.ledger().timestamp() + 3600),
     );
     let q = v.current_period();
     let out = v.convert(&q);

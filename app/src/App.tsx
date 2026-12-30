@@ -1,6 +1,21 @@
+import { TaxProfile } from './screens/TaxProfile';
+import { Books } from './screens/Books';
+import { GermanBooks } from './screens/BooksDe';
+import { GermanVat } from './screens/VatDe';
+import { Crypto } from './screens/Crypto';
+import { Family } from './screens/Family';
+import { Foral } from './screens/Foral';
+import { Filings } from './screens/Filings';
+import { Objective } from './screens/Objective';
+import { Residence } from './screens/Residence';
+import { Contributions } from './screens/Contributions';
+import { Trade } from './screens/Trade';
+import { Insurance } from './screens/Insurance';
+import { Household } from './screens/Household';
+import { Quarters } from './screens/Quarters';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Chain } from './chain';
-import { loadConfig, type AppConfig } from './config';
+import { isMainnet, loadConfig, type AppConfig } from './config';
 import { applyReadyCorrections, finishMove, freshVault, refreshOutside, learnAbroadPayers, runDueScheduled, savedVault, saveVault, snapshot, sweepInbox, type Snapshot, type VaultInfo } from './kyros';
 import { countryName } from './packs';
 import { AppCtx, type Ctx, type Screen } from './ui';
@@ -30,7 +45,7 @@ const PayLink = lazy(() => import('./screens/PayLink').then((m) => ({ default: m
 import type { Wallet } from './wallet/types';
 import { getLang, setLang as applyLang, t, type Lang } from './i18n';
 import { Logo } from './brand';
-import { parsePayLink } from 'kyros-sdk';
+import { parsePayLink } from 'kyros';
 
 export default function App() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
@@ -48,8 +63,9 @@ export default function App() {
   useEffect(() => {
     loadConfig()
       .then((c) => {
-        setCfg(c);
+        // Refused configurations stop here: nothing of the app runs with them.
         setChain(new Chain(c));
+        setCfg(c);
       })
       .catch((e: Error) => setCfgError(e.message));
   }, []);
@@ -69,7 +85,7 @@ export default function App() {
       setWallet(f.fixtureWallet);
       if (fixture === 'start') return;
       setVault(f.fixtureVault());
-      const snap = f.fixtureSnapshot(pack, await loadHolidays('es'));
+      const snap = await f.fixtureSnapshot(pack, await loadHolidays('es'));
       if (!fixture.startsWith('loading')) setSnap(fixture.startsWith('empty') ? f.emptySnapshot(snap) : snap);
       const screen = fixture.replace(/^(empty|loading)-?/, '');
       if (screen) setScreen(screen as Screen);
@@ -81,7 +97,8 @@ export default function App() {
     if (location.hash === '#ui-test' && !wallet)
       setWallet({
         kind: 'passkey',
-        address: 'CUITEST',
+        // A well-formed contract address that is nobody's: the tax service checks the owner it is given.
+        address: 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4',
         label: 'Test',
         signAndSend: async () => {
           throw new Error('wallet de prueba: no firma');
@@ -160,7 +177,7 @@ export default function App() {
       <main className="phone">
         <div className="content">
           <Logo />
-          <p>{cfgError}</p>
+          <p data-testid="config-error">{cfgError}</p>
         </div>
       </main>
     );
@@ -220,12 +237,27 @@ export default function App() {
   else if (screen === 'fixed') page = <FixedFee />;
   else if (screen === 'payout') page = <Payout />;
   else if (screen === 'public') page = <PublicMoney />;
+  else if (screen === 'profile') page = <TaxProfile />;
+  else if (screen === 'quarters') page = <Quarters />;
+  else if (screen === 'objective') page = <Objective />;
+  else if (screen === 'filings') page = <Filings />;
+  else if (screen === 'residence') page = <Residence />;
+  else if (screen === 'contributions') page = <Contributions />;
+  else if (screen === 'books') page = <Books />;
+  else if (screen === 'family') page = <Family />;
+  else if (screen === 'foral') page = <Foral />;
+  else if (screen === 'trade') page = <Trade />;
+  else if (screen === 'insurance') page = <Insurance />;
+  else if (screen === 'household-de') page = <Household />;
+  else if (screen === 'books-de') page = <GermanBooks />;
+  else if (screen === 'vat-de') page = <GermanVat />;
+  else if (screen === 'crypto') page = <Crypto />;
   else page = <Home />;
 
   return (
     <AppCtx.Provider value={ctx}>
       <main className="phone">
-        <p className="testnet" role="status">{t('testnetBanner')}</p>
+        <p className="testnet" role="status" data-testid="network">{t(isMainnet(chain.cfg) ? 'mainnetBanner' : 'testnetBanner')}</p>
         <Suspense fallback={<div className="content" aria-busy="true" />}>{page}</Suspense>
       </main>
       {busy && (

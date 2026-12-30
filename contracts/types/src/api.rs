@@ -23,8 +23,17 @@ pub trait VaultApi {
     /// A token the vault will accept once its notice has passed, if any.
     fn pending_token(e: Env) -> Option<PendingToken>;
     /// Pulls `gross` of `token` from `from`: the net amount to the payout address, the
-    /// reserve to the vault, booked to the current period.
-    fn receive(e: Env, from: Address, token: Address, gross: i128, reference: BytesN<32>) -> Split;
+    /// reserve to the vault, booked to the current period. `reference` is the invoice (several
+    /// payments may settle it); `payment` the operation, counted once until `valid_until`.
+    fn receive(
+        e: Env,
+        from: Address,
+        token: Address,
+        gross: i128,
+        reference: BytesN<32>,
+        payment: BytesN<32>,
+        valid_until: u64,
+    ) -> Split;
     /// Seconds a change to the vault waits before it takes effect.
     fn notice_secs(e: Env) -> u64;
     /// The terms registered for an invoice reference, if any.

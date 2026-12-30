@@ -5,10 +5,13 @@
  * day. Another calendar: a new vault, and the same payment address moves to
  * it; the earlier vault keeps its reserve for the earlier country's taxes.
  */
-import { useEffect, useMemo, useState } from 'react';
-import type { RulePack } from 'kyros-sdk';
+import { LaunchNotice } from '../LaunchNotice';
+import { ProfileForm } from '../ProfileForm';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RulePack } from 'kyros';
 import { cancelMove, canSignMove, currentVault, keepMove, planMove, signMove, viewPrevious, type PendingMove, type Plan, type VaultInfo } from '../kyros';
 import { countries, countryName, loadPack } from '../packs';
+import { useEngine } from '../useEngine';
 import { fmtDate, locale, t } from '../i18n';
 import { Button, pct, prefill, Tabs, Top, useApp } from '../ui';
 
@@ -24,7 +27,7 @@ export function noticeWords(secs: number): string {
 
 export function Move() {
   const { vault, snap, chain, wallet, run, go, setVault, lang } = useApp();
-  const all = useMemo(countries, [lang]);
+  const all = useEngine(countries, [lang]).data ?? [];
   const today = new Date().toISOString().slice(0, 10);
   const current = vault?.answers.packId ?? '';
   const [packId, setPackId] = useState(() => prefill.move?.country.toLowerCase() ?? all.find((c) => c.id !== current)?.id ?? 'pt');
@@ -33,21 +36,38 @@ export function Move() {
   const [region, setRegion] = useState<string | undefined>(undefined);
   const [res, setRes] = useState<{ move: PendingMove; plan: Plan; steps: string[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // The new country's own questions: nothing from the old country's tax carries over.
+  const [there, setThere] = useState<Record<string, unknown>>({});
+  const [partialOk, setPartialOk] = useState(false);
+  useEffect(() => setThere({}), [packId, region]);
+  useEffect(() => setPartialOk(false), [res]);
   useEffect(() => {
     delete prefill.move;
   }, []);
   useEffect(() => {
-    loadPack(packId).then((p) => {
-      setPack(p);
-      setRegion(p.regions?.length ? p.regions[0].id : undefined);
-    });
+    loadPack(packId).then(
+      (p) => {
+        setPack(p);
+        setRegion(p.regions?.length ? p.regions[0].id : undefined);
+      },
+      (e) => setErr(String(e instanceof Error ? e.message : e)),
+    );
   }, [packId]);
+  // The app reads the vault again every few seconds, each time into new objects. The plan (and with it the
+  // form being filled in and the box already ticked) starts over only when something it depends on changes.
+  const facts = useRef({ vault, snap });
+  facts.current = { vault, snap };
+  const basis = useMemo(
+    () => (vault && snap ? JSON.stringify([vault.vault, vault.owner, vault.answers, vault.profile ?? vault.taxBasis?.request, vault.rule, vault.abroadInbox, snap.periodKind, snap.dues, !!snap.feed], (_, x: unknown) => (typeof x === 'bigint' ? `${x}n` : x)) : null),
+    [vault, snap],
+  );
   useEffect(() => {
     setRes(null);
     setErr(null);
-    if (!vault || !snap || !pack || packId === current || !date) return;
+    const { vault, snap } = facts.current;
+    if (!basis || !vault || !snap || !pack || packId === current || !date) return;
     let live = true;
-    planMove(chain, vault, snap, pack, region, date)
+    planMove(chain, vault, snap, pack, region, date, there)
       .then(({ move, plan }) => {
         if (!live) return;
         const name = countryName(pack.country);
@@ -63,12 +83,15 @@ export function Move() {
     return () => {
       live = false;
     };
-  }, [vault, snap, pack, packId, region, date, chain, current]);
+  }, [basis, pack, packId, region, date, chain, current, there]);
   if (!vault || !wallet) return null;
   const name = pack ? countryName(pack.country) : '';
   const cur = countryName(current.toUpperCase());
   const m = res?.move;
   const now = m ? canSignMove(m) : false;
+  const preview = res?.plan.preview ?? null;
+  // Only a split the service can back in full is signed; a provisional figure never configures one.
+  const backed = !!preview && (preview.blocked.length === 0 || partialOk);
   return (
     <>
       <div className="content" style={{ paddingBottom: 90 }}>
@@ -119,16 +142,35 @@ export function Move() {
                 <li key={s}>{s}</li>
               ))}
             </ol>
-            <p className="tiny muted">{t('moveTestnetDest')}</p>
+            <p className="tiny muted">{t(chain.cfg.network === 'mainnet' ? 'mainnetDestination' : 'moveTestnetDest')}</p>
           </section>
         )}
+        {res && (!preview || preview.blocked.length > 0) && (
+          <div className="card warn" data-testid="move-blocked">
+            <p className="small" style={{ fontWeight: 600 }}>{preview ? t('planBlocked') : t('planNothing')}</p>
+            <p className="tiny">{t('planBlockedSub')}</p>
+            {(preview?.blocked ?? []).map((b) => (
+              <p className="tiny" key={b.part}>
+                <b>{b.part === 'vat' ? t('vat') : t('incomeReserveShort')}</b>: {b.reason}
+              </p>
+            ))}
+            {preview && (
+              <label className="row small">
+                <input type="checkbox" data-testid="move-partial" checked={partialOk} onChange={(e) => setPartialOk(e.target.checked)} />
+                <span className="grow">{t('planConfirmPartial')}</span>
+              </label>
+            )}
+          </div>
+        )}
+        {res && <LaunchNotice assessment={res.plan.assessment} instruction={res.plan.preview} />}
+        {res && pack && <ProfileForm pack={pack} assessment={res.plan.assessment} profile={there} onApply={setThere} />}
         <Button
           testid="move-sign"
-          disabled={!m}
+          disabled={!m || !backed}
           onClick={() =>
             m &&
             run(t('moveSigning'), async (step) => {
-              const next = now ? await signMove(chain, wallet, vault, m, step) : keepMove(vault, m);
+              const next = now ? await signMove(chain, wallet, vault, m, step, undefined, { partial: partialOk }) : keepMove(vault, m);
               setVault(next);
             })
           }

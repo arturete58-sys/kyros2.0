@@ -42,7 +42,7 @@ An API that charges per request through x402 sets the user's **payment address**
 KEEPER_SECRET=S... npx kyros-keeper --network testnet --watch <inbox>:<usdc-token>
 ```
 
-The `@kyros/x402` plugin prices each request with the buyer's VAT. It reads the buyer's country from `X-Buyer-Country` and from the CDN (Cloudflare, Vercel, CloudFront); when the two disagree it takes neither and charges the seller's own rate, so a buyer cannot declare another country to pay less. A VAT number removes the VAT (reverse charge) only if it is well formed and, when the seller passes `verifyVatId` (for example a VIES lookup), only if that check accepts it.
+The `@kyros/x402` plugin prices each request with the buyer's VAT. It reads the buyer's country from `X-Buyer-Country` and from the CDN (Cloudflare, Vercel, CloudFront); when the two disagree it takes neither and charges the seller's own rate, so a buyer cannot declare another country to pay less. A VAT number removes the VAT (reverse charge) only when the seller passes `verifyVatId` (for example a VIES lookup, or the Kyros service's `POST /v1/vat/vies`) and that check accepts it; without a check, or when VIES cannot be reached, the VAT is charged. The SDK's `x402Vat` and `clientTerms` do the same: only a buyer with `vatIdChecked: true` gets the reverse charge.
 
 ## People paid by the Stellar ecosystem
 

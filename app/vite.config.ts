@@ -59,6 +59,8 @@ export default defineConfig({
   resolve: {
     alias: {
       'kyros-sdk': here('../sdk/src/index.ts'),
+      // What the screens import: the SDK and the client of the tax engine's API (src/tax-service.ts).
+      kyros: here('./src/lib.ts'),
       // The SDK reads rule packs from disk only in Node; the app imports them as JSON.
       'node:fs': here('./src/stubs/node.ts'),
       'node:path': here('./src/stubs/node.ts'),

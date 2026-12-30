@@ -1,0 +1,38 @@
+{
+  "id": "xx",
+  "country": "XX",
+  "name": "Example country (fictional figures, for tests and integrators)",
+  "version": "2026.1",
+  "reviewed": "2026-12-01",
+  "currency": "EUR",
+  "vatName": "VAT",
+  "vatRates": [
+    { "from": "2020-01-01", "rates": { "standard": 2000, "reduced": 1000 } },
+    { "from": "2027-07-01", "rates": { "standard": 2200, "reduced": 1000 } },
+    { "from": "2028-01-01", "rates": { "standard": 2400, "reduced": 1000 }, "proposed": true, "note": "Announced, not law" }
+  ],
+  "calendar": {
+    "period": "Quarter",
+    "vat": { "monthsAfter": 0, "day": 20, "except": { "periodEndMonth": 12, "monthsAfter": 0, "day": 30 } },
+    "income": { "date": "06-30", "yearsAfter": 1 },
+    "workdays": { "rule": "next", "closed": ["sat", "sun"], "verified": false, "note": "Fictional: a deadline on a weekend moves to the next working day." },
+    "note": "Fictional calendar: quarterly VAT on the 20th of the month after the quarter (30 January for the fourth quarter); income tax on 30 June of the next year."
+  },
+  "presets": [
+    {
+      "id": "standard",
+      "label": "Services at the standard rate",
+      "vatBps": 2000,
+      "vatRate": "standard",
+      "buckets": [{ "name": "income", "bps": 2000, "label": "Income tax" }]
+    },
+    {
+      "id": "reduced",
+      "label": "Services at the reduced rate",
+      "vatBps": 1000,
+      "vatRate": "reduced",
+      "buckets": [{ "name": "income", "bps": 1500, "label": "Income tax" }, { "name": "social", "bps": 500, "label": "Social contributions" }],
+      "covers": ["incomeTax", "social"]
+    }
+  ]
+}

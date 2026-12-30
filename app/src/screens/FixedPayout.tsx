@@ -5,10 +5,11 @@
  * - the payout address: where the net amount and whatever the vault returns
  *   go, if not the wallet that signs.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEngine } from '../useEngine';
 import { StrKey } from '@stellar/stellar-sdk';
-import { normalizeAmount, fixedFeeSuggestion, monthsIn, type PeriodKind } from 'kyros-sdk';
-import { cancelPending, money, perUnit, proposeFixedFee, proposePayout, rememberMine, units } from '../kyros';
+import { normalizeAmount, fixedFeeSuggestion, monthsIn, type PeriodKind } from 'kyros';
+import { cancelPending, money, perUnit, proposeFixedFee, proposePayout, rememberMine, units, proposeTaxRule } from '../kyros';
 import { fmtDateTime, fmtNumber, t, type Key } from '../i18n';
 import { Button, pct, Tabs, Top, TxLink, useApp } from '../ui';
 import { noticeWords } from './Move';
@@ -23,7 +24,7 @@ export function periodWord(k: PeriodKind | null): string {
 }
 
 export function FixedFee() {
-  const { vault, snap, chain, wallet, run, go, refresh } = useApp();
+  const { vault, snap, chain, wallet, run, go, refresh, setVault } = useApp();
   const pack = snap?.pack ?? null;
   const kind = snap?.periodKind ?? null;
   // The fee is set aside in the token in the tax's currency when the vault takes it, else in dollars.
@@ -31,16 +32,18 @@ export function FixedFee() {
   const token = pack?.currency === 'EUR' || !chain.dollarTokens.length ? eur : chain.dollarTokens[0];
   const code = token === eur ? 'EURC' : 'USDC';
   const sameCurrency = !!pack && perUnit(chain, token, pack.currency)?.preferred === true;
-  const suggestion = useMemo(() => {
-    if (!vault || !pack || pack.id !== vault.answers.packId) return undefined;
-    try {
-      return fixedFeeSuggestion(pack, vault.presetId, snap?.rule ?? vault.rule, { revenue: vault.answers.revenue, activity: vault.answers.activity, region: vault.answers.region });
-    } catch {
-      return undefined;
-    }
-  }, [vault, pack, snap]);
+  const suggestion = useEngine(
+    () => (!vault || !pack || pack.id !== vault.answers.packId ? null : fixedFeeSuggestion(pack, vault.presetId, snap?.rule ?? vault.rule, { revenue: vault.answers.revenue, activity: vault.answers.activity, region: vault.answers.region }, (vault.profile ?? vault.taxBasis?.request))),
+    [vault, pack, snap],
+  ).data;
   const current = (snap?.fixed ?? []).find((f) => f.bucket === 'social');
-  const [monthly, setMonthly] = useState(() => (current && kind ? String(units(current.amount) / monthsIn(kind)) : suggestion && sameCurrency ? String(suggestion.monthly) : ''));
+  const [monthly, setMonthly] = useState(() => (current && kind ? String(units(current.amount) / monthsIn(kind)) : ''));
+  // The engine's suggestion arrives after the first render: it fills an empty field the user has not entered yet.
+  // Once they have, it stays theirs: a late suggestion would mix with what they type, or come back after they clear it.
+  const theirs = useRef(false);
+  useEffect(() => {
+    if (!theirs.current && !current && suggestion && sameCurrency) setMonthly((m) => m || String(suggestion.monthly));
+  }, [suggestion, sameCurrency, current]);
   const [hash, setHash] = useState<string | null>(null);
   if (!vault || !wallet || !snap) return null;
   const value = Number(normalizeAmount(monthly) ?? '0') || 0;
@@ -81,7 +84,7 @@ export function FixedFee() {
           )}
           <div className="field">
             <label htmlFor="fixed-monthly">{t('fixedMonthly', { cur: code })}</label>
-            <input id="fixed-monthly" data-testid="fixed-monthly" className="input" inputMode="decimal" value={monthly} onChange={(e) => setMonthly(e.target.value.replace(/[^\d.,]/g, ''))} />
+            <input id="fixed-monthly" data-testid="fixed-monthly" className="input" inputMode="decimal" value={monthly} onFocus={() => (theirs.current = true)} onChange={(e) => setMonthly(e.target.value.replace(/[^\d.,]/g, ''))} />
             {!sameCurrency && pack && <span className="tiny muted">{t('fixedCurrency', { cur: code, local: pack.currency })}</span>}
             {value > 0 && kind && kind.kind !== 'Month' && <span className="tiny muted">{t('fixedPerPeriod', { amount: `${fmtNumber(perPeriod, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${code}`, period: word })}</span>}
           </div>
@@ -94,7 +97,9 @@ export function FixedFee() {
               onClick={() =>
                 run(t('fixedSigning'), async () => {
                   setHash(await proposeFixedFee(chain, wallet, vault, snap, value, token));
-                  if (suggestion?.inReserve && suggestion.proposal) rememberMine(vault, await wallet.signAndSend(chain.client.proposeRuleOp(vault.vault, suggestion.proposal)));
+                  // The contributions now leave the vault as a fixed fee: the service sizes the reserve without them.
+                  if (suggestion?.inReserve && suggestion.proposal && (vault.profile ?? vault.taxBasis?.request))
+                    setVault((await proposeTaxRule(chain, wallet, vault, { socialPaidSeparately: true, ...(sameCurrency ? { fixedSocial: Math.round(value * 12 * 100) / 100 } : {}) })).vault);
                   await refresh();
                 })
               }

@@ -97,11 +97,11 @@ test('a payout run is one pay_many call with each vault, amount and reference', 
   const router = StrKey.encodeContract(Buffer.alloc(32, 1));
   const v1 = StrKey.encodeContract(Buffer.alloc(32, 2));
   const v2 = StrKey.encodeContract(Buffer.alloc(32, 3));
-  const op = c.payManyOp(router, { from: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', token: v1, payouts: [{ vault: v1, amount: 5n, reference: new Uint8Array(32) }, { vault: v2, amount: 7n, reference: new Uint8Array(32).fill(9) }] });
+  const op = c.payManyOp(router, { from: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN', token: v1, payouts: [{ vault: v1, amount: 5n, reference: new Uint8Array(32), payment: new Uint8Array(32).fill(1), validUntil: 1_900_000_000n }, { vault: v2, amount: 7n, reference: new Uint8Array(32).fill(9), payment: new Uint8Array(32).fill(2), validUntil: 1_900_000_000n }] });
   const call = op.body().invokeHostFunctionOp().hostFunction().invokeContract();
   assert.equal(call.functionName().toString(), 'pay_many');
-  const payouts = scValToNative(call.args()[2]) as { vault: string; gross: bigint; reference: Buffer }[];
-  assert.deepEqual(payouts.map((p) => [p.vault, p.gross, p.reference[0]]), [[v1, 5n, 0], [v2, 7n, 9]]);
+  const payouts = scValToNative(call.args()[2]) as { vault: string; gross: bigint; reference: Buffer; payment: Buffer; valid_until: bigint }[];
+  assert.deepEqual(payouts.map((p) => [p.vault, p.gross, p.reference[0], p.payment[0], p.valid_until]), [[v1, 5n, 0, 1, 1_900_000_000n], [v2, 7n, 9, 2, 1_900_000_000n]]);
 });
 
 test('mainnet chains: Circle\'s native USDC and CCTP V2 on each, one domain per chain', async () => {

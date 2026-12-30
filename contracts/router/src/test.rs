@@ -85,6 +85,8 @@ fn the_router_splits_inside_the_payers_transaction() {
         &w.token,
         &(1_210 * UNIT),
         &reference,
+        &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.router.env),
+        &(w.router.env.ledger().timestamp() + 3600),
     );
     // The payer authorized one tree: the router call, and through it both transfers.
     let auths = w.e.auths();
@@ -157,7 +159,15 @@ fn a_router_payment_without_the_payers_signature_fails() {
     let reference = BytesN::from_array(&w.e, &[1; 32]);
     assert!(w
         .router
-        .try_pay(&w.payer, &w.vault.address, &w.token, &UNIT, &reference)
+        .try_pay(
+            &w.payer,
+            &w.vault.address,
+            &w.token,
+            &UNIT,
+            &reference,
+            &<soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.e),
+            &(w.e.ledger().timestamp() + 3600)
+        )
         .is_err());
     assert_eq!(bal(&w, &w.owner), 0);
 }
@@ -302,11 +312,19 @@ fn a_platform_pays_many_freelancers_in_one_call() {
                 vault: w.vault.address.clone(),
                 gross: 1_210 * UNIT,
                 reference: r.clone(),
+                payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(
+                    &w.e,
+                ),
+                valid_until: w.e.ledger().timestamp() + 3600,
             },
             Payout {
                 vault: other.address.clone(),
                 gross: 1_000 * UNIT,
                 reference: r,
+                payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(
+                    &w.e,
+                ),
+                valid_until: w.e.ledger().timestamp() + 3600,
             },
         ],
     );
@@ -350,11 +368,19 @@ fn a_batch_is_all_or_nothing() {
                 vault: w.vault.address.clone(),
                 gross: 121 * UNIT,
                 reference: r.clone(),
+                payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(
+                    &w.e,
+                ),
+                valid_until: w.e.ledger().timestamp() + 3600,
             },
             Payout {
                 vault: picky,
                 gross: 100 * UNIT,
                 reference: r,
+                payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(
+                    &w.e,
+                ),
+                valid_until: w.e.ledger().timestamp() + 3600,
             },
         ],
     );
@@ -489,6 +515,8 @@ fn run_cost(n: u32, extra: usize) -> (u32, u32, u32, u32, i64) {
             vault: v,
             gross: 1_210 * UNIT,
             reference: BytesN::from_array(&w.e, &[1; 32]),
+            payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.e),
+            valid_until: w.e.ledger().timestamp() + 3600,
         });
     }
     w.e.cost_estimate().budget().reset_unlimited();
@@ -543,6 +571,8 @@ fn a_full_payout_run_fits_in_one_transaction() {
             vault: v,
             gross: 1_210 * UNIT,
             reference: BytesN::from_array(&w.e, &[1; 32]),
+            payment: <soroban_sdk::BytesN<32> as soroban_sdk::testutils::BytesN<32>>::random(&w.e),
+            valid_until: w.e.ledger().timestamp() + 3600,
         });
     }
     w.e.cost_estimate().budget().reset_unlimited();
@@ -554,4 +584,59 @@ fn a_full_payout_run_fits_in_one_transaction() {
         "{} B",
         r.contract_events_size_bytes
     );
+}
+
+#[test]
+fn a_router_payment_retried_with_the_same_operation_is_paid_once() {
+    let w = world();
+    let reference = BytesN::from_array(&w.e, &[1; 32]);
+    let payment = BytesN::from_array(&w.e, &[2; 32]);
+    let until = w.e.ledger().timestamp() + 600;
+    let gross = 1_210 * UNIT;
+    w.router.pay(
+        &w.payer,
+        &w.vault.address,
+        &w.token,
+        &gross,
+        &reference,
+        &payment,
+        &until,
+    );
+    let after = bal(&w, &w.payer);
+    // The wallet timed out and retries: refused, nothing paid twice.
+    assert!(w
+        .router
+        .try_pay(
+            &w.payer,
+            &w.vault.address,
+            &w.token,
+            &gross,
+            &reference,
+            &payment,
+            &until
+        )
+        .is_err());
+    assert_eq!(bal(&w, &w.payer), after);
+    assert_eq!(bal(&w, &w.payer), 10_000 * UNIT - gross);
+}
+
+#[test]
+fn a_batch_repeating_an_operation_pays_nothing() {
+    let w = world();
+    let r = BytesN::from_array(&w.e, &[1; 32]);
+    let p = BytesN::from_array(&w.e, &[3; 32]);
+    let until = w.e.ledger().timestamp() + 600;
+    let one = Payout {
+        vault: w.vault.address.clone(),
+        gross: 100 * UNIT,
+        reference: r,
+        payment: p,
+        valid_until: until,
+    };
+    let before = bal(&w, &w.payer);
+    assert!(w
+        .router
+        .try_pay_many(&w.payer, &w.token, &vec![&w.e, one.clone(), one])
+        .is_err());
+    assert_eq!(bal(&w, &w.payer), before);
 }
