@@ -50,10 +50,11 @@ test('Spain: with questions open it never says it is the best option; a new acti
 
 test('Spain: a parent alone is asked about the joint return with the children, 597.70', async ({ page }) => {
   await open(page, spain({ household: { you: { age: 40 }, descendants: [{ age: 8, shared: false }], ascendants: [], joint: { mode: 'individual' } } }));
-  await ask(page, 'es-joint').locator('summary').click({ timeout: 30_000 });
-  for (const [k, v] of [['married', 'No'], ['childrenWithYou', 'Sí'], ['livesWithOtherParent', 'No'], ['childrenNoIncome', 'Sí']]) await page.getByTestId(`im-q-es-joint-${k}`).getByRole('button', { name: v }).click();
-  await page.getByTestId('im-q-es-joint-send').click();
-  await expect(page.getByTestId('im-p-es-joint-eur')).toContainText('597,70', { timeout: 30_000 });
+  const q = page.getByTestId('im-questions').locator('details').filter({ hasText: 'monoparental' }).first();
+  await q.locator('summary').click({ timeout: 30_000 });
+  for (const [k, v] of [['married', 'No'], ['childrenWithYou', 'Sí'], ['livesWithOtherParent', 'No'], ['childrenNoIncome', 'Sí']]) await q.locator(`[data-testid$="-${k}"]`).getByRole('button', { name: v }).click();
+  await q.locator('[data-testid$="-send"]').click();
+  await expect(page.locator('section.card').filter({ hasText: 'monoparental' }).first()).toContainText('597,70', { timeout: 30_000 });
 });
 
 test('Spain: without the ages it recommends nothing and leads to the profile', async ({ page }) => {
