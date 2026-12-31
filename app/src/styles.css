@@ -174,7 +174,10 @@ b { font-weight: 600; }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label, label.tiny { font-size: 13px; color: var(--muted); font-weight: 500; display: flex; flex-direction: column; gap: 6px; }
-.input { background: var(--surface); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-field); padding: 13px 14px; font-size: 16px; width: 100%; color: var(--ink); transition: box-shadow 0.15s; font-variant-numeric: tabular-nums; }
+/* A label that holds a checkbox and its text: side by side, whatever it sits in. */
+label.row, .field label.row, label.card.row { flex-direction: row; align-items: center; }
+.input, .field input:not([type='checkbox']):not([type='radio']), .field select { background: var(--surface); border: 0; box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r-field); padding: 13px 14px; font-size: 16px; width: 100%; color: var(--ink); transition: box-shadow 0.15s; font-variant-numeric: tabular-nums; }
+.field .row select { width: auto; flex: 0 1 auto; margin-left: auto; }
 .input:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 50%, var(--muted)); }
 .input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: var(--r-field); }
 .input::placeholder { color: var(--faint); }

@@ -19,8 +19,12 @@ export interface Field {
   to?: string;
   prefix?: string;
   always?: boolean;
+  /** For a yes that says the rest is nothing: what the service takes for each thing left empty. */
+  none?: [string, unknown][];
   when?: (r: Row, f: YearForm) => boolean;
   rows?: Field[];
+  /** For `four`: the months it is asked by, in place of the four quarters. */
+  months?: number[];
 }
 export interface QuarterForm {
   revenue: string;
@@ -238,7 +242,7 @@ export function send(fields: Field[], r: Row, f: YearForm, q?: number): Record<s
     const v = r[x.k];
     if (x.type === 'rows') out[x.k] = ((v as Row[] | undefined) ?? []).map((y, i) => ({ id: `p${i + 1}`, ...send(x.rows!, y, f, q) }));
     else if (x.type === 'four') {
-      const each = [0, 1, 2, 3].map((i) => (String(v ?? '').split('|')[i] ?? '').trim());
+      const each = (x.months ?? [1, 2, 3, 4]).map((_, i) => (String(v ?? '').split('|')[i] ?? '').trim());
       if (each.every((s) => !s)) {
         if (!x.optional) throw new FormGap(x.k, q);
       } else out[x.k] = each.map((s) => (s ? toCents(s) ?? NaN : 0));

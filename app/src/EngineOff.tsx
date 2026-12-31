@@ -1,4 +1,6 @@
 import { t } from './i18n';
+import { TaxEngineUnavailable } from './tax-service';
+import { Technical } from './ui';
 
 /** Shown where a figure needs the tax engine and the engine does not answer. */
 export function EngineOff({ onRetry }: { onRetry?: () => void }) {
@@ -11,6 +13,17 @@ export function EngineOff({ onRetry }: { onRetry?: () => void }) {
           {t('taxEngineRetry')}
         </button>
       )}
+    </div>
+  );
+}
+
+/** A question the service did not answer: off for now, or refused with the data given. */
+export function AnswerError({ error, id }: { error: unknown; id: string }) {
+  if (error instanceof TaxEngineUnavailable) return <EngineOff />;
+  return (
+    <div className="card warn small" role="alert" data-testid={id}>
+      <p>{t('answerRefused')}</p>
+      <Technical lines={[error instanceof Error ? error.message : String(error)]} />
     </div>
   );
 }

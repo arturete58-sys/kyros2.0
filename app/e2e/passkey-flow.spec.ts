@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { exclusive, neverApplied } from '../src/exclusive';
+import { each, FR_ALONE, francePortugal, planFrom, PT_ALONE, VAT_ABOVE, write } from '../e2e-mainnet/france-portugal';
 
 /** A platform authenticator that answers every passkey prompt, as Face ID would. */
 async function virtualFaceId(page: Page) {
@@ -283,13 +284,13 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
   // Answers being typed survive the app's own refresh of the vault (every 15 s): the plan used to start
   // over with each one and empty the form, so a slow user, or a slow test, never got a split.
-  await page.getByTestId('q-lastYearTurnover').fill('59999');
+  await page.getByTestId('q-ptJustified').fill('59999');
   await page.waitForTimeout(20_000);
-  await expect(page.getByTestId('q-lastYearTurnover')).toHaveValue('59999', { timeout: 1_000 });
-  // Portugal asks its own questions; until its split can be backed, nothing is signed.
+  await expect(page.getByTestId('q-ptJustified')).toHaveValue('59999', { timeout: 1_000 });
+  // Portugal asks its own questions. This professional pays into a fund of their own, whose fee the service does not work out.
+  await write(page, { ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptScheme: 'pt-own-fund', ptOnAccount: 'pt-none', ...PT_ALONE });
   await answerProfile(page);
-  // Portugal's income tax and contributions are provisional in the pack (quarterly bases, first-year
-  // exemption, joint taxation): its income reserve cannot be backed, so the move is not signable...
+  // Without that fee the income reserve cannot be backed, so the move is not signable...
   await expect(page.getByTestId('move-blocked')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('move-sign')).toBeDisabled();
   // ...unless the user chooses to move with the verified part only (Portugal's 23 % VAT).
@@ -333,6 +334,14 @@ test('the user picks the language and it is remembered', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('lang')).toHaveValue('en');
   await expect(page.getByTestId('create-passkey')).toHaveText('Create my account with Face ID');
+});
+
+test('the privacy policy of the app says that the figures of each calculation go to the tax service', async ({ page }) => {
+  await page.goto('./');
+  const link = page.getByRole('link', { name: 'Privacidad' });
+  await page.goto(new URL((await link.getAttribute('href'))!, page.url()).href);
+  await expect(page.getByText('la app le envía los datos que ese cálculo necesita')).toBeVisible();
+  await expect(page.getByText('Nunca sale de tu dispositivo')).toHaveCount(0);
 });
 
 test('a client can pay a payment link from another chain with an EVM wallet', async ({ page }) => {
@@ -731,6 +740,70 @@ test('Germany: a couple with a salary signs once its contributions are said; wha
   await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
 });
 
+const planOf = (page: Page, country: string, o?: Parameters<typeof planFrom>[3]) => planFrom(enterWithoutNetwork, page, country, o);
+francePortugal(enterWithoutNetwork, settle);
+
+/** What each country asks a freelancer who charges its VAT, answered whole. */
+const NEW_USER: Record<string, (page: Page) => Promise<void>> = {
+  es: async (page) => {
+    await answerProfile(page);
+  },
+  de: async (page) => {
+    await write(page, { expenses: '6000', ...VAT_ABOVE, lastYearTurnover: '60000', activityStart: '2020-01-15', 'hh-age': '35', 'de-nokids': true, 'de-partner': 'none', otherIncome: '0', 'de-trade': 'no', 'de-health': 'statutory', 'de-addon': '2,5', 'de-pension': 'none' });
+    await page.getByTestId('profile-apply').click();
+  },
+  fr: async (page) => {
+    await write(page, { expenses: '0', ...VAT_ABOVE, frActivity: 'fr-bnc', frStartedOn: '2020-01-15', frPrevious: '60000', frTwoAgo: '50000', frFrequency: 'fr-quarterly', ...FR_ALONE, frCfe: '300', frAcompte: 'fr-none', frOrdinary: true });
+    await page.getByTestId('profile-apply').click();
+  },
+  pt: async (page) => {
+    await write(page, { expenses: '0', ...VAT_ABOVE, ptRegime: 'pt-simplified', ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptHome: 'pt-mainland', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptAlso: 'pt-none', ptScheme: 'pt-general', ptRate: 'pt-independent', ptDecember: '600', ...each('ptDeclared', Array(4).fill('15000')), ptOnAccount: 'pt-none', ...PT_ALONE });
+    await page.getByTestId('profile-apply').click();
+  },
+};
+/** Words only an English sentence has: none may show in another language outside the folded technical detail. */
+const ENGLISH = /\b(the|with|your|this|which|not given|undetermined|is not|are not)\b/i;
+for (const lang of ['es', 'en', 'pt', 'fr', 'de', 'it'])
+  test(`a new user of each country reaches the last button on a phone: ${lang}`, async ({ page }) => {
+    const look = async (where: string) => {
+      const text = await page.locator('body').innerText();
+      // A text without its translation shows its key or an empty slot.
+      expect(text, where).not.toMatch(/\b(q[fo]?|nm|opt|vc|regime)_\w+|\{\w+\}|undefined|NaN/);
+      if (lang !== 'en') expect(text.match(new RegExp(`.*${ENGLISH.source}.*`, 'gi')) ?? [], where).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${where}: wider than the screen`).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${where}.png`, fullPage: true });
+    };
+    await page.goto('./');
+    await page.getByTestId('lang').selectOption(lang);
+    // Its strings load first; only then is it kept for the next visit.
+    await expect(page.getByTestId('lang')).toHaveValue(lang);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('kyros.lang') ?? navigator.language.slice(0, 2))).toBe(lang);
+    for (const country of Object.keys(NEW_USER)) {
+      // From the hash alone the page would not load again.
+      await page.goto('about:blank');
+      await enterWithoutNetwork(page);
+      await page.locator('#country').selectOption(country);
+      await look(`${country}-1`);
+      await page.getByTestId('next-1').click();
+      await page.getByTestId('activity-software').click();
+      await look(`${country}-2`);
+      await page.getByTestId('next-2').click();
+      await page.getByTestId('client-business-local').click();
+      await page.locator('#revenue').fill('60000');
+      await look(`${country}-3`);
+      await page.getByTestId('next-3').click();
+      await expect(page.getByTestId('profile-form')).toBeVisible();
+      await expect(page.getByTestId('not-advice')).toContainText({ es: 'no asesoramiento', en: 'not tax advice', pt: 'não aconselhamento', fr: 'pas un conseil', de: 'keine Steuerberatung', it: 'non consulenza' }[lang]!);
+      await look(`${country}-4`);
+      await NEW_USER[country](page);
+      await settle(page);
+      await expect(page.getByTestId('plan-reserve')).toBeVisible({ timeout: 30_000 });
+      for (const id of ['confirm-upper-bound', 'confirm-provisional-year', 'confirm-vat-conditions']) if (await page.getByTestId(id).count()) await page.getByTestId(id).check();
+      await expect(page.getByTestId('create-vault')).toBeEnabled();
+      await look(`${country}-5`);
+    }
+  });
+
 test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the owner to confirm the scheme’s conditions', async ({ page }) => {
   await enterWithoutNetwork(page);
   await page.getByLabel('País').selectOption('de');
@@ -757,7 +830,7 @@ test('Germany: a Kleinunternehmer charges no VAT: the app shows 0 % and asks the
   await page.getByTestId('profile-apply').click();
   await settle(page);
   // With the income tax still provisional nothing can be backed, and the plan says why, VAT first.
-  await expect(page.getByText(/small-business-exempt is refuted by the profile/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('plan-error').or(page.getByTestId('plan-provisional'))).toContainText('small-business-exempt is refuted by the profile', { timeout: 30_000 });
   await expect(page.getByTestId('confirm-vat-conditions')).toHaveCount(0);
 });
 

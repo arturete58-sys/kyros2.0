@@ -5,11 +5,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
-import { germanTravelPlaces, taxAssess, TaxEngineUnavailable, type GermanAssetLine, type TaxAssessment } from '../tax-service';
+import { germanTravelPlaces, taxAssess, type GermanAssetLine, type TaxAssessment } from '../tax-service';
 import { emptyGermanBooks, germanAsset, germanBookFacts, germanExpense, loadGermanBooks, OPEN, saveGermanBooks, type GermanBooksForm } from '../books-de';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
@@ -109,7 +109,7 @@ export function GermanBooks() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="gb-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="gb-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="gb-error" />}
         {answer.data && <Answer a={answer.data} f={f} />}
       </div>
       <div className="footer">

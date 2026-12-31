@@ -80,6 +80,8 @@ test('mainnet onboarding: without a vault the questions show, and nothing is fun
   await ownerAccount(page);
   await wallet(page, false);
   await page.goto('./');
+  // Real money: the terms are the website's, not those of the test network.
+  await expect(page.getByRole('link', { name: 'Condiciones' })).toHaveAttribute('href', 'https://kyrosfinance.com/legal/es/terms.html');
   await connect(page);
   await expect(page.getByText('¿Dónde vives la mayor parte del año?')).toBeVisible();
   await realMoneyScreen(page, 'onboarding');

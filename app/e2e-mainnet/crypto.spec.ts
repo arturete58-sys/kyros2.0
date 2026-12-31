@@ -13,10 +13,10 @@ const base = {
   household: { age: 40, children: [], partner: 'none' }, otherIncome: { general: 0 }, setup: { activity: 'software', client: 'business-local' },
   de: { trade: false, pensionDuty: { work: 'other', oneClient: false, employee: false }, pension: { kind: 'none' }, health: { kind: 'statutory', addOnBps: 290 } },
 };
-async function open(page: Page, profile: object = base) {
+async function open(page: Page, profile: object = base, packId = 'de') {
   await madeUpMainnet(page);
   await ownerAccount(page);
-  await wallet(page, true, { ...savedVault, packId: 'de', answers: { ...(savedVault as { answers?: object }).answers, packId: 'de' }, profile });
+  await wallet(page, true, { ...savedVault, packId, answers: { ...(savedVault as { answers?: object }).answers, packId }, profile });
   await page.goto('./');
   await connect(page);
   await page.locator('.tabs').getByRole('button', { name: 'Ajustes' }).click();
@@ -88,4 +88,42 @@ test('fees in crypto-assets: without saying that the revenue holds them no reser
   await page.getByTestId('cr-inRevenue').check();
   await work(page);
   await expect(page.getByTestId('cr-reserve')).toContainText('32,4 %');
+});
+
+const abroad = (jurisdiction: 'fr' | 'pt', facts: object) => ({ jurisdiction, year: 2026, activity: 'software', client: 'business-local', revenue: 40_000, expenses: 0, setup: { activity: 'software', client: 'business-local' }, [jurisdiction]: facts });
+
+test('France: one portfolio, the flat rate with the social levies, and the scale beside it', async ({ page }) => {
+  await open(page, abroad('fr', { household: { filing: 'single', fullChildren: 0, sharedChildren: 0, otherNetTaxableEur: 0 } }), 'fr');
+  await move(page, 0, 'buy', { cDate: '2025-02-03', cAsset: 'BTC', cAmount: '1', cEuros: '10.000' });
+  await move(page, 1, 'sell', { cDate: '2026-05-04', cAsset: 'BTC', cAmount: '0,5', cEuros: '8.000', cFee: '100' });
+  await page.getByTestId('cr-complete').check();
+  await work(page);
+  await expect(page.getByTestId('cr-gap')).toContainText('justo antes');
+  await fill(page, 'moves-1-cPortfolio', '16.000');
+  await fill(page, 'taxable', '20.000');
+  await work(page);
+  // 8,000 - 100 - 10,000 x 8,000 / 16,000 = 2,900: 371.20 of tax and 539.40 of social levies (18.6 %).
+  await expect(page.getByTestId('cr-net')).toContainText('2900,00');
+  await expect(page.getByTestId('cr-tax')).toContainText('910,60');
+  await expect(page.getByTestId('cr-lower')).toContainText('al tipo fijo');
+  await expect(page.getByTestId('cr-apart')).toContainText('910,60');
+  // It is apart from the activity: no split is offered with it.
+  await expect(page.getByTestId('cr-split')).toHaveCount(0);
+});
+
+test('Portugal: the oldest units of the platform go first, 365 days are not taxed, and the scale beside the 28 %', async ({ page }) => {
+  await open(page, abroad('pt', { residence: 'mainland', household: { joint: false, otherTaxable: 0 } }), 'pt');
+  await move(page, 0, 'buy', { cDate: '2024-01-10', cAsset: 'ETH', cAmount: '1', cEuros: '1.000', cWallet: 'Kraken' });
+  await move(page, 1, 'buy', { cDate: '2026-02-02', cAsset: 'ETH', cAmount: '2', cEuros: '4.000', cWallet: 'Kraken' });
+  await move(page, 2, 'sell', { cDate: '2026-06-01', cAsset: 'ETH', cAmount: '3', cEuros: '10.500' });
+  await page.getByTestId('cr-cooperative').check();
+  await work(page);
+  await expect(page.getByTestId('cr-gap')).toContainText('plataforma');
+  await fill(page, 'moves-2-cWallet', 'Kraken');
+  await fill(page, 'taxable', '10.000');
+  await work(page);
+  // The unit of 2024 is out. The other two: 7,000 - 4,000 = 3,000, at 28 %.
+  await expect(page.getByTestId('cr-net')).toContainText('3000,00');
+  await expect(page.getByTestId('cr-tax')).toContainText('840,00');
+  await expect(page.getByTestId('cr-lower')).toContainText('con la escala');
 });

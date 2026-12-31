@@ -6,13 +6,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { isBacked, YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { emptyGermanVat, GERMAN_GOOD, GERMAN_PURCHASE, GERMAN_SALE, germanVatFacts, LAST_EU, loadGermanVat, periodsOf, saveGermanVat, type GermanPeriod, type GermanVatForm } from '../vat-de';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { fmtDate, locale, t, type Key } from '../i18n';
-import { Button, pct, Top, useApp } from '../ui';
+import { Button, pct, Top, useApp, Technical } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Day, Line } from './Contributions';
 
@@ -27,7 +27,7 @@ export function Unbacked({ a, id }: { a: TaxAssessment; id: string }) {
   return (
     <div className="card warn small" data-testid={id}>
       <p>{t('trUnbacked')}</p>
-      <ul>{open.map((l, i) => <li key={i} className="tiny">{l.what}</li>)}</ul>
+      <Technical lines={open.map((l) => l.what)} />
     </div>
   );
 }
@@ -180,7 +180,7 @@ export function GermanVat() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="gv-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="gv-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="gv-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

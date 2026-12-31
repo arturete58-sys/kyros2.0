@@ -68,7 +68,8 @@ export function contributionFacts(f: ContributionsForm, base: Record<string, unk
   const reta: Record<string, unknown> = {};
   if (f.alta.startsWith(year)) reta.from = day(f.alta, 'alta');
   if (f.baja) reta.to = day(f.baja, 'baja');
-  if (f.reduced) reta.reduced = { alta: day(f.alta, 'alta'), ...(f.second ? { second: true } : {}), ...(f.long ? { long: true } : {}), ...(f.monthly.trim() ? { monthly: euros(f.monthly, 'monthly') } : {}) };
+  // The amount of the reduced fee is published up to 2025: from then on it is the one of the receipt.
+  if (f.reduced) reta.reduced = { alta: day(f.alta, 'alta'), ...(f.second ? { second: true } : {}), ...(f.long ? { long: true } : {}), ...(f.monthly.trim() || Number(year) >= 2026 ? { monthly: euros(f.monthly, 'monthly') } : {}) };
   if (f.as !== 'individual') reta.as = f.as;
   if (f.as === 'company') reta.companyIncome = euros(f.companyIncome, 'companyIncome');
   if (f.bases.length) reta.bases = rows(BASE, f.bases);

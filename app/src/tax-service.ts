@@ -154,8 +154,8 @@ export interface TaxBinding {
 
 /** A question of the tax profile the service still has: only those of the user's jurisdiction. */
 export interface ProfileQuestion {
-  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'foral';
-  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es';
+  field: 'expenses' | 'region' | 'vatScope' | 'vatSmallEnterprise' | 'socialBase' | 'regime' | 'household' | 'otherIncome' | 'lastYearTurnover' | 'filedTurnover' | 'activityStart' | 'withheld' | 'prepaid' | 'alreadyReserved' | 'de' | 'es' | 'fr' | 'pt' | 'foral';
+  kind: 'amount' | 'choice' | 'date' | 'household-es' | 'other-income-es' | 'activity-es' | 'household-de' | 'other-income-de' | 'activity-de' | 'foral-es' | 'activity-fr' | 'activity-pt';
   options?: string[];
   /** What is still missing of a household, an income or an activity (`partner`, `spouse.deductions`): only that is asked. */
   missing?: string[];
@@ -183,6 +183,7 @@ export interface TaxAssessment {
     lines?: { name: string; amount: number }[];
     recommendedBps?: number;
     annualTaxBps?: number;
+    revenue?: number;
     prepayment?: { requiredBps?: number; assumed?: string; quarters?: { quarter: number; revenue: number; payment: number }[]; dates?: { due: string; what: string; amount: number }[]; form?: string; payments?: { date: string; form: string; quarter: number; amount: number }[]; adjustment?: { difference: number; canBeAskedUntil: string } };
     /** Spain: the contributions month by month, and what the next year's regularisation will ask for or give back. */
     reta?: { annual: number; bonus: number; months: { month: number; fee: number }[]; regularisation?: { owed: number; refund: number | null }; pluriRefund?: number };
@@ -197,7 +198,7 @@ export interface TaxAssessment {
     attributable: number;
     withActivity: { base: number; minimum: { state: number; regional: number } };
     /** Crypto-assets and other savings: the balance taxed, and the tax the activity adds on it. */
-    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number } };
+    savings?: { withActivity: { baseCents: number; taxCents: { total: number } }; withoutActivity: { taxCents: { total: number } }; addedByActivityCents: number; ledger?: { gainsCents: number; yieldsCents: number; generalGainsCents: number; unclassifiedCents?: number } };
     joint?: { individual: number; joint: number; chosen: 'individual' | 'joint'; savingByJoint: number };
     /** Álava, Gipuzkoa and Navarra: the return by their own law. */
     foral?: { law: string; withActivity: { quota: number; reductions: { id: string; article: string; amount: number }[]; deductions: { id: string; article: string; amount: number }[] } };
@@ -209,6 +210,15 @@ export interface TaxAssessment {
   };
   /** Álava, Gipuzkoa and Navarra: the instalments of the year, each with its days. */
   instalments?: { by: 'authority' | 'self'; total: number; needs?: string; instalments: { quarter: number; payment: number; from: string; until: string }[] };
+  /** France: the two ways of paying the income tax, and the two regimes, on the same facts. */
+  alternatives?: {
+    incomeTax?: { versementLiberatoire?: { state: string }; householdTotalCents?: { progressive: number; versementLiberatoire: number } };
+    regime?: { actualProfit: { totalEur: number }; micro: { totalEur: number } | null; lower?: string; differenceEur?: number };
+  };
+  /** Portugal, a couple: the tax of the joint return and of the two separate ones, in cents; a range where the law can be read in two ways. */
+  portugal?: { filing?: { jointCents: number; separate: { holderCents: number; spouseCents: number; totalCents: number | null; range?: [number, number] }; determined: boolean };
+    /** The least each payment on account may be, if the year ends as stated: a choice of the owner. */
+    paymentsOnAccountChoice?: { payments: { due: string; askedCents: number; leastCents: number }[]; interestAboveCents: number } };
   /** Germany: what the work is, the trade tax and its credit against the income tax. */
   germany?: {
     attributable: number;
@@ -242,6 +252,20 @@ export interface GermanReturns {
   oneStopShop: { quarter: number; due: string; cents: number }[];
   annual: { taxCents: number; balanceCents: number };
   limitations: string[];
+}
+
+/** France and Portugal: the VAT returns of the year, each with its payment. */
+export interface VatYearReturns {
+  frequency: 'month' | 'quarter' | 'year';
+  extraBps: number;
+  franchise?: { endedOn?: string };
+  exemption?: { endedOn?: string };
+  payments: { due: string; what: string; period: string; cents: number }[];
+  returns: { period: string; lines?: { line: string; baseEur?: number; taxEur?: number }[]; toPayEur?: number; creditEur?: number; taxCents?: number; deductibleCents?: number; toPayCents?: number; creditCents?: number }[];
+  statements: { period: string; legal: string; goodsCents: number; servicesCents: number }[];
+  /** Portugal: what a fixed asset of an earlier year adds to the last return, and the credits that can be asked back. */
+  capitalGoods?: { id: string; cents: number }[];
+  refundable?: { period: string; cents: number }[];
 }
 
 /** A deduction of a Spanish community as the service describes it: its conditions, and the data it asks for. */
@@ -286,6 +310,30 @@ export interface SpanishFilings {
 }
 export const spanishFilings = (facts: Record<string, unknown>) => call<SpanishFilings>('spanishFilings', facts);
 
+/** France and Portugal: the year's gains on crypto-assets held privately, and the choice between the flat rate and the scale. */
+export interface CryptoLedger {
+  result: {
+    activityIncome: { total: number };
+    /** France. */
+    net?: number; lostLoss?: number; exempt?: boolean; tax?: { income: number; social: number | null; total: number | null };
+    /** Portugal. */
+    balance?: { net: number; tax: number };
+  };
+  scaleOption?: { status: string; flatEur?: number; scaleEur?: number; lower?: 'flat' | 'scale' | 'equal' };
+  aggregation?: { flatEur: number; scaleEur: number; lower: 'flat' | 'scale' | 'equal' };
+  eligibility: { calculations: { status: string; limitations: { what: string; effect: string }[] }[] };
+}
+/** Portugal: the two regimes over several years. A comparison to read, nothing is reserved with it. */
+export interface PortugueseRegimes {
+  simplifiedEnds?: { year: number };
+  simplified: { years: { year: number; totalEur: number }[]; totalEur: number } | null;
+  organized: { years: { year: number; totalEur: number }[]; totalEur: number };
+  lower: string | null;
+  differenceEur: number | null;
+}
+export const portugueseRegimes = (facts: Record<string, unknown>) => call<PortugueseRegimes>('portugueseRegimes', facts);
+export const cryptoLedger = (facts: Record<string, unknown>) => call<CryptoLedger>('cryptoLedger', facts);
+
 /** German municipalities by name, each with the last trade tax multiplier the official statistics published and its year. */
 export const germanMunicipalities = (q: string) => call<{ id: string; name: string; multiplierPct: number; year: number }[]>('germanMunicipalities', q);
 
@@ -311,6 +359,24 @@ export const taxSetup = (profile: TaxProfile) => call<{ setup: Setup; assessment
 
 /** The same estimate again, for a profile already assessed (to see whether its rules changed). */
 export const taxAssess = (request: Record<string, unknown>) => call<TaxAssessment & Required<Pick<TaxAssessment, 'result'>>>('assess', request);
+
+/** Ways to pay less, as the service words them (Spain and Germany). An answer is 'no' or the values of the question's own fields. */
+export type ImprovementAnswer = 'no' | Record<string, string | number | boolean>;
+export interface ImprovementField { key: string; type: 'money' | 'int' | 'date' | 'yesno' | 'land'; optional?: boolean; label: string; choices?: string[] }
+export interface ImprovementQuestion { id: string; title: string; norm: string; asks: string[]; canSayNo: boolean; fields?: ImprovementField[] }
+export interface ImprovementProposal {
+  id: string; title: string; kind: 'permanent' | 'deferral' | 'trade-off'; norm: string;
+  netSavingEur: number | null; taxEur: number | null; contributionsEur: number | null; costEur: number; deferredEur: number | null; nextYearEur: number | null; vatEur?: number;
+  detail: string; requirements: string[]; risk: string; deadline: string; until?: string; laterYears: string; why?: string;
+}
+export type ImprovementsAnswer =
+  | { available: false; message: string }
+  | {
+      available: true; verdict: 'missing-data' | 'improve' | 'ask' | 'partial' | 'already-best'; headline: string; lawLanguage: 'es' | 'de'; note: string; missing: string[]; notCompared: string[];
+      plan: { netSavingEur: number | null; titles: string[] }; improves: ImprovementProposal[]; nextYear: ImprovementProposal[]; questions: ImprovementQuestion[];
+      rest: { id: string; title: string; status: string; norm: string; why?: string }[];
+    };
+export const taxImprovements = (profile: Record<string, unknown>, answers: Record<string, ImprovementAnswer>, lang: string) => call<ImprovementsAnswer>('improvements', profile, answers, lang);
 
 /** What the split configures: a new vault or a new rule for one, for this owner on this network. */
 export interface TaxOperation {

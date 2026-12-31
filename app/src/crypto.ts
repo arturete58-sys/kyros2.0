@@ -20,8 +20,14 @@ export interface CryptoForm {
   savingsGains: string;
   /** Spain: losses of earlier years not used yet, each with its year. */
   pending: Row[];
+  /** France and Portugal: every purchase since the first is written; the taxable income of the household, and what else the option of the scale takes in. */
+  complete: boolean;
+  taxable: string;
+  otherGains: string;
+  yearLosses: Row[];
+  cooperative: boolean;
 }
-export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '', otherIncome: '', savingsYields: '', savingsGains: '', pending: [] });
+export const emptyCrypto = (): CryptoForm => ({ moves: [], fees: '', inRevenue: false, otherSales: '', otherServices: '', priorLosses: '', otherProvisions: '', otherIncome: '', savingsYields: '', savingsGains: '', pending: [], complete: false, taxable: '', otherGains: '', yearLosses: [], cooperative: false });
 
 const at = (...kinds: string[]) => (r: Row) => kinds.includes(String(r.cKind ?? 'c-buy'));
 export const MOVE: Field[] = [
@@ -42,6 +48,12 @@ export const MOVE: Field[] = [
 export const MOVE_ES: Field[] = MOVE.filter((f) => f.k !== 'cLots').flatMap((f): Field[] =>
   // What a reward comes from decides the base it is taxed in.
   f.k === 'cKind' ? [f, { k: 'cReward', type: 'choice', options: ['cr-staking', 'cr-airdrop', 'cr-mining', 'cr-lending'], when: at('c-yield') }] : [f]);
+/** France: one portfolio for the household, worth what it was worth just before each sale; no purchase is named. */
+export const MOVE_FR: Field[] = MOVE.filter((f) => !['cLots', 'cWallet', 'cToWallet'].includes(f.k)).flatMap((f): Field[] =>
+  f.k === 'cEuros' ? [f, { k: 'cBalance', type: 'money', optional: true, when: at('c-swap') }, { k: 'cPortfolio', type: 'money', when: (r) => r.cKind === 'c-sell' || (r.cKind === 'c-swap' && String(r.cBalance ?? '').trim() !== '') }] : [f]);
+/** Portugal: the oldest units of each platform go first, so the platform is always said. */
+export const MOVE_PT: Field[] = MOVE.filter((f) => f.k !== 'cLots').map((f) => (f.k === 'cWallet' ? { k: f.k, type: 'text' } : f));
+export const YEAR_LOSS: Field[] = [{ k: 'cpYear', type: 'int' }, { k: 'cpAmount', type: 'money' }];
 export const PENDING: Field[] = [
   { k: 'cpKind', type: 'choice', options: ['cp-gains', 'cp-yields'] },
   { k: 'cpYear', type: 'int' },
@@ -125,6 +137,29 @@ export function spanishCryptoFacts(f: CryptoForm, base: Record<string, unknown>)
   const outside = savingsSaid(base) || !f.moves.length ? {} : { yieldsCents: Math.round(euros(f.savingsYields, 'savingsYields') * 100), gainsCents: Math.round(euros(f.savingsGains, 'savingsGains', true) * 100) };
   const savings = { ...others, ...outside, ...(f.moves.length ? { ledger: { events: f.moves.map((r, i, all) => ({ ...event({ ...r, cLots: '' }, i, all), ...(r.cKind === 'c-yield' ? { reward: String(r.cReward ?? 'cr-staking').slice(3) } : {}) })), ...(hasFees(f) ? { inRevenue: f.inRevenue } : {}) } } : {}), ...(pending.length ? { pending } : {}) };
   return { ...base, year: base.year ?? new Date().getFullYear(), ...(incomeSaid(base) ? {} : { otherIncome: { ...(base.otherIncome as object | undefined), general: euros(f.otherIncome, 'otherIncome') } }), es: { ...es, ...(Object.keys(savings).length ? { savings } : {}) } };
+}
+
+/** France and Portugal: what the ledger of the year is asked with. Its tax is apart from the activity's and joins no reserve. */
+export function ledgerFacts(f: CryptoForm, base: Record<string, unknown>, country: 'fr' | 'pt'): Record<string, unknown> {
+  const facts = (base[country] as { household?: Record<string, unknown>; residence?: string } | undefined) ?? {}, home = facts.household;
+  const events = f.moves.map((r, i, all) => {
+    const e = event({ ...r, cLots: '', ...(country === 'fr' ? { cWallet: '', cToWallet: r.cToWallet || '2' } : {}) }, i, all);
+    if (country === 'pt') return { ...e, wallet: text(r, 'cWallet') };
+    const balance = r.cKind === 'c-swap' && said(r.cBalance) ? euros(r.cBalance, 'cBalance', true) : 0;
+    return { ...e, ...(balance ? { eur: balance } : {}), ...(r.cKind === 'c-sell' || balance ? { portfolioEur: euros(r.cPortfolio, 'cPortfolio') } : {}) };
+  });
+  const taxable = said(f.taxable) ? euros(f.taxable, 'cTaxable') : undefined;
+  const losses = f.yearLosses.map((r) => {
+    if (!/^\d{4}$/.test(String(r.cpYear ?? '').trim())) throw new FormGap('cpYear');
+    return { year: Number(r.cpYear), amount: euros(r.cpAmount, 'cpAmount') };
+  });
+  const household = taxable === undefined || !home ? {} : country === 'fr'
+    ? { household: { filing: home.filing, fullChildren: home.fullChildren, sharedChildren: home.sharedChildren, ...(home.overseas ? { overseas: home.overseas } : {}), otherNetTaxableEur: Math.round(taxable) } }
+    : { household: { joint: home.joint === true, residence: facts.residence ?? 'mainland', otherTaxable: taxable, otherGains: said(f.otherGains) ? euros(f.otherGains, 'cOtherGains', true) : 0, losses } };
+  return {
+    jurisdiction: country, year: base.year ?? new Date().getFullYear(), events, ...household,
+    ...(country === 'fr' ? (f.complete ? { opening: { totalAcquisition: 0 } } : {}) : { cooperative: f.cooperative }),
+  };
 }
 
 const key = (vault: string) => `kyros.crypto.${vault}`;

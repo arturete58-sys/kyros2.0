@@ -1,6 +1,6 @@
 import type { ReserveInstruction, TaxAssessment } from './tax-service';
 import { t, type Key } from './i18n';
-import { pct } from './ui';
+import { pct, Technical } from './ui';
 import { provisionalPart } from './kyros';
 
 /**
@@ -33,11 +33,7 @@ export function LaunchNotice({ assessment, instruction, less = false, onLess }: 
         <div className="card warn" data-testid="provisional-year">
           <p className="small" style={{ fontWeight: 600 }}>{t('provYearTitle', { year: String(year.year) })}</p>
           <p className="tiny">{t('provYearSub', { year: String(year.year), prev: String(year.rulesOf) })}</p>
-          {year.pending.map((x) => (
-            <p className="tiny muted" key={x}>
-              • {x}
-            </p>
-          ))}
+          <Technical lines={year.pending} />
         </div>
       )}
       {prep?.drivesReserve && (

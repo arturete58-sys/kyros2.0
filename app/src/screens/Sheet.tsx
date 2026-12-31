@@ -1,11 +1,11 @@
 /** The screen of a form written as a list of fields (`sheet.ts`): sections to fill in, the service's answer, and the split. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { saveProfile, vaultRequest, type VaultInfo } from '../kyros';
-import { TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { type TaxAssessment } from '../tax-service';
 import { FormGap, shown, type Field, type Row } from '../quarters';
 import { fill, FORM, loadSheet, saveSheet, type Facts } from '../sheet';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { isBacked } from '../backed';
 import { fmtDate, t, type Key } from '../i18n';
 import { Button, Top, useApp, type Screen } from '../ui';
@@ -80,7 +80,7 @@ export function Sheet<T>({ id, title, intro, sections, lists = {}, body, ask, An
         <div ref={end} />
         {gap && <div className="card warn small" data-testid={`${id}-gap`}>{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid={`${id}-error`}>{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id={`${id}-error`} />}
         {answer.data && <Answer a={answer.data} row={row} />}
       </div>
       <div className="footer">

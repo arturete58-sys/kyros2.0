@@ -5,14 +5,14 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
-import { germanHealthFunds, taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { germanHealthFunds, taxAssess, type TaxAssessment } from '../tax-service';
 import { asksEmployee, CHANGES, emptyInsurance, insuranceFacts, loadInsurance, REPORTED, saveInsurance, WORK, type Fund, type InsuranceForm } from '../insurance';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { isBacked, YearNote } from '../backed';
 import { t, type Key } from '../i18n';
-import { Button, pct, Top, useApp } from '../ui';
+import { Button, pct, Top, useApp, Technical } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
 import { Line } from './Contributions';
 
@@ -70,7 +70,7 @@ function Answer({ a }: { a: TaxAssessment }) {
       {!backed && (
         <div className="card warn small" data-testid="ins-unbacked">
           <p>{t('trUnbacked')}</p>
-          <ul>{missing.map((w) => <li key={w} className="tiny">{w}</li>)}</ul>
+          <Technical lines={missing} />
         </div>
       )}
       <p className="tiny muted">{t('inNotPaid')}</p>
@@ -182,7 +182,7 @@ export function Insurance() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="ins-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="ins-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="ins-error" />}
         {answer.data && <Answer a={answer.data} />}
       </div>
       <div className="footer">

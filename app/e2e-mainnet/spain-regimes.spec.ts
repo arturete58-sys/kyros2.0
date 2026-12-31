@@ -41,6 +41,7 @@ test('módulos: a cafeteria with two employees, its form 131, the simplified VAT
     await id(page, `${a}oEmployees-add`).click();
     await id(page, `${a}oEmployees-${n}-wHours`).fill('1800');
   }
+  await id(page, `${a}oNoneElse`).check();
   await id(page, `${a}oVat`).check();
   await id(page, `${a}vInput`).fill('4000');
   await four(page, 'objective-oRevenue', ['20000', '20000', '30000', '20000']);
@@ -126,6 +127,11 @@ test('módulos with the equivalence surcharge: the quarters screen only asks for
   const a = 'objective-oActivities-0-';
   await fill(page, { [`${a}u_electricityKWh`]: '4000', [`${a}u_premisesM2`]: '40', [`${a}u_fiscalCV`]: '0', 'objective-lastYearNet': '20000', 'objective-yRevenue': '58000', 'objective-yPurchases': '30000', 'objective-yPeople': '1' });
   await four(page, 'objective-oRevenue', ['15000', '15000', '15000', '15000']);
+  await id(page, 'objective-work').click();
+  // Whether anybody else works in it is not said: no reserve until it is.
+  await expect(id(page, 'objective-tax')).toContainText('2845,70');
+  await expect(id(page, 'objective-split')).toHaveCount(0);
+  await id(page, `${a}oNoneElse`).check();
   await id(page, 'objective-work').click();
   await expect(id(page, 'objective-tax')).toContainText('2845,70');
   await id(page, 'objective-split').click();
@@ -304,7 +310,7 @@ test('crypto-assets: fees in USDC, bitcoin sold by the order of purchase and a l
   await expect(id(page, 'cr-reserve')).toContainText('18,19');
 });
 
-test('crypto-assets: staking to the savings base, an airdrop to the general base, and lending never signed', async ({ page }) => {
+test('crypto-assets: staking to the savings base, an airdrop to the general base, and lending at the dearer of its two bases', async ({ page }) => {
   await open(page, 'crypto');
   const add = async (i: number, kind: string, x: Record<string, string>, reward?: string) => {
     await id(page, 'cr-moves-add').click();
@@ -325,8 +331,9 @@ test('crypto-assets: staking to the savings base, an airdrop to the general base
   await expect(id(page, 'cr-reserve')).toContainText('18,23');
   await id(page, 'cr-moves-3-cReward').selectOption('cr-lending');
   await id(page, 'cr-work').click();
-  await expect(id(page, 'cr-unbacked')).toBeVisible();
-  await expect(id(page, 'cr-reserve')).toHaveCount(0);
+  // The 300 of the lending go to the base that costs more, and the answer says so.
+  await expect(id(page, 'cr-lending')).toContainText('300,00');
+  await expect(id(page, 'cr-reserve')).toBeVisible();
 });
 
 test('Canarias: the reserve for investments and new equipment take off the tax due', async ({ page }) => {
@@ -370,5 +377,6 @@ test('the other returns of 2027: with the annual VAT return the 390 is listed wi
   await id(page, 'filings-iAnnual').check();
   await id(page, 'filings-work').click();
   await expect(id(page, 'filing-390-2027')).toBeVisible();
+  await page.getByText('Detalle técnico').click();
   await expect(page.getByText('with the annual VAT return', { exact: false })).toBeVisible();
 });

@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { saveProfile, vaultRequest } from '../kyros';
 import { YearNote } from '../backed';
-import { taxAssess, TaxEngineUnavailable, type TaxAssessment } from '../tax-service';
+import { taxAssess, type TaxAssessment } from '../tax-service';
 import { BASE, BENEFIT, BONUS, contributionFacts, emptyContributions, loadContributions, saveContributions, type ContributionsForm } from '../contributions';
 import { emptyYear, FormGap } from '../quarters';
 import { useEngine } from '../useEngine';
-import { EngineOff } from '../EngineOff';
+import { AnswerError } from '../EngineOff';
 import { locale, t, type Key } from '../i18n';
 import { Button, pct, Top, useApp } from '../ui';
 import { Check, eur, Money, name, Rows } from './Quarters';
@@ -154,7 +154,7 @@ export function Contributions() {
         <div ref={end} />
         {gap && <div className="card warn small" data-testid="contributions-gap">{gap}</div>}
         {answer.error !== undefined &&
-          (answer.error instanceof TaxEngineUnavailable ? <EngineOff /> : <div className="card warn small" data-testid="contributions-error">{answer.error instanceof Error ? answer.error.message : String(answer.error)}</div>)}
+          <AnswerError error={answer.error} id="contributions-error" />}
         {answer.data && <Year a={answer.data} year={Number(facts?.year ?? new Date().getFullYear())} />}
       </div>
       <div className="footer">

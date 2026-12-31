@@ -1,4 +1,5 @@
 /** Spain, the other returns of the year: which ones, with what and by which day. Nothing is filed, paid or reserved here. */
+import { Technical } from '../ui';
 import { vaultRequest } from '../kyros';
 import { spanishFilings, type SpanishFilings } from '../tax-service';
 import { about, ABROAD, filingsFacts, PAID, PARTIES, SCHEMES } from '../filings';
@@ -23,7 +24,12 @@ function Answer({ a }: { a: SpanishFilings }) {
       {a.excused.map((f, i) => <p key={i} className="tiny muted" data-testid={`filing-excused-${f.form}`}>{t('fiExcused', { form: f.form, why: f.why })}</p>)}
       <p className="small" style={{ fontWeight: 600 }}>{t('fiBooks')}</p>
       <ul>{a.books.map((b) => <li key={b} className="tiny" data-testid={`book-${b}`}>{t(`fb_${b.replace(/-/g, '_')}` as Key)}</li>)}</ul>
-      {a.eligibility.calculations.flatMap((c) => c.limitations).map((l, i) => <p key={i} className="card warn tiny">{`${l.what}. ${l.effect}`}</p>)}
+      {a.eligibility.calculations.some((c) => c.limitations.length > 0) && (
+        <div className="card warn tiny">
+          <p>{t('answerLimits')}</p>
+          <Technical lines={a.eligibility.calculations.flatMap((c) => c.limitations).map((l) => `${l.what}. ${l.effect}`)} />
+        </div>
+      )}
       <p className="tiny muted">{t('fiOwn')}</p>
     </section>
   );

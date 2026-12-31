@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { Chain } from './chain';
 import type { Snapshot, VaultInfo } from './kyros';
 import type { Wallet } from './wallet/types';
-import { fmtNumber, LANGS, legalUrl, SECURITY_URL, t, type Lang } from './i18n';
+import { fmtNumber, LANGS, legalUrl, SECURITY_URL, t, type Key, type Lang } from './i18n';
 
 export interface Ctx {
   chain: Chain;
@@ -20,7 +20,7 @@ export interface Ctx {
   setLang(l: Lang): void;
 }
 
-export type Screen = 'objective' | 'filings' | 'residence' | 'crypto' | 'home' | 'request' | 'pay' | 'settings' | 'activity' | 'alerts' | 'assistant' | 'expenses' | 'move' | 'shop' | 'wallets' | 'clients' | 'fixed' | 'payout' | 'public' | 'profile' | 'quarters' | 'contributions' | 'books' | 'family' | 'foral' | 'trade' | 'insurance' | 'household-de' | 'books-de' | 'vat-de';
+export type Screen = 'improvements' | 'vat-year' | 'couple-pt' | 'choices-fr' | 'regime-pt' | 'objective' | 'filings' | 'residence' | 'crypto' | 'home' | 'request' | 'pay' | 'settings' | 'activity' | 'alerts' | 'assistant' | 'expenses' | 'move' | 'shop' | 'wallets' | 'clients' | 'fixed' | 'payout' | 'public' | 'profile' | 'quarters' | 'contributions' | 'books' | 'family' | 'foral' | 'trade' | 'insurance' | 'household-de' | 'books-de' | 'vat-de';
 
 /** What a screen opens with when another one sends the user there (the assistant's move button). */
 export const prefill: { move?: { country: string; date: string } } = {};
@@ -45,6 +45,24 @@ export function Option(p: { on: boolean; title: string; sub?: string; onClick: (
       </div>
       <span className="radio" />
     </button>
+  );
+}
+
+/** The name of a region in the reader's language: a place is written as it is, a choice of Germany is translated. */
+export const regionName = (pack: { id: string; regions?: { id: string; name?: string }[] }, id: string): string =>
+  pack.id === 'de' ? t(`rg_de_${id.replace(/-/g, '_')}` as Key) : pack.regions?.find((r) => r.id === id)?.name ?? id;
+
+/** What the service says in its own words, in English and for who wants to check it: the screen says it plainly above. */
+export function Technical({ lines, testid }: { lines: string[]; testid?: string }) {
+  const said = [...new Set(lines.filter(Boolean))];
+  if (said.length === 0) return null;
+  return (
+    <details className="tiny muted" data-testid={testid}>
+      <summary>{t('techDetail')}</summary>
+      {said.map((x) => (
+        <p key={x}>{x}</p>
+      ))}
+    </details>
   );
 }
 
@@ -143,6 +161,9 @@ export function TxLink(p: { hash: string }) {
   );
 }
 
+/** The country's standard rate today, the only one its feed on the network holds: a vault with another one (a reduced rate, an island's) does not follow it. */
+export const standardVat = (pack: { vatRates?: { from: string; rates: Record<string, number> }[] } | null | undefined): number | undefined =>
+  (pack?.vatRates ?? []).filter((r) => r.from <= new Date().toISOString().slice(0, 10)).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.rates.standard;
 /** The name of the tax on sales: in the Canary Islands, the IGIC. */
 export const salesTax = (pack: { country?: string; vatName?: string } | null | undefined, region?: unknown) => (pack?.country === 'ES' && region === 'CN' ? 'IGIC' : pack?.country === 'ES' && region === 'ML' ? 'IPSI' : pack?.vatName ?? t('vat'));
 export const pct = (bps: number) => `${fmtNumber(bps / 100, { maximumFractionDigits: 2 })} %`;
