@@ -3,7 +3,7 @@
   "deployedAt": "2026-12-09T19:26:46.678Z",
   "since": "2026-12-10T20:52:13.361Z",
   "sinceLedger": 6182456,
-  "nextLedger": 6557413,
+  "nextLedger": 6573662,
   "vaults": 0,
   "payments": 0,
   "taxesPaid": 0,
@@ -299,5 +299,5 @@
     "CDZ5CUAHSROMW4OU7OU6TTCFVPIPCST2QXZGX7XWC5DXGVOPAJGKLIYL",
     "CDZJ7Y6RXKKZAQLZSV4FWSSVCKG67DRTKWISV3KIWOWO2S6TDY3RZJAH"
   ],
-  "updatedAt": "2027-01-01T13:38:48.460Z"
+  "updatedAt": "2027-01-02T12:12:49.259Z"
 }
