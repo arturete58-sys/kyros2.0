@@ -31,14 +31,17 @@ export const planNumber = async (page: Page, id: string) => Number(((await page.
 export const VAT_ABOVE = { vatScope: 'domestic', vatSmallEnterprise: 'outside' };
 export const FR_ALONE = { frFiling: 'fr-single', frChildren: '0', frShared: '0', frOther: '0', frHome: 'fr-mainland' };
 
-/** In 2026 the reserve of France is an upper bound the owner accepts; from 2027 it is provisional, and that is what is accepted. */
-async function accept(page: Page): Promise<void> {
-  if (YEAR === 2026) await page.getByTestId('confirm-upper-bound').check();
+/**
+ * In 2026 the reserve of France is an upper bound the owner accepts; from 2027 it is provisional, and that is what is accepted.
+ * Where the contributions of 2027 are already certain (sales, actual profit) that part is an upper bound: both are accepted.
+ */
+async function accept(page: Page, both = false): Promise<void> {
+  if (YEAR === 2026 || both) await page.getByTestId('confirm-upper-bound').check();
   await acceptYear(page);
 }
 export const PT_ALONE = { ptOther: '0' };
-/** Portugal has the rules of 2026 alone: in another year the plan says so, asks for nothing and creates nothing. */
-export const PT_YEARS = [2026];
+/** Portugal has the rules of 2026 and 2027: in another year the plan says so, asks for nothing and creates nothing. */
+export const PT_YEARS = [2026, 2027];
 
 export function francePortugal(enter: (page: Page) => Promise<void>, settle: (page: Page) => Promise<void> = async () => {}): void {
   test('France: a micro-entrepreneur fills in one form and gets a reserve, provisional while the rules of the year are not published', async ({ page }) => {
@@ -92,7 +95,8 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await settle(page);
     await expect(page.getByTestId('confirm-vat-conditions')).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('confirm-vat-conditions').check();
-    await accept(page);
+    await expect(page.getByText('modelo 130')).toHaveCount(0);
+    await accept(page, true);
     await expect(page.getByTestId('create-vault')).toBeEnabled();
     expect(await planNumber(page, 'plan-vat')).toBe(0);
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(124);
@@ -111,7 +115,7 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await page.getByTestId('profile-apply').click();
     await settle(page);
     await expect(page.getByTestId('q-frActivity')).toHaveCount(0, { timeout: 30_000 });
-    await accept(page);
+    await accept(page, true);
     await expect(page.getByTestId('create-vault')).toBeEnabled();
     expect(await planNumber(page, 'plan-reserve')).toBeGreaterThan(300);
   });

@@ -15,6 +15,8 @@ export function LaunchNotice({ assessment, instruction, less = false, onLess }: 
   const prep = instruction?.prepayments;
   const short = prep?.shortfallBps ?? 0;
   const year = provisionalPart(instruction);
+  // The modelo 130 and the IRPF are Spain's: elsewhere what falls due during the year has other names.
+  const spain = instruction?.binding.jurisdiction === 'es';
   if (outside.length === 0 && short <= 0 && !prep?.drivesReserve && !prep?.assumed && !year) return null;
   return (
     <>
@@ -38,12 +40,12 @@ export function LaunchNotice({ assessment, instruction, less = false, onLess }: 
       )}
       {prep?.drivesReserve && (
         <div className="card info" data-testid="prepayment-drives">
-          <p className="small" style={{ fontWeight: 600 }}>{t('prepaymentDrives', { req: pct(prep.requiredBps ?? 0), annual: pct(prep.annualTaxBps ?? 0) })}</p>
-          <p className="tiny">{t('prepaymentDrivesSub')}</p>
+          <p className="small" style={{ fontWeight: 600 }}>{t(spain ? 'prepaymentDrives' : 'prepaymentDrivesOther', { req: pct(prep.requiredBps ?? 0), annual: pct(prep.annualTaxBps ?? 0) })}</p>
+          <p className="tiny">{t(spain ? 'prepaymentDrivesSub' : 'prepaymentDrivesOtherSub')}</p>
           {onLess && (
             <label className="row small">
               <input type="checkbox" data-testid="choose-less" checked={less} onChange={(e) => onLess(e.target.checked)} />
-              <span className="grow">{t('prepaymentLess', { annual: pct(prep.annualTaxBps ?? 0) })}</span>
+              <span className="grow">{t(spain ? 'prepaymentLess' : 'prepaymentLessOther', { annual: pct(prep.annualTaxBps ?? 0) })}</span>
             </label>
           )}
         </div>
