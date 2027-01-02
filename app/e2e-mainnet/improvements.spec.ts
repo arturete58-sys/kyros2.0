@@ -2,7 +2,7 @@
  * Spain and Germany: the proposals of the tax service on the screen. The savings were worked out by hand from the law:
  * 1,341.34 for the first year of an activity (40,000 of income, 8,000 of expenses, Madrid) and 597.70 for a parent alone.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
@@ -54,7 +54,12 @@ test('Spain: a parent alone is asked about the joint return with the children, 5
   await q.locator('summary').click({ timeout: 30_000 });
   for (const [k, v] of [['married', 'No'], ['childrenWithYou', 'Sí'], ['livesWithOtherParent', 'No'], ['childrenNoIncome', 'Sí']]) await q.locator(`[data-testid$="-${k}"]`).getByRole('button', { name: v }).click();
   await q.locator('[data-testid$="-send"]').click();
-  await expect(page.locator('section.card').filter({ hasText: 'monoparental' }).first()).toContainText('597,70', { timeout: 30_000 });
+  // The return of 2026 is filed until 30 June 2027: after it the joint return can no longer be chosen (art. 83.2 LIRPF).
+  if (new Date().toISOString().slice(0, 10) <= '2027-06-30') await expect(page.locator('section.card').filter({ hasText: 'monoparental' }).first()).toContainText('597,70', { timeout: 30_000 });
+  else {
+    await page.getByTestId('im-rest').locator('summary').click({ timeout: 30_000 });
+    await expect(page.getByTestId('im-rest').locator('div').filter({ hasText: 'monoparental' }).first()).toContainText('Fuera de plazo');
+  }
 });
 
 test('Spain: without the ages it recommends nothing and leads to the profile', async ({ page }) => {

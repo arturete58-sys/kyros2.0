@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { acceptYear, expect, test } from './clock';
 import { FeeBumpTransaction, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { checkNetwork } from '../src/network';
 import type { AppConfig } from '../src/config';
@@ -113,6 +113,7 @@ test('creating a vault asks the owner to fund the fee key first, on the public n
   await expect(page.getByTestId('create-vault')).toBeDisabled();
   await page.getByTestId('q-de-partner').selectOption('none');
   await page.getByTestId('profile-apply').click();
+  await acceptYear(page);
   await expect(page.getByTestId('create-vault')).toBeEnabled();
   await realMoneyScreen(page, 'plan');
   await page.getByTestId('create-vault').click();

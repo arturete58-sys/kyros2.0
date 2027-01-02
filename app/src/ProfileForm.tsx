@@ -3,7 +3,7 @@ import type { RulePack } from 'kyros';
 import type { ProfileQuestion, TaxAssessment } from './tax-service';
 import { t, type Key } from './i18n';
 import { Button, regionName } from './ui';
-import { firstFacts, firstFields } from './foral';
+import { firstFacts, firstFields, FORAL } from './foral';
 import { countryFacts, countryFields, covers, valueOf } from './france-portugal';
 import { emptyYear, FormGap, type Row } from './quarters';
 import { Input, Money, name, Rows } from './screens/Quarters';
@@ -231,7 +231,7 @@ export function ProfileForm({ pack, assessment, profile, region: lives, onApply 
           )}
           {q.kind === 'other-income-es' && (
             <>
-              {asks(q, 'rentas') && money('q-other-rentas', 'rentas', region === 'NC' || region === 'VI' || region === 'SS' ? 'foRentas' : 'rentas')}
+              {asks(q, 'rentas') && money('q-other-rentas', 'rentas', FORAL.includes(region) ? 'foRentas' : 'rentas')}
               {(q.missing?.includes('wages') || (typed('rentas') ?? 0) > 0) && money('q-other-wages', 'wages', 'wagesOf')}
               {(q.missing?.includes('art20') || (typed('rentas') ?? 0) > 0) && money('q-other-art20', 'art20', 'art20')}
             </>

@@ -1,11 +1,11 @@
 /**
- * Álava, Gipuzkoa and Navarra: what the owner writes for the income tax and the instalments of their own territory.
+ * Álava, Gipuzkoa, Bizkaia and Navarra: what the owner writes for the income tax and the instalments of their own territory.
  * Nothing is worked out here: the profit, the reductions, the deductions, the instalments and the reserve are the
  * service's answer. What a territory does not have is not asked.
  */
 import { emptyYear, FormGap, send, shown, toCents, type Field, type Row } from './quarters';
 
-export const FORAL = ['VI', 'SS', 'NC'];
+export const FORAL = ['VI', 'SS', 'BI', 'NC'];
 /** The fields of each part, all in one row; `region_` says the territory. */
 export type ForalForm = { row: Row; children: Row[]; parents: Row[] };
 export const emptyForal = (): ForalForm => ({ row: {}, children: [], parents: [] });
@@ -15,7 +15,12 @@ const at = (...v: string[]): When => (r) => v.includes(String(r.region_));
 const on = (k: string): When => (r) => r[k] === 'yes';
 const all = (...w: When[]): When => (r) => w.every((x) => x(r));
 const said = (k: string): When => (r) => (toCents(String(r[k] ?? '')) ?? 0) > 0;
-const BASQUE = at('VI', 'SS'), NC = at('NC'), VI = at('VI'), SS = at('SS');
+const BASQUE = at('VI', 'SS', 'BI'), NC = at('NC'), VI = at('VI'), SS = at('SS'), BI = at('BI');
+const not = (w: When): When => (r) => !w(r);
+/** The method chosen, in the field of the territory. */
+const methodOf = (r: Row) => String(NC(r) ? r.foMethodNc : BI(r) ? r.foMethodBi : r.foMethod);
+const PAST = (r: Row) => r.started !== 'yes' && r.foStartYears !== 'yes' && r.foCurrent !== 'yes' && r.foExceptional !== 'yes';
+const noProfit = (r: Row) => { const v = toCents(String(r.foBefore ?? '')); return v !== undefined && v !== null && v <= 0; };
 const DEGREES = ['dep-0', 'dis-33', 'dis-65', 'dep-1', 'dep-2', 'dep-3'];
 const degree = (k: string, when: When = () => true): Field[] => [
   { k, type: 'choice', options: DEGREES, when: all(BASQUE, when) },
@@ -48,9 +53,11 @@ export const SECTIONS: { title: 'faYou' | 'foActivity' | 'foPaid' | 'foHome' | '
   {
     title: 'foActivity',
     fields: [
-      { k: 'foMethod', type: 'choice', options: ['m-simplified', 'm-normal'], when: BASQUE },
+      { k: 'foMethod', type: 'choice', options: ['m-simplified', 'm-normal'], when: at('VI', 'SS') },
+      { k: 'foMethodBi', type: 'choice', options: ['m-simplified', 'm-normal', 'm-farming', 'm-haulage', 'm-artist'], when: BI },
       { k: 'foMethodNc', type: 'choice', options: ['m-simplified', 'm-normal', 'm-retail', 'm-farming', 'm-haulage'], when: NC },
-      { k: 'foExcluded', type: 'money', when: (r) => (BASQUE(r) ? r.foMethod !== 'm-normal' : /^m-(retail|farming|haulage)$/.test(String(r.foMethodNc))) },
+      { k: 'foExcluded', type: 'money', when: (r) => (BASQUE(r) ? methodOf(r) !== 'm-normal' : /^m-(retail|farming|haulage)$/.test(methodOf(r))) },
+      { k: 'foPrevious', type: 'money', when: (r) => BI(r) && methodOf(r) === 'm-simplified' },
       { k: 'foSubsidies', type: 'money', optional: true, when: (r) => NC(r) && /^m-(retail|farming|haulage)$/.test(String(r.foMethodNc)) },
       { k: 'foAssets', type: 'money', optional: true, when: BASQUE },
       { k: 'foIrregular', type: 'money', optional: true },
@@ -90,11 +97,16 @@ export const SECTIONS: { title: 'faYou' | 'foActivity' | 'foPaid' | 'foHome' | '
   {
     title: 'foInstalments',
     fields: [
-      { k: 'started', type: 'flag' },
-      { k: 'foStartedOn', type: 'date', when: on('started') },
+      { k: 'started', type: 'flag', when: not(BI) },
+      { k: 'foStartYears', type: 'flag', when: BI },
+      { k: 'foStartedOn', type: 'date', when: all(not(BI), on('started')) },
       { k: 'foCurrent', type: 'flag', when: (r) => NC(r) },
-      { k: 'foBefore', type: 'money', when: (r) => r.started !== 'yes' && r.foCurrent !== 'yes' && r.foExceptional !== 'yes' },
-      { k: 'foBeforeWithheld', type: 'money', when: (r) => r.started !== 'yes' && r.foCurrent !== 'yes' && r.foExceptional !== 'yes' },
+      { k: 'foBefore', type: 'money', when: PAST },
+      { k: 'foBeforeWithheld', type: 'money', when: PAST },
+      { k: 'foBeforeRevenue', type: 'money', when: all(BI, PAST, noProfit) },
+      { k: 'foWholesale', type: 'flag', when: all(BI, PAST, noProfit) },
+      { k: 'foBeforeStarted', type: 'date', optional: true, when: all(BI, PAST, said('foBefore')) },
+      { k: 'foShareWithheld', type: 'money', optional: true, when: BI },
       { k: 'foFarming', type: 'flag' },
       { k: 'foExceptional', type: 'flag', when: SS },
       { k: 'foLastWithheld', type: 'money', optional: true, when: SS },
@@ -131,13 +143,14 @@ export const filled = (r: Row, region: string): Row => ({ ...Object.fromEntries(
 export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<string, unknown> {
   const region = String(base.region), row = filled(f.row, region), year = Number(base.year ?? new Date().getFullYear());
   const x = Object.assign({}, ...SECTIONS.map((s) => read(s.fields, row))) as Read;
-  const negative = ([k, v]: [string, unknown]) => typeof v === 'number' && v < 0 && !['savingsYields', 'savingsGains', 'spYields', 'spGains', 'foAssets', 'foBefore'].includes(k);
+  const negative = ([k, v]: [string, unknown]) => typeof v === 'number' && v < 0 && !['savingsYields', 'savingsGains', 'spYields', 'spGains', 'foAssets', 'foBefore', 'foPrevious'].includes(k);
   const bad = Object.entries(x).find(negative);
   if (bad) throw new FormGap(bad[0]);
   if (String(x.foJoint) === 'j-unsaid') throw new FormGap('foJoint');
   const joint = x.foJoint === 'j-none' ? undefined : String(x.foJoint).slice(2);
   if (joint && !x.unit) throw new FormGap('unit');
   if (x.foStartedOn && !String(x.foStartedOn).startsWith(`${year}-`)) throw new FormGap('foStartedOn');
+  if (x.foBeforeStarted && !String(x.foBeforeStarted).startsWith(`${year - 2}-`)) throw new FormGap('foBeforeStarted');
   const cents = (v?: number) => Math.round((v ?? 0) * 100);
   const sum = (...v: (number | undefined)[]) => Math.round(v.reduce<number>((a, y) => a + (y ?? 0), 0) * 100) / 100;
   const relative = (r: Row) => {
@@ -156,9 +169,9 @@ export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<
       : {}),
     ...(x.foDependent ? { dependentActivity: true } : {}),
   };
-  const method = String(x.foMethod ?? x.foMethodNc).slice(2), special = ['retail', 'farming', 'haulage'].includes(method);
+  const method = String(x.foMethod ?? x.foMethodBi ?? x.foMethodNc).slice(2), special = ['retail', 'farming', 'haulage', 'artist'].includes(method);
   const foral = clean({
-    excludedExpenses: x.foExcluded, subsidies: x.foSubsidies, assetGains: x.foAssets,
+    excludedExpenses: x.foExcluded, previousYearNet: x.foPrevious, subsidies: x.foSubsidies, assetGains: x.foAssets,
     irregular: x.foIrregular ? clean({ eur: x.foIrregular, over5: x.foOver5 }) : undefined,
     newActivity: x.foNew && x.foNew !== 'n-none' ? String(x.foNew).slice(2) : undefined, special: special ? method : undefined, zoneActivity: x.foZone, smallMunicipality: x.foSmallTown, nucleus: x.foNucleus,
     compensatory: x.foCompensatory, carer: x.foCarer,
@@ -166,7 +179,7 @@ export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<
     childAlimony: x.foAlimony ? clean({ paid: x.foAlimony, children: x.foAlimonyChildren, disabledChildren: x.foAlimonyDisabled }) : undefined,
     rent: x.foRent ? clean({ paid: x.foRent, raised: x.foRentRaised }) : undefined,
     home: x.foBuy ? clean({ paid: x.foBuy, raised: x.foBuyRaised, used: x.foBuyUsed }) : undefined,
-    instalments: clean({ penultimateNet: x.foBefore, penultimateWithheld: x.foBeforeWithheld, started: x.foStartedOn, farming: x.foFarming, exceptional: x.foExceptional, current: x.foCurrent, lastYearWithheldPct: x.foLastWithheld, notified: x.foNotified }),
+    instalments: clean({ penultimateNet: x.foBefore, penultimateWithheld: x.foBeforeWithheld, started: x.foStartedOn, farming: x.foFarming, exceptional: x.foExceptional, current: x.foCurrent, lastYearWithheldPct: x.foLastWithheld, notified: x.foNotified, startYears: x.foStartYears, penultimateRevenue: x.foBeforeRevenue, wholesale: x.foWholesale, penultimateStarted: x.foBeforeStarted, withheldPct: x.foShareWithheld }),
   });
   // Of what was said for the common system, only what is also true here stays: contributions, VAT and the quarters.
   const { reta, bonuses, vat, prepayment } = (base.es as Record<string, unknown> | undefined) ?? {};
@@ -185,8 +198,8 @@ export function foralFacts(f: ForalForm, base: Record<string, unknown>): Record<
     },
   };
 }
-const FIRST = ['foExcluded', 'started', 'foStartedOn', 'foCurrent', 'foBefore', 'foBeforeWithheld'];
-const first = (r: Row, region: string, regime: string): Row => ({ ...filled(r, region), foMethod: `m-${regime}`, foMethodNc: `m-${regime}` });
+const FIRST = ['foExcluded', 'foPrevious', 'started', 'foStartYears', 'foStartedOn', 'foCurrent', 'foBefore', 'foBeforeWithheld', 'foBeforeRevenue'];
+const first = (r: Row, region: string, regime: string): Row => ({ ...filled(r, region), foMethod: `m-${regime}`, foMethodNc: `m-${regime}`, foMethodBi: `m-${regime}` });
 /** What the plan of a new vault cannot do without: the profit by the method of the territory and its instalments. The rest, in the screen. */
 export const firstFields = (r: Row, region: string, regime: string): Field[] =>
   shown(SECTIONS.flatMap((s) => s.fields).filter((f) => FIRST.includes(f.k)), first(r, region, regime), emptyYear());
@@ -194,7 +207,7 @@ export const firstFields = (r: Row, region: string, regime: string): Field[] =>
 export function firstFacts(r: Row, region: string, regime: string): Record<string, unknown> | undefined {
   try {
     const x = read(firstFields(r, region, regime), first(r, region, regime));
-    return { ...(x.foExcluded !== undefined ? { excludedExpenses: x.foExcluded } : {}), instalments: x.started ? { started: x.foStartedOn } : x.foCurrent ? { current: true } : { penultimateNet: x.foBefore, penultimateWithheld: x.foBeforeWithheld } };
+    return { ...(x.foExcluded !== undefined ? { excludedExpenses: x.foExcluded } : {}), ...(x.foPrevious !== undefined ? { previousYearNet: x.foPrevious } : {}), instalments: x.foStartYears ? { startYears: true } : x.started ? { started: x.foStartedOn } : x.foCurrent ? { current: true } : { penultimateNet: x.foBefore, penultimateWithheld: x.foBeforeWithheld, ...(x.foBeforeRevenue !== undefined ? { penultimateRevenue: x.foBeforeRevenue } : {}) } };
   } catch (e) {
     if (e instanceof FormGap) return undefined;
     throw e;

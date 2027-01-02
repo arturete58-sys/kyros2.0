@@ -3,7 +3,7 @@
  * one deducts, the quarters and the reserve come back. The amounts are worked out by hand from the law, as in the
  * service's own tests.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 import { VAULT } from './config';
 

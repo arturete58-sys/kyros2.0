@@ -2,7 +2,6 @@
  * Spain, tax residence and the income tax of non-residents. The first is an answer to read; with the second the service
  * works out each form 210, 202 and 200 and the reserve that covers them. This screen files and pays nothing.
  */
-import { vaultRequest } from '../kyros';
 import { spanishResidence, taxAssess, type SpanishResidence, type TaxAssessment } from '../tax-service';
 import { ABOUT, isResidence, NON_RESIDENT, RESIDENCE, residenceFacts, TIE } from '../residence';
 import { isBacked, YearNote } from '../backed';
@@ -37,7 +36,7 @@ function Answer({ a }: { a: Asked }) {
           <p style={{ fontWeight: 600 }}>{t('neAnswer')}</p>
           {n.income.map((i, j) => <Line key={j} id={`irnr-income-${j}`} label={`${t('qQuarter', { n: i.quarter })}${i.payer ? ` · ${i.payer}` : ''} · ${t(`ne_${i.status.replace(/-/g, '_')}` as Key)}${i.capBps ? ` · ${t('neCap', { n: i.capBps / 100 })}` : ''}`} value={eur(i.tax)} />)}
           <Line id="irnr-tax" label={t('neTax')} value={eur(n.tax)} />
-          {(r?.prepayment?.payments ?? []).map((p, j) => <Line key={j} id={`irnr-${p.form}-${j}`} label={`${t('qForm', { form: p.form })} · ${day(p.date)}`} value={eur(p.amount)} />)}
+          {(r?.prepayment?.payments ?? []).map((p, j) => <Line key={j} id={`irnr-${p.form}-${j}`} label={`${p.form === 'instalment' || p.form === 'return' ? t(p.form === 'return' ? 'neYearReturn' : 'neInstalment') : t('qForm', { form: p.form })} · ${day(p.date)}`} value={eur(p.amount)} />)}
           {n.refund > 0 && <Line id="irnr-refund" label={t('neRefund')} value={eur(n.refund)} />}
           {n.treaty !== 'loaded' && <p className="card warn tiny" data-testid="irnr-no-treaty">{t(n.treaty === 'none' ? 'neNoTreaty' : 'neTreatyUnread')}</p>}
         </>
@@ -53,9 +52,9 @@ function Answer({ a }: { a: Asked }) {
 export const Residence = () => (
   <Sheet<Asked>
     id="residence" title="reTitle" intro="reIntro"
-    sections={(r) => [{ title: 'reAbout', fields: ABOUT }, ...((r.rAbout ?? 'ra-residence') === 'ra-residence' ? [{ title: 'reFacts' as Key, fields: RESIDENCE() }, { title: 'reTie' as Key, fields: TIE }] : [{ title: 'neFacts' as Key, fields: NON_RESIDENT() }])]}
+    sections={(r, base) => [{ title: 'reAbout', fields: ABOUT }, ...((r.rAbout ?? 'ra-residence') === 'ra-residence' ? [{ title: 'reFacts' as Key, fields: RESIDENCE() }, { title: 'reTie' as Key, fields: TIE }] : [{ title: 'neFacts' as Key, fields: NON_RESIDENT(String(base.region ?? '')) }])]}
     body={residenceFacts} ask={async (b, r) => (isResidence(r) ? { residence: await spanishResidence(b) } : { tax: await taxAssess(b) })}
     Answer={Answer} reserve={(a) => ('tax' in a ? a.tax : undefined)}
   />
 );
-export const ResidenceLink = () => <SheetLink id="residence" screen="residence" title="reTitle" text="reLink" when={(v) => v.answers.packId === 'es' && vaultRequest(v).region !== 'BI'} />;
+export const ResidenceLink = () => <SheetLink id="residence" screen="residence" title="reTitle" text="reLink" when={(v) => v.answers.packId === 'es'} />;

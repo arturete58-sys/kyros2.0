@@ -47,7 +47,7 @@ export const MOVE: Field[] = [
 /** Spain: always the first bought is the first sold (art. 37.2 LIRPF): no purchase is named. */
 export const MOVE_ES: Field[] = MOVE.filter((f) => f.k !== 'cLots').flatMap((f): Field[] =>
   // What a reward comes from decides the base it is taxed in.
-  f.k === 'cKind' ? [f, { k: 'cReward', type: 'choice', options: ['cr-staking', 'cr-airdrop', 'cr-mining', 'cr-lending'], when: at('c-yield') }] : [f]);
+  f.k === 'cKind' ? [f, { k: 'cReward', type: 'choice', options: ['cr-staking', 'cr-airdrop', 'cr-mining', 'cr-lending', 'cr-pool', 'cr-vault', 'cr-other'], when: at('c-yield') }] : [f]);
 /** France: one portfolio for the household, worth what it was worth just before each sale; no purchase is named. */
 export const MOVE_FR: Field[] = MOVE.filter((f) => !['cLots', 'cWallet', 'cToWallet'].includes(f.k)).flatMap((f): Field[] =>
   f.k === 'cEuros' ? [f, { k: 'cBalance', type: 'money', optional: true, when: at('c-swap') }, { k: 'cPortfolio', type: 'money', when: (r) => r.cKind === 'c-sell' || (r.cKind === 'c-swap' && String(r.cBalance ?? '').trim() !== '') }] : [f]);

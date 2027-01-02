@@ -2,7 +2,7 @@
  * Portugal, a couple: what each one earns goes in once, and the joint return and the two separate ones come back. The
  * amounts are worked out by hand from arts. 25, 31, 68, 69 and 70 CIRS.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

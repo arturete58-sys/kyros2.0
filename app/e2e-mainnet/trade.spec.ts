@@ -3,7 +3,7 @@
  * its credit and the reserve come back. The amounts are worked out by hand from §§ 7 to 11, 16 and 28 to 31 GewStG and
  * § 35 EStG: a profit of 100,000 less 24,500 is 75,500, and 3.5 % of it 2,642.50.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

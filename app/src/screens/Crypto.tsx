@@ -41,6 +41,7 @@ function Answer({ a }: { a: TaxAssessment }) {
           {s.ledger && <Line id="cr-es-yields" label={t('crEsYields')} value={eur(s.ledger.yieldsCents / 100)} />}
           {s.ledger && s.ledger.generalGainsCents > 0 && <Line id="cr-es-general" label={t('crEsGeneral')} value={eur(s.ledger.generalGainsCents / 100)} />}
           {!!s.ledger?.unclassifiedCents && <p className="card info small" data-testid="cr-lending">{t('crLending', { amount: eur(s.ledger.unclassifiedCents / 100) })}</p>}
+          {s.ledger?.rewards?.some((r) => ['lending', 'pool', 'vault'].includes(r)) && <p className="card info small" data-testid="cr-deposits">{t('crDeposits')}</p>}
           {s.ledger && <p className="tiny muted" data-testid="cr-repurchase">{t('crRepurchase')}</p>}
           <Line id="cr-es-base" label={t('crEsBase')} value={eur(s.withActivity.baseCents / 100)} />
           <Line id="cr-es-tax" label={t('crEsTax')} value={eur(s.withActivity.taxCents.total / 100)} />

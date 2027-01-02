@@ -3,7 +3,7 @@
  * and the islands. What the owner writes reaches the tax service whole; the amounts are those worked out by hand in the
  * whole cases of the engine (35, 41, 43, 44, 46 and 47).
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
@@ -310,7 +310,7 @@ test('crypto-assets: fees in USDC, bitcoin sold by the order of purchase and a l
   await expect(id(page, 'cr-reserve')).toContainText('18,19');
 });
 
-test('crypto-assets: staking to the savings base, an airdrop to the general base, and lending at the dearer of its two bases', async ({ page }) => {
+test('crypto-assets: staking to the savings base, an airdrop to the general base, lending to the savings base, and another vault at the dearer of the two', async ({ page }) => {
   await open(page, 'crypto');
   const add = async (i: number, kind: string, x: Record<string, string>, reward?: string) => {
     await id(page, 'cr-moves-add').click();
@@ -329,9 +329,15 @@ test('crypto-assets: staking to the savings base, an airdrop to the general base
   await expect(id(page, 'cr-es-general')).toContainText('200,00');
   await expect(id(page, 'cr-es-tax')).toContainText('4668,00');
   await expect(id(page, 'cr-reserve')).toContainText('18,23');
+  // DGT V0648-24: lending is savings income too, the same figures as the staking.
   await id(page, 'cr-moves-3-cReward').selectOption('cr-lending');
   await id(page, 'cr-work').click();
-  // The 300 of the lending go to the base that costs more, and the answer says so.
+  await expect(id(page, 'cr-deposits')).toContainText('V0648-24');
+  await expect(id(page, 'cr-reserve')).toContainText('18,23');
+  await expect(id(page, 'cr-lending')).toHaveCount(0);
+  await id(page, 'cr-moves-3-cReward').selectOption('cr-other');
+  await id(page, 'cr-work').click();
+  // The 300 of a vault the ruling does not describe go to the base that costs more, and the answer says so.
   await expect(id(page, 'cr-lending')).toContainText('300,00');
   await expect(id(page, 'cr-reserve')).toBeVisible();
 });

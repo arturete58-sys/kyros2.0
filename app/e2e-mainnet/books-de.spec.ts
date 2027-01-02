@@ -3,7 +3,7 @@
  * expense deducts, each VAT return, every payment on its day and the reserve come back. The amounts are worked out by
  * hand from §§ 4, 6, 7, 7g and 9 (4a) EStG, § 19 and § 18 UStG and § 37 EStG.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

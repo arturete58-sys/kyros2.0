@@ -26,7 +26,7 @@ export function LaunchNotice({ assessment, instruction, less = false, onLess }: 
               • {t(`launch_${o.code.replace(/-/g, '_')}` as Key)}
             </p>
           ))}
-          <p className="tiny muted">{t('launchProfile')}</p>
+          {outside.some((o) => o.code !== 'year') && <p className="tiny muted">{t('launchProfile')}</p>}
         </div>
       )}
       {year && (
