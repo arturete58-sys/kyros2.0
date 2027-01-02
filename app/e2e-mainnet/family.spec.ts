@@ -110,6 +110,20 @@ test('the joint return is compared only with the family unit stated, and saves w
   await expect(page.getByTestId('contributions-form')).toBeVisible();
 });
 
+test('nothing is worked out until the list of the community has arrived, and no deduction is said to be gone', async ({ page }) => {
+  await page.route(`${ENGINE}/**`, async (route) => {
+    if (/regional/i.test(route.request().postData() ?? '')) await new Promise((ok) => setTimeout(ok, 2_000));
+    await route.continue();
+  });
+  await open(page);
+  await fill(page, 'fa-age', '40');
+  await pick(page, 'fa-joint', 'biparental');
+  await expect(page.getByTestId('family-work')).toBeDisabled();
+  await expect(page.getByTestId('family-work')).toBeEnabled();
+  await page.getByTestId('family-work').click();
+  await expect(page.getByTestId('family-gap')).toContainText('unidad familiar');
+});
+
 test('State deductions wait for the owner to say the conditions are met; maternity reaches the service whole', async ({ page }) => {
   await open(page);
   const calls: string[] = [];

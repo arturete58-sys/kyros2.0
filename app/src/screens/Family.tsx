@@ -253,7 +253,7 @@ export function Family() {
         {answer.data?.token && facts && isBacked(answer.data) ? (
           <Button testid="family-split" onClick={() => { setVault(saveProfile(vault, facts)); go('profile'); }}>{t('qSplit')}</Button>
         ) : (
-          <Button testid="family-work" disabled={answer.loading} onClick={work}>{t('faWork')}</Button>
+          <Button testid="family-work" disabled={answer.loading || (COMMON.includes(region) && !list.data)} onClick={work}>{t('faWork')}</Button>
         )}
       </div>
     </>
