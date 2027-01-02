@@ -117,7 +117,7 @@ export function Foral() {
   );
 }
 
-/** Settings: the way in, for a vault in Álava, Gipuzkoa or Navarra. */
+/** Settings: the way in, for a vault in Álava, Gipuzkoa, Bizkaia or Navarra. */
 export function ForalLink() {
   const { vault, go } = useApp();
   if (!vault || vault.archivedOf || vault.answers.packId !== 'es' || !FORAL.includes(String(vaultRequest(vault).region ?? ''))) return null;

@@ -294,7 +294,7 @@ export const annualOpen = (f: YearForm, base: Record<string, unknown>) => yearOf
 
 /** The profile's facts for the tax service: the year's income and expenses, `es.prepayment` and `es.vat`. */
 export function yearFacts(form: YearForm, base: Record<string, unknown>): Record<string, unknown> {
-  const region = String(base.region ?? ''), f = placed(form, region), rows = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region);
+  const region = String(base.region ?? ''), f = placed(form, region), rows = fieldsOf(region), foral = ['VI', 'SS', 'BI', 'NC'].includes(region);
   // Under the módulos only the VAT is worked out here: the yield and the instalments are of the tables.
   const { objective, ...es } = (base.es as { objective?: Record<string, unknown>; nonResident?: unknown } | undefined) ?? {};
   delete es.nonResident;
@@ -313,7 +313,7 @@ export function yearFacts(form: YearForm, base: Record<string, unknown>): Record
   const anyWithheld = quarters.some((q) => q.withheld !== undefined);
   const pct = maybe(f.lastYearWithheldPct, (s) => euros(s, 'lastYearWithheldPct'));
   const byQuarter = anyWithheld ? quarters.map((q) => ({ ...q, withheld: q.withheld ?? 0 })) : quarters;
-  // Álava, Gipuzkoa and Navarra have their own instalments: here only the quarters.
+  // Álava, Gipuzkoa, Bizkaia and Navarra have their own instalments: here only the quarters.
   const prepayment = foral ? { quarters: byQuarter.map(({ casilla05: _c, ...q }) => q) } : clean({
     quarters: byQuarter,
     lastYearNet: maybe(f.lastYearNet, (s) => euros(s, 'lastYearNet')),

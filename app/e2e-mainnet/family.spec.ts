@@ -3,7 +3,7 @@
  * tax, each deduction and the reserve come back. The amounts are worked out by hand from the law: art. 57 to 61 LIRPF
  * for the minimum, art. 84 for the joint return, art. 19 Ley 49/2002 for donations and arts. 4 and 7 of Madrid's law.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

@@ -176,7 +176,7 @@ export function Quarters() {
     setGap(null);
   };
   const base = vaultRequest(vault), year = yearOf(base), filed = (k: string) => t(`qf_${k}` as Key, { y: year - 2 });
-  const region = String(base.region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'NC'].includes(region), none = chargesNone(f), ipsi = region === 'ML';
+  const region = String(base.region ?? ''), place = fieldsOf(region), foral = ['VI', 'SS', 'BI', 'NC'].includes(region), none = chargesNone(f), ipsi = region === 'ML';
   const tables = (vaultRequest(vault).es as { objective?: object } | undefined)?.objective !== undefined;
   const i = Number(q) - 1;
   const now = f.quarters[i];

@@ -3,7 +3,7 @@
  * the tax and the reserve come back. The amounts are worked out by hand from the EStG, the same as in the whole cases of
  * the engine.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

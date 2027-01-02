@@ -2,7 +2,7 @@
  * Portugal: the simplified regime and organised accounting over three years, and the least each payment on account may be.
  * Worked out by hand from arts. 28, 31, 32, 68 and 102 CIRS and the rules of the Segurança Social.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

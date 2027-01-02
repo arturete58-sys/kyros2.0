@@ -3,7 +3,7 @@
  * return, every payment on its day and the reserve come back. The amounts are worked out by hand from the notice of the
  * CA3 and arts. 283 and 287 CGI, and from arts. 19, 22, 27 and 41 CIVA.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

@@ -3,7 +3,7 @@
  * back. The amounts are worked out by hand from the law: Madrid, 40,000 of income and 6,000 of expenses in four even
  * quarters. Form 130: 1,371.49 in the first three and 1,082.76 in the fourth.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { asked, connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

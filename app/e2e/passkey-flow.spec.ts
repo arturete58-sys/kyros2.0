@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { exclusive, neverApplied } from '../src/exclusive';
-import { each, FR_ALONE, francePortugal, planFrom, PT_ALONE, VAT_ABOVE, write } from '../e2e-mainnet/france-portugal';
+import { acceptYear, byYear, YEAR } from '../e2e-mainnet/clock';
+import { each, FR_ALONE, francePortugal, planFrom, PT_ALONE, PT_YEARS, VAT_ABOVE, write } from '../e2e-mainnet/france-portugal';
 
 /** A platform authenticator that answers every passkey prompt, as Face ID would. */
 async function virtualFaceId(page: Page) {
@@ -39,6 +40,19 @@ async function enterWithoutNetwork(page: Page) {
 
 const amountOf = async (page: Page, testid: string) => Number(((await page.getByTestId(testid).locator('.big, .amount').first().textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
 
+/**
+ * A plan that is the most the law can ask for waits for the owner to accept it. From 2027 the whole year waits for
+ * rules not yet published, and that is what the owner accepts instead.
+ */
+const mostShown = (page: Page) => expect(page.getByTestId(YEAR > 2026 ? 'confirm-provisional-year' : 'confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+async function acceptMost(page: Page) {
+  await mostShown(page);
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
+  if (await page.getByTestId('confirm-upper-bound').count()) await page.getByTestId('confirm-upper-bound').check();
+  await acceptYear(page);
+  await expect(page.getByTestId('create-vault')).toBeEnabled();
+}
+
 /** Answers the tax-profile questions the service asks (only those shown), then recalculates. */
 async function answerProfile(page: Page, o: { expenses?: string } = {}) {
   const pick = async (id: string, v: string) => {
@@ -71,7 +85,8 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   page.on('console', (m) => m.text().startsWith('[move]') && moveLog.push(m.text().slice(0, 300)));
   page.on('pageerror', (e) => consoleErrors.push(String(e.stack ?? e).slice(0, 1500)));
   // A later change of split may be an upper bound: the user accepts it in the dialog that explains it.
-  page.on('dialog', (d) => void d.accept());
+  const asked: string[] = [];
+  page.on('dialog', (d) => { asked.push(d.message()); void d.accept(); });
   await virtualFaceId(page);
   await page.goto('./');
 
@@ -92,9 +107,7 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await expect(page.getByTestId('confirm-provisional')).toHaveCount(0);
   await answerProfile(page);
   // The full profile backs the income reserve as a proven upper bound: it applies only once accepted.
-  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('create-vault')).toBeDisabled();
-  await page.getByTestId('confirm-upper-bound').check();
+  await acceptMost(page);
   // What the plan shows for a 1,000 + VAT payment, to compare with what the chain executes.
   const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
   const shown = { net: await num('plan-net'), vat: await num('plan-vat'), reserve: await num('plan-reserve') };
@@ -276,31 +289,55 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await expect(page.getByTestId('wallets')).toContainText(`${cfg.taxAccount.slice(0, 6)}…${cfg.taxAccount.slice(-4)}`);
   await expect(page.getByTestId('wallet-payments')).toBeVisible();
 
-  // Moving to Portugal from today: a new vault with Portugal's rules, and the same payment address
+  // Moving to another country from today: a new vault with its rules, and the same payment address
   // moves to it after the notice (the passkey signs). The Spanish vault stays, with its reserve.
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByTestId('change-country').click();
   await page.getByTestId('move-country').selectOption('pt');
   await expect(page.getByTestId('move-plan')).toContainText('Lo que vas a firmar');
+  // Portugal while the rules of its year are loaded. After that the app refuses it, and the move is to Germany.
+  const loaded = PT_YEARS.includes(YEAR), to = loaded ? { name: 'Portugal', vat: '23' } : { name: 'Alemania', vat: '19' };
+  if (!loaded) {
+    await expect(page.getByText('Las reglas de ese año todavía no están cargadas')).toBeVisible();
+    await expect(page.getByTestId('move-sign')).toBeDisabled();
+    await page.getByTestId('move-country').selectOption('de');
+    await expect(page.getByTestId('move-plan')).toContainText(to.name);
+  }
   // Answers being typed survive the app's own refresh of the vault (every 15 s): the plan used to start
   // over with each one and empty the form, so a slow user, or a slow test, never got a split.
-  await page.getByTestId('q-ptJustified').fill('59999');
+  const typed = loaded ? 'q-ptJustified' : 'q-otherIncome';
+  await page.getByTestId(typed).fill('59999');
   await page.waitForTimeout(20_000);
-  await expect(page.getByTestId('q-ptJustified')).toHaveValue('59999', { timeout: 1_000 });
-  // Portugal asks its own questions. This professional pays into a fund of their own, whose fee the service does not work out.
-  await write(page, { ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptScheme: 'pt-own-fund', ptOnAccount: 'pt-none', ...PT_ALONE });
-  await answerProfile(page);
-  // Without that fee the income reserve cannot be backed, so the move is not signable...
-  await expect(page.getByTestId('move-blocked')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('move-sign')).toBeDisabled();
-  // ...unless the user chooses to move with the verified part only (Portugal's 23 % VAT).
-  await page.getByTestId('move-partial').check();
-  await expect(page.getByTestId('move-plan')).toContainText('23');
+  await expect(page.getByTestId(typed)).toHaveValue('59999', { timeout: 1_000 });
+  if (loaded) {
+    // Portugal asks its own questions. This professional pays into a fund of their own, whose fee the service does not work out.
+    await write(page, { ptKind: 'pt-listed', ptNoOwn: true, ptJustified: '0', ptStartedOn: '2020-01-15', ptPrevious: '60000', ptScheme: 'pt-own-fund', ptOnAccount: 'pt-none', ...PT_ALONE });
+    await answerProfile(page);
+  } else {
+    // What the activity already told, its expenses, is not asked again.
+    await write(page, { ...VAT_ABOVE, lastYearTurnover: '60000', 'hh-age': '35', 'de-nokids': true, 'de-partner': 'none', otherIncome: '0', 'de-trade': 'no', 'de-health': 'statutory', 'de-addon': '2,5', 'de-pension': 'none' });
+    await page.getByTestId('profile-apply').click();
+    await settle(page);
+  }
+  if (loaded) {
+    // Without that fee the income reserve cannot be backed, so the move is not signable...
+    await expect(page.getByTestId('move-blocked')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('move-sign')).toBeDisabled();
+    // ...unless the user chooses to move with the verified part only (the VAT).
+    await page.getByTestId('move-partial').check();
+  } else {
+    await expect(page.getByTestId('provisional-year')).toContainText(String(YEAR), { timeout: 30_000 });
+    await expect(page.getByTestId('move-sign')).toBeEnabled();
+  }
+  await expect(page.getByTestId('move-plan')).toContainText(to.vat);
+  asked.length = 0;
   await page.getByTestId('move-sign').click();
   await settle(page);
+  // A provisional year is signed only after the owner accepts it by name.
+  if (!loaded) expect(asked.join('\n')).toMatch(new RegExp(`Reserva provisional: parte de las reglas de ${YEAR}`));
   await expect(page.getByTestId('move-card')).toContainText('firmado');
   try {
-    await expect(page.locator('header.greet')).toContainText('Portugal', { timeout: 300_000 });
+    await expect(page.locator('header.greet')).toContainText(to.name, { timeout: 300_000 });
   } catch (e) {
     const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('kyros.vault.')).map((k) => JSON.stringify(JSON.parse(localStorage.getItem(k) ?? '{}').move ?? null)));
     throw new Error(`${(e as Error).message.slice(0, 300)}\n[move log] ${moveLog.slice(-4).join(' | ')}\n[stored move] ${stored.join(' ')}\n${consoleErrors.slice(-3).join('\n')}`);
@@ -310,7 +347,7 @@ test('a freelancer signs up with a passkey, gets paid, registers an expected pay
   await page.getByTestId('previous-vaults').getByRole('button', { name: 'Abrir' }).click();
   await expect(page.getByTestId('archived-banner')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a la actual' }).click();
-  await expect(page.locator('header.greet')).toContainText('Portugal');
+  await expect(page.locator('header.greet')).toContainText(to.name);
 });
 
 test('Argentina: the monotributo can be chosen in onboarding, and its plan charges no IVA', async ({ page }) => {
@@ -492,7 +529,7 @@ test('Spain: the plan counts the whole household, warns of what is outside the l
   // Nobody else in the household: inside the profile, nothing to warn about.
   await plan();
   await answerProfile(page);
-  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+  await mostShown(page);
   await expect(page.getByTestId('launch-outside')).toHaveCount(0);
   const alone = await reserve();
   expect(alone).toBeGreaterThan(0);
@@ -506,7 +543,7 @@ test('Spain: the plan counts the whole household, warns of what is outside the l
   await page.getByTestId('q-hh-help-child-0').check();
   await page.getByTestId('q-hh-alone-child-0').check();
   await answerProfile(page);
-  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible({ timeout: 30_000 });
+  await mostShown(page);
   expect(sent.some((x) => x.includes('"you":{"disability":33}') && x.includes('"descendants":[{"age":7,"disability":65,"assistance":true,"shared":false}]'))).toBe(true);
   expect(await reserve()).toBeLessThan(alone);
 
@@ -532,18 +569,20 @@ test('Spain: the reserve covers the quarterly payments when they ask for more th
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
   await answerProfile(page, { expenses: '2250' });
   // By hand: the modelo 130 asks for 453.06 at the first deadline and 1,716.88 in the year (12.09 % at its highest);
-  // the income tax with its margin, 5.76 %. On a base of 1,000: 120.90, not 57.60.
-  await expect(page.getByTestId('plan-reserve')).toContainText('120,90', { timeout: 30_000 });
-  await expect(page.getByTestId('prepayment-drives')).toContainText('12,09 %');
-  await expect(page.getByTestId('prepayment-drives')).toContainText('5,76 %');
+  // the income tax with its margin, 5.76 %. On a base of 1,000: 120.90, not 57.60. In 2027 the MEI is 1 % and no longer
+  // 0.9 %: 3,222 of contributions, the modelo 130 asks for 452.58 and that is 12.07 %. The expenses hard to justify are 5 %
+  // again: 9,528 - 476.40 - 1,194.10 = 7,857.50, a tax of 219.21 + 161.57 = 380.78, 2.54 % and 4 points.
+  await expect(page.getByTestId('plan-reserve')).toContainText(byYear({ 2026: '120,90', 2027: '120,70' }), { timeout: 30_000 });
+  await expect(page.getByTestId('prepayment-drives')).toContainText(byYear({ 2026: '12,09 %', 2027: '12,07 %' }));
+  await expect(page.getByTestId('prepayment-drives')).toContainText(byYear({ 2026: '5,76 %', 2027: '6,54 %' }));
   await expect(page.getByTestId('prepayment-drives')).toContainText('declaración de la renta');
   await expect(page.getByTestId('even-quarters')).toBeVisible();
   // Less only because the owner says so, and then the app says what is not covered.
   await page.getByTestId('choose-less').check();
-  await expect(page.getByTestId('plan-reserve')).toContainText('57,60', { timeout: 30_000 });
-  await expect(page.getByTestId('prepayment-short')).toContainText('6,33 %');
+  await expect(page.getByTestId('plan-reserve')).toContainText(byYear({ 2026: '57,60', 2027: '65,40' }), { timeout: 30_000 });
+  await expect(page.getByTestId('prepayment-short')).toContainText(byYear({ 2026: '6,33 %', 2027: '5,53 %' }));
   await page.getByTestId('choose-less').uncheck();
-  await expect(page.getByTestId('plan-reserve')).toContainText('120,90', { timeout: 30_000 });
+  await expect(page.getByTestId('plan-reserve')).toContainText(byYear({ 2026: '120,90', 2027: '120,70' }), { timeout: 30_000 });
 });
 
 test('Spain 2027: with some of its rules not published, a provisional reserve needs the owner to accept it, and says so', async ({ page }) => {
@@ -602,7 +641,7 @@ test('the suggested fixed fee never mixes with what the owner is typing, however
   await page.getByTestId('next-3').click();
   await expect(page.getByText('Tu plan está listo')).toBeVisible();
   await answerProfile(page);
-  await page.getByTestId('confirm-upper-bound').check();
+  await acceptMost(page);
   await page.getByTestId('create-vault').click();
   await settle(page);
   await page.getByRole('button', { name: 'Ajustes' }).click();
@@ -652,6 +691,8 @@ test('Germany: the profile makes income tax and surcharge verified, and the plan
   await page.getByTestId('profile-apply').click();
   await settle(page);
   // § 10 (4) EStG: the statutory cover exceeds EUR 2,800, so nothing is left out and the tax is not an upper bound.
+  if (YEAR > 2026) await mostShown(page);
+  await acceptYear(page);
   await expect(page.getByTestId('create-vault')).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('confirm-upper-bound')).toHaveCount(0);
   await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
@@ -703,6 +744,8 @@ test('Germany: joint assessment with the spouse’s income stated makes the spli
   };
   // The spouse has no income: splitting (§ 32a (5) EStG) on the activity alone, verified.
   await answer('0');
+  if (YEAR > 2026) await mostShown(page);
+  await acceptYear(page);
   await expect(page.getByTestId('create-vault')).toBeEnabled({ timeout: 30_000 });
   await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
   const num = async (id: string) => Number(((await page.getByTestId(id).textContent()) ?? '0').replace(/[^\d,]/g, '').replace(',', '.'));
@@ -737,7 +780,8 @@ test('Germany: a couple with a salary signs once its contributions are said; wha
   await settle(page);
   // The other insurances were left empty: an upper bound, which the owner accepts, never less than what is due.
   await expect(page.getByTestId('blocked-reserve')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
+  await mostShown(page);
+  await expect(page.getByTestId('create-vault')).toBeDisabled();
 });
 
 const planOf = (page: Page, country: string, o?: Parameters<typeof planFrom>[3]) => planFrom(enterWithoutNetwork, page, country, o);
@@ -795,6 +839,12 @@ for (const lang of ['es', 'en', 'pt', 'fr', 'de', 'it'])
       await expect(page.getByTestId('profile-form')).toBeVisible();
       await expect(page.getByTestId('not-advice')).toContainText({ es: 'no asesoramiento', en: 'not tax advice', pt: 'não aconselhamento', fr: 'pas un conseil', de: 'keine Steuerberatung', it: 'non consulenza' }[lang]!);
       await look(`${country}-4`);
+      if (!PT_YEARS.includes(YEAR) && country === 'pt') {
+        // The rules of Portugal after 2026 are not loaded: nothing is asked, no reserve is shown, and no vault is made.
+        await expect(page.getByTestId('q-expenses')).toHaveCount(0);
+        await expect(page.getByTestId('create-vault')).toBeDisabled();
+        continue;
+      }
       await NEW_USER[country](page);
       await settle(page);
       await expect(page.getByTestId('plan-reserve')).toBeVisible({ timeout: 30_000 });

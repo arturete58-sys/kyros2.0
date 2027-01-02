@@ -3,7 +3,7 @@
  * months, regularisation and reserve come back. The amounts are worked out by hand from the law, as in the service's
  * own tests: 45,000 of income and 5,000 of expenses, bases of 950.98 and, from March, 1,500.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');

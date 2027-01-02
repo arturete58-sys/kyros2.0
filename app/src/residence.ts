@@ -2,6 +2,7 @@
 import { FormGap, type Field, type Row } from './quarters';
 import { facts, is, on, without, type Facts } from './sheet';
 import { getLang } from './i18n';
+import { FORAL } from './foral';
 
 const CODES = 'AD AE AL AM AR AT AU AZ BA BB BD BE BG BO BR BY CA CH CL CN CO CR CU CV CY CZ DE DK DO DZ EC EE EG FI FR GB GE GR GT HK HN HR HU ID IE IL IN IR IS IT JM JP KG KR KW KZ LT LU LV MA MD MK MT MX MY NG NI NL NO NZ OM PA PE PH PK PL PT PY QA RO RS RU SA SE SG SI SK SN SV TH TJ TM TN TR TT TW UA US UY UZ VE VN ZA'.split(' ');
 const countries = () => {
@@ -34,7 +35,8 @@ export const TIE: Field[] = [
   { k: 'rNationality', to: 'tieBreak.nationality', type: 'choice', prefix: 'rs-', options: sides },
 ];
 const office = on('nOffice');
-export const NON_RESIDENT = (): Field[] => [
+/** An establishment in Navarra or a Basque territory follows the Corporate Tax of the place: its size, and one payment in October. */
+export const NON_RESIDENT = (region = ''): Field[] => [
   country(),
   { k: 'rCertificate', to: 'certificate', type: 'flag', always: true },
   { k: 'nKind', to: 'kind', type: 'choice', prefix: 'nk-', options: ['nk-professional', 'nk-business', 'nk-artist'] },
@@ -64,9 +66,15 @@ export const NON_RESIDENT = (): Field[] => [
   { k: 'nOfficeExpenses', to: 'establishment.expenses', type: 'four', when: office },
   { k: 'nOfficeWithheld', to: 'establishment.withheld', type: 'four', optional: true, when: office },
   { k: 'nLosses', to: 'establishment.priorLosses', type: 'money', optional: true, when: office },
-  { k: 'nTaxApril', to: 'last.0', type: 'money', optional: true, when: office },
-  { k: 'nTaxOctober', to: 'last.1', type: 'money', optional: true, when: office },
-  { k: 'nTaxDecember', to: 'last.2', type: 'money', optional: true, when: office },
+  ...(FORAL.includes(region) ? ([
+    { k: 'nSize', to: 'establishment.size', type: 'choice', prefix: 'nz-', options: ['nz-unsaid', 'nz-micro', 'nz-small'], when: office },
+    { k: region === 'NC' ? 'nLastTax' : 'nLastBase', to: 'establishment.lastPeriod.amount', type: 'money', optional: true, when: office },
+    { k: 'nLastWithheld', to: 'establishment.lastPeriod.withheld', type: 'money', optional: true, when: (r) => office(r) && !!String(r[region === 'NC' ? 'nLastTax' : 'nLastBase'] ?? '').trim() },
+  ] as Field[]) : ([
+    { k: 'nTaxApril', to: 'last.0', type: 'money', optional: true, when: office },
+    { k: 'nTaxOctober', to: 'last.1', type: 'money', optional: true, when: office },
+    { k: 'nTaxDecember', to: 'last.2', type: 'money', optional: true, when: office },
+  ] as Field[])),
 ];
 export const isResidence = residence;
 export const isNonResident = abroad;
@@ -75,7 +83,7 @@ const sum = (xs: number[]) => Math.round(xs.reduce((a, x) => a + x, 0) * 100) / 
 export function residenceFacts(r: Row, base: Facts): Facts {
   const year = base.year ?? new Date().getFullYear();
   if (residence(r)) return { year, ...facts([...RESIDENCE(), ...TIE], r) };
-  const x = facts(NON_RESIDENT(), r);
+  const x = facts(NON_RESIDENT(String(base.region ?? '')), r);
   const { nVat, nOffice, last, ...n } = x as Facts & { income?: { revenue: number; withheld?: number }[]; establishment?: { revenue: number[]; withheld?: number[]; lastTax?: number[] }; last?: Record<string, number> };
   if (n.country === undefined) throw new FormGap('rCountry');
   if (nOffice && last) n.establishment!.lastTax = [0, 1, 2].map((i) => last[i] ?? 0);

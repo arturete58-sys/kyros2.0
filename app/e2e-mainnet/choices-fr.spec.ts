@@ -2,7 +2,7 @@
  * France: the versement libératoire against the scale, and the micro-entreprise against the actual profit, with the facts
  * of the profile. Worked out by hand from arts. 50-0, 102 ter, 151-0 and 197 CGI and the micro rates of the Urssaf.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './clock';
 import { connect, ENGINE, madeUpMainnet, ownerAccount, savedVault, wallet } from './harness';
 
 test.skip(!ENGINE, 'needs the tax engine (KYROS_TAX_API)');
@@ -33,12 +33,12 @@ test('France: the scale beside the versement libératoire, and the micro-entrepr
   await expect(page.getByTestId('ch-gap')).toContainText('puedo estar en micro-entreprise');
   await page.getByTestId('ch-chOrdinary').check();
   await page.getByTestId('ch-work').click();
-  // 26,400 after the 34 %: 14,800 × 11 % = 1,628, less a décote of 160. The other, 2.2 % of 40,000.
-  await expect(page.getByTestId('ch-scale')).toContainText('1468,00', { timeout: 30_000 });
+  // 26,400 after the 34 %: 14,545 × 11 % = 1,600, less a décote of 191 (915 - 45.25 %). The other, 2.2 % of 40,000.
+  await expect(page.getByTestId('ch-scale')).toContainText('1409,00', { timeout: 30_000 });
   await expect(page.getByTestId('ch-flat')).toContainText('880,00');
-  await expect(page.getByTestId('ch-payment-better')).toContainText('El versement libératoire pide 588,00');
-  // Micro: 25.6 % and 0.2 % of 40,000 are 10,320, and 1,468 of tax.
-  await expect(page.getByTestId('ch-micro')).toContainText('11.788,00');
+  await expect(page.getByTestId('ch-payment-better')).toContainText('El versement libératoire pide 529,00');
+  // Micro: 25.6 % and 0.2 % of 40,000 are 10,320, and 1,409 of tax.
+  await expect(page.getByTestId('ch-micro')).toContainText('11.729,00');
   await expect(page.getByTestId('ch-regime-better')).toContainText('La micro-entreprise pide');
   // With 25,000 of costs the actual profit asks for less; with 60,000 of income two years ago there is no versement libératoire.
   await page.getByTestId('ch-chCosts').fill('25000');
