@@ -23,7 +23,7 @@ export function AnswerError({ error, id }: { error: unknown; id: string }) {
   if (error instanceof FreeLimitReached)
     return (
       <div className="card small" role="status" data-testid="free-limit">
-        <p>{error.message}</p>
+        <p>{t('freeLimit')}</p>
       </div>
     );
   return (

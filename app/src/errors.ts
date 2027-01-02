@@ -7,6 +7,7 @@ const VAULT = new Set([2, 3, 4, 5, 6, 8, 15, 18, 19, 20, 24, 25, 26, 30, 31, 32,
 export function friendlyError(e: unknown): string {
   // The RPC client throws its answers as plain objects ({ code, message }).
   const m = e instanceof Error ? `${e.name} ${e.message}` : String((e as { message?: unknown } | null)?.message ?? e);
+  if (/FreeLimitReached/.test(m)) return t('freeLimit');
   if (/NotAllowedError|AbortError|cancel+ed|rejected|denied|User declined/i.test(m)) return t('err_cancelled');
   if (/balance is not sufficient|insufficient balance|txInsufficientBalance|underfunded|resulting balance is not within/i.test(m)) return t('err_balance');
   if (/Failed to fetch|NetworkError|timed? ?out|ECONNRESET|ERR_NETWORK|Load failed|503|502|queue full/i.test(m)) return t('err_network');
