@@ -38,7 +38,7 @@ async function accept(page: Page): Promise<void> {
 }
 export const PT_ALONE = { ptOther: '0' };
 /** Portugal has the rules of 2026 alone: in another year the plan says so, asks for nothing and creates nothing. */
-const PT_YEARS = [2026];
+export const PT_YEARS = [2026];
 
 export function francePortugal(enter: (page: Page) => Promise<void>, settle: (page: Page) => Promise<void> = async () => {}): void {
   test('France: a micro-entrepreneur fills in one form and gets a reserve, provisional while the rules of the year are not published', async ({ page }) => {
