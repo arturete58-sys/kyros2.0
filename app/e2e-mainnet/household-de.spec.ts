@@ -147,12 +147,13 @@ test('2027: the reserve of a year not all published says so and waits for the ow
   await open(page, { ...base, year: 2027, revenue: 100_000, de: { ...base.de, health: { kind: 'statutory', addOnBps: 270 } } });
   await pick(page, 'member', 'no');
   await work(page);
-  // 10,710 + 2,065.50 + 3,061.80 of contributions and 19,997 of tax: 35.84 %, and 4 points.
-  await expect(page.getByTestId('hd-reserve')).toContainText('39,84');
-  expect(await money(page, 'einkommensteuer')).toBe('19997,00');
+  // 10,710 + 2,065.50 + 3,442.50 of contributions (care: 4.5 % without children up to 76,500, BGBl. 2026 I Nr. 438)
+  // and 19,837 of tax: 36.06 %, and 4 points.
+  await expect(page.getByTestId('hd-reserve')).toContainText('40,06');
+  expect(await money(page, 'einkommensteuer')).toBe('19837,00');
   await expect(page.getByTestId('year-note')).toContainText('2027');
   await page.getByTestId('hd-split').click();
-  await expect(page.getByTestId('split-new')).toContainText('39,84');
+  await expect(page.getByTestId('split-new')).toContainText('40,06');
   await expect(page.getByTestId('provisional-year')).toContainText('2027');
 });
 
