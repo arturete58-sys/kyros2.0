@@ -83,3 +83,14 @@ test('Germany: the fund is asked with its data, and a no closes only its own que
   await page.getByTestId('im-q-de-fund-send').click();
   await expect(page.getByTestId('im-p-de-fund')).toBeVisible({ timeout: 30_000 });
 });
+
+test('when the free calculations of the day are used up the screen says so, and not that the engine is off', async ({ page }) => {
+  await page.route('**/v1/app/call', async (route) => {
+    const body = route.request().postDataJSON() as { fn?: string } | null;
+    if (route.request().method() !== 'POST' || body?.fn !== 'improvements') return route.continue();
+    return route.fulfill({ status: 429, headers: { 'access-control-allow-origin': '*' }, json: { error: { code: 'free_limit', message: 'the 5 free calculations of the day are used up' } } });
+  });
+  await open(page, spain());
+  await expect(page.getByTestId('free-limit')).toContainText('cálculos gratis de hoy', { timeout: 30_000 });
+  await expect(page.getByTestId('tax-engine-off')).toHaveCount(0);
+});

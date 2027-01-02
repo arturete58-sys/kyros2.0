@@ -29,6 +29,8 @@ import type {
   VatRecovery,
 } from './tax-types';
 
+import { t } from './i18n';
+
 export type * from './tax-types';
 
 const API = ((import.meta.env.VITE_KYROS_TAX_API as string | undefined) ?? '').trim().replace(/\/+$/, '');
@@ -37,6 +39,14 @@ export class TaxEngineUnavailable extends Error {
   constructor(message = 'tax engine not available') {
     super(message);
     this.name = 'TaxEngineUnavailable';
+  }
+}
+
+/** The engine is there, and the free calculations of the day are used up. */
+export class FreeLimitReached extends Error {
+  constructor() {
+    super(t('freeLimit'));
+    this.name = 'FreeLimitReached';
   }
 }
 
@@ -86,6 +96,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch {
     mark(false);
     throw new TaxEngineUnavailable(`the tax engine at ${API} does not answer`);
+  }
+  if (res.status === 429 && ((await res.clone().json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code === 'free_limit') {
+    mark(true);
+    throw new FreeLimitReached();
   }
   if (res.status >= 500 || res.status === 429) {
     mark(false);
