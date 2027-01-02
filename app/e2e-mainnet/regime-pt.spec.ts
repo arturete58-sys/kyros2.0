@@ -42,11 +42,13 @@ test('Portugal: the two regimes over three years with a machine, and the payment
   await page.getByTestId('rg-rgMachines-add').click();
   for (const [k, v] of [['rgMachine', '30000'], ['rgFrom', '2026-02-01'], ['rgShare', '25']]) await page.getByTestId(`rg-rgMachines-0-${k}`).fill(v);
   await page.getByTestId('rg-work').click();
-  // Simplified: 5,494.38 + 5,991.96 each year. With accounts: 2,516.02 + 5,991.96 + 1,800, and 3,575.52 of contributions from 2028.
+  // Simplified: 5,494.38 + 5,991.96 in 2026; with the scale of 2027, 5,375.04 + 5,991.96. With accounts: 2,516.02 + 5,991.96 + 1,800 in 2026 and
+  // 2,479.46 + 5,991.96 + 1,800 in 2027; in 2028 contributions of 3,575.52 (3,776.89 paid), profit 18,923.11, tax 2,856.61 + 393.11 × 23.6 % = 2,949.38.
+  // 34,220.34 against 28,904.30.
   await expect(page.getByTestId('rg-simple-2026')).toContainText('11.486,34', { timeout: 30_000 });
   await expect(page.getByTestId('rg-books-2026')).toContainText('10.307,98');
-  await expect(page.getByTestId('rg-books-2028')).toContainText('8381,53');
-  await expect(page.getByTestId('rg-better')).toContainText('la contabilidad organizada pide 5461,53');
+  await expect(page.getByTestId('rg-books-2028')).toContainText('8324,90');
+  await expect(page.getByTestId('rg-better')).toContainText('la contabilidad organizada pide 5316,04');
 });
 
 test('Portugal: with a job besides the activity the regimes are not compared, and the screen says so', async ({ page }) => {
