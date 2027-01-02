@@ -187,8 +187,14 @@ export function francePortugal(enter: (page: Page) => Promise<void>, settle: (pa
     await page.getByTestId('profile-apply').click();
     await settle(page);
     await expect(page.getByTestId('q-ptRegime')).toHaveCount(0, { timeout: 30_000 });
-    await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
-    await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
+    if (YEAR === 2026) {
+      await expect(page.getByTestId('blocked-reserve')).toHaveCount(0);
+      await expect(page.getByTestId('confirm-upper-bound')).toBeVisible();
+    } else {
+      // Madeira has not published its minimum wage of 2027, and with a wage it can move the tax either way: no reserve.
+      await expect(page.getByTestId('blocked-reserve')).toBeVisible();
+      await expect(page.getByTestId('create-vault')).toBeDisabled();
+    }
   }));
 
   test('Portugal: the invoices carry the IVA of Madeira when the owner says so, and it follows no national rate', portugal(async (page) => {
